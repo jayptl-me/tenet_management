@@ -13,6 +13,7 @@ import { AppConfig } from '../models/appConfig.js';
 import { ServiceStatus } from '../models/serviceStatus.js';
 import { Complaint } from '../models/complaint.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
+import { archiveOrDelete } from '../lib/archive-or-delete.js';
 
 const floors = new Hono();
 
@@ -27,13 +28,19 @@ async function seedFloorServiceStatuses(
   const config = await AppConfig.findOne().select('amenityDefinitions').lean();
   const definitions = config?.amenityDefinitions ?? [];
   const perFloorKeys = definitions
-    .filter((d) => d.isPerFloor === true && typeof d.key === 'string' && d.key.length > 0)
+    .filter(
+      (d) =>
+        d.isPerFloor === true &&
+        d.isArchived !== true &&
+        typeof d.key === 'string' &&
+        d.key.length > 0,
+    )
     .map((d) => d.key);
 
   if (perFloorKeys.length === 0) return 0;
 
   const floorOid = typeof floorId === 'string' ? new mongoose.Types.ObjectId(floorId) : floorId;
-  const existing = await ServiceStatus.find(safeFilter({ floorId: floorOid }))
+  const existing = await ServiceStatus.find(safeFilter({ floorId: floorOid, archivedAt: null }))
     .select('serviceType')
     .lean();
   const existingKeys = new Set(existing.map((e) => e.serviceType));
@@ -84,9 +91,17 @@ const createFloorSchema = z.strictObject({
 
 const updateFloorSchema = createFloorSchema.partial();
 
+export function buildFloorFilter(): {
+  filter: Record<string, unknown>;
+  empty?: boolean;
+} {
+  return { filter: { archivedAt: null } };
+}
+
 // ── GET /floors ─────────────────────────────────────────
-floors.get('/', authGuard, async (c) => {
-  const data = await Floor.find().sort({ floorNumber: 1 }).lean();
+floors.get('/', authGuard, adminOnly, async (c) => {
+  const { filter } = buildFloorFilter();
+  const data = await Floor.find(filter).sort({ floorNumber: 1 }).lean();
   return c.json({ success: true, data });
 });
 
@@ -94,11 +109,11 @@ floors.get('/', authGuard, async (c) => {
 // Registered before /:id. Server-side aggregation replaces the client's
 // rooms?limit=500 + services?limit=100 double fetch (both truncate on
 // larger datasets and force the UI to recompute bed math).
-floors.get('/overview', authGuard, async (c) => {
+floors.get('/overview', authGuard, adminOnly, async (c) => {
   const [allFloors, allRooms, serviceRows] = await Promise.all([
-    Floor.find().sort({ floorNumber: 1 }).lean(),
+    Floor.find({ archivedAt: null }).sort({ floorNumber: 1 }).lean(),
     Room.find().select('floorId roomNumber sharingType monthlyRent isActive beds').lean(),
-    ServiceStatus.find().select('floorId status').lean(),
+    ServiceStatus.find({ archivedAt: null }).select('floorId status').lean(),
   ]);
 
   // roomId -> floorId map so open complaints can be attributed to floors
@@ -108,7 +123,7 @@ floors.get('/overview', authGuard, async (c) => {
   }
 
   const openComplaints = await Complaint.aggregate([
-    { $match: { status: { $in: ['open', 'in_progress'] } } },
+    { $match: { status: { $in: ['open', 'in_progress'] }, archivedAt: null } },
     { $group: { _id: '$roomId', n: { $sum: 1 } } },
   ]);
   const complaintsByFloor = new Map<string, number>();
@@ -158,7 +173,19 @@ floors.get('/overview', authGuard, async (c) => {
         occupiedBeds,
         vacantBeds: Math.max(0, beds.length - occupiedBeds),
         occupancyPct: beds.length > 0 ? Math.round((occupiedBeds / beds.length) * 100) : 0,
-        potentialRent: activeRooms.reduce((sum, r) => sum + (Number(r.monthlyRent) || 0), 0),
+        potentialRent: rooms.reduce(
+          (sum, r) =>
+            sum +
+            (Number(r.monthlyRent) || 0) *
+              (((r.beds as unknown[] | undefined) ?? []).length || Number(r.sharingType) || 0),
+          0,
+        ),
+        rentRoomCount: rooms.length,
+        rentBedCount: rooms.reduce(
+          (sum, r) =>
+            sum + (((r.beds as unknown[] | undefined) ?? []).length || Number(r.sharingType) || 0),
+          0,
+        ),
         services: {
           ...services,
           openComplaints: complaintsByFloor.get(fid) ?? 0,
@@ -172,7 +199,7 @@ floors.get('/overview', authGuard, async (c) => {
 });
 
 // ── GET /floors/:id ─────────────────────────────────────
-floors.get('/:id', authGuard, async (c) => {
+floors.get('/:id', authGuard, adminOnly, async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid floor ID');
 
@@ -185,7 +212,7 @@ floors.get('/:id', authGuard, async (c) => {
 // ── GET /floors/:id/rooms — rooms + server-side occupancy aggregates ──
 // Single source of truth for floor stats so the UI never truncates room
 // lists at a client-side fetch limit (beds, occupancy, potential rent exact).
-floors.get('/:id/rooms', authGuard, async (c) => {
+floors.get('/:id/rooms', authGuard, adminOnly, async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid floor ID');
 
@@ -239,7 +266,14 @@ floors.get('/:id/rooms', authGuard, async (c) => {
       (r.beds as Array<{ isOccupied?: boolean }>).filter((b) => b.isOccupied).length + sum,
     0,
   );
-  const potentialRent = activeRooms.reduce((sum, r) => sum + (Number(r.monthlyRent) || 0), 0);
+  const rentBedCountOf = (room: Record<string, unknown>) =>
+    ((room.beds as unknown[] | undefined) ?? []).length || Number(room.sharingType) || 0;
+  const potentialRent = enrichedRooms.reduce(
+    (sum, r) => sum + (Number(r.monthlyRent) || 0) * rentBedCountOf(r),
+    0,
+  );
+  const rentRoomCount = enrichedRooms.length;
+  const rentBedCount = enrichedRooms.reduce((sum, r) => sum + rentBedCountOf(r), 0);
 
   return c.json({
     success: true,
@@ -254,6 +288,8 @@ floors.get('/:id/rooms', authGuard, async (c) => {
         vacantBeds: Math.max(0, totalBeds - occupiedBeds),
         occupancyPct: totalBeds > 0 ? Math.round((occupiedBeds / totalBeds) * 100) : 0,
         potentialRent,
+        rentRoomCount,
+        rentBedCount,
       },
     },
   });
@@ -339,23 +375,20 @@ floors.delete('/:id', authGuard, adminOnly, async (c) => {
   if (!id) return badRequest(c, 'Invalid floor ID');
   const user = c.get('user');
 
-  // Only active rooms block hard-delete. Soft-deleted rooms are ignored so
-  // floors can be cleaned up after all rooms were deactivated.
-  const roomCount = await Room.countDocuments({
-    floorId: id,
-    isActive: true,
-  } as Record<string, unknown>);
+  // Any room record blocks removal: even an inactive room still points at this
+  // floor and keeps part of its history.
+  const roomCount = await Room.countDocuments({ floorId: id } as Record<string, unknown>);
   if (roomCount > 0) {
     return conflict(
       c,
-      `Cannot delete floor with ${roomCount} active room(s). Deactivate or move rooms first.`,
+      `Cannot delete floor with ${roomCount} room record(s). Move rooms first.`,
       'FLOOR_HAS_ROOMS',
     );
   }
 
   // Active washing machines on this floor block hard-delete
   const machineCount = await WashingMachine.countDocuments(
-    safeFilter({ floorId: new mongoose.Types.ObjectId(id) }),
+    safeFilter({ floorId: new mongoose.Types.ObjectId(id), archivedAt: null }),
   );
   if (machineCount > 0) {
     return conflict(
@@ -365,24 +398,21 @@ floors.delete('/:id', authGuard, adminOnly, async (c) => {
     );
   }
 
-  const floor = await Floor.findByIdAndDelete(id);
+  const floor = await Floor.findById(id);
   if (!floor) return notFound(c, 'Floor');
 
-  // Cascade ServiceStatus rows for this floor (no rooms remain)
-  await ServiceStatus.deleteMany(safeFilter({ floorId: new mongoose.Types.ObjectId(id) }));
-
-  writeAuditLog({
+  await archiveOrDelete(floor, {
+    everPublished: true,
+    reason: c.req.query('reason'),
     userId: user.sub,
-    action: 'delete',
     resource: 'floor',
-    resourceId: id,
     details: {
       floorNumber: floor.floorNumber,
       label: floor.label,
     },
   });
 
-  return c.json({ success: true, data: { message: 'Floor deleted' } });
+  return c.json({ success: true, data: { message: 'Floor archived' } });
 });
 
 // ── POST /floors/reseed-services — backfill missing ServiceStatus rows ──
@@ -390,7 +420,7 @@ floors.delete('/:id', authGuard, adminOnly, async (c) => {
 // Idempotent: only creates keys missing per floor.
 floors.post('/reseed-services', authGuard, adminOnly, async (c) => {
   const user = c.get('user');
-  const allFloors = await Floor.find().select('_id label').lean();
+  const allFloors = await Floor.find({ archivedAt: null }).select('_id label').lean();
 
   let floorsTouched = 0;
   let rowsCreated = 0;

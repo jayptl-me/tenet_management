@@ -2,29 +2,34 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../features/auth/providers/auth_provider.dart';
 import '../network/api_client.dart';
+import 'regional_profile.dart';
 
 /// Feature flags from public `GET /app-config` (features object).
 /// Used to hide gated portal nav before the user hits a 403.
 class AppFeatures {
   const AppFeatures({
-    this.attendanceEnabled = false,
+    this.attendanceEnabled = true,
     this.laundryEnabled = true,
+    this.messEnabled = true,
     this.messFeedbackEnabled = true,
     this.visitorManagementEnabled = true,
     this.guardianPortalEnabled = true,
     this.noticeBoardEnabled = true,
     this.emergencyAlertsEnabled = true,
     this.pgName,
+    this.regional = RegionalProfile.defaultProfile,
   });
 
   final bool attendanceEnabled;
   final bool laundryEnabled;
+  final bool messEnabled;
   final bool messFeedbackEnabled;
   final bool visitorManagementEnabled;
   final bool guardianPortalEnabled;
   final bool noticeBoardEnabled;
   final bool emergencyAlertsEnabled;
   final String? pgName;
+  final RegionalProfile regional;
 
   /// Leaves are gated by the same API flag as attendance.
   bool get leavesEnabled => attendanceEnabled;
@@ -41,15 +46,25 @@ class AppFeatures {
       return defaultValue;
     }
 
+    final rawRegional = data['regional'];
+    final regional = rawRegional is Map
+        ? RegionalProfile.fromJson(Map<String, dynamic>.from(rawRegional))
+        : RegionalProfile.defaultProfile;
+    RegionalProfile.active = regional;
+
     return AppFeatures(
-      attendanceEnabled: flag('attendanceEnabled', defaultValue: false),
+      attendanceEnabled: flag('attendanceEnabled'),
       laundryEnabled: flag('laundryEnabled'),
+      messEnabled: f['messEnabled'] is bool
+          ? f['messEnabled'] as bool
+          : flag('messFeedbackEnabled'),
       messFeedbackEnabled: flag('messFeedbackEnabled'),
       visitorManagementEnabled: flag('visitorManagementEnabled'),
       guardianPortalEnabled: flag('guardianPortalEnabled'),
       noticeBoardEnabled: flag('noticeBoardEnabled'),
       emergencyAlertsEnabled: flag('emergencyAlertsEnabled'),
       pgName: data['pgName']?.toString(),
+      regional: regional,
     );
   }
 }

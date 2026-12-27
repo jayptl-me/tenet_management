@@ -1,15 +1,30 @@
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
 import { AttendanceRecord } from '../models/attendanceRecord.js';
 import { Tenant } from '../models/tenant.js';
 import { Guardian } from '../models/guardian.js';
 import { User } from '../models/user.js';
+import { AppConfig } from '../models/appConfig.js';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly } from '../middleware/roles.js';
-import { parsePagination, parseId, notFound, badRequest, safeFilter } from '../lib/routeUtils.js';
-import { requireFeature } from '../middleware/featureFlags.js';
-import { todayInTZ, currentHourInTZ } from '../lib/dates.js';
+import {
+  parsePagination,
+  parseId,
+  notFound,
+  badRequest,
+  safeFilter,
+  buildSearchRegex,
+} from '../lib/routeUtils.js';
+import { SAFE_TENANT_POPULATE_SELECT } from '../lib/safe-tenant-populate.js';
+import { requireFeature, requireGuardianPortal } from '../middleware/featureFlags.js';
+import {
+  guardianAttendanceLevel,
+  guardianSharingHiddenBody,
+  type GuardianAttendanceLevel,
+} from '../lib/guardian-sharing.js';
+import { todayInTZ, currentHourInTZ, makeDateInTZ } from '../lib/dates.js';
+import { residentClassForTenant, type ResidentClass } from '../lib/resident-age.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
 import type mongoose from 'mongoose';
 
@@ -17,15 +32,30 @@ import type mongoose from 'mongoose';
 type CreateOneFn = (doc: Record<string, unknown>) => Promise<unknown>;
 const attendanceCreate = AttendanceRecord.create.bind(AttendanceRecord) as unknown as CreateOneFn;
 
+/**
+ * Alias for the shared safe tenant populate projection, exported for CSV exports.
+ */
+export const ATTENDANCE_TENANT_SELECT = SAFE_TENANT_POPULATE_SELECT;
+
 // ── Zod Schemas ──────────────────────────────────────────
+
+const locationProofSchema = z.strictObject({
+  latitude: z.number().min(-90).max(90),
+  longitude: z.number().min(-180).max(180),
+  accuracyMeters: z.number().min(0).max(10000000),
+  isMocked: z.boolean().optional(),
+  capturedAt: z.iso.datetime().optional(),
+});
 
 const checkInSchema = z.strictObject({
   tenantId: z.string().min(1, 'Tenant ID is required'),
   method: z.enum(['manual', 'qr', 'app']).default('app'),
+  location: locationProofSchema.optional(),
 });
 
 const checkOutSchema = z.strictObject({
   tenantId: z.string().min(1, 'Tenant ID is required'),
+  location: locationProofSchema.optional(),
 });
 
 const timeString = z
@@ -43,20 +73,169 @@ const manualSchema = z.strictObject({
   notes: z.string().max(500).optional(),
 });
 
+type LocationProofInput = z.infer<typeof locationProofSchema>;
+
+function distanceMeters(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  const earthRadius = 6371000;
+  const toRad = (value: number) => (value * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+  return earthRadius * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+async function validateStrictLocationProof(
+  location: LocationProofInput | undefined,
+): Promise<
+  | { ok: true; proof: Record<string, unknown> }
+  | { ok: false; status: number; code: string; message: string }
+> {
+  if (!location) {
+    return {
+      ok: false,
+      status: 400,
+      code: 'LOCATION_REQUIRED',
+      message:
+        'Location verification is required for this resident. Allow location access and try again, or contact the front desk.',
+    };
+  }
+  if (location.isMocked === true) {
+    return {
+      ok: false,
+      status: 403,
+      code: 'MOCK_LOCATION_DETECTED',
+      message:
+        'Mock location was detected. Turn off mock/fake location and try again, or contact the front desk.',
+    };
+  }
+
+  const config = await AppConfig.findOne().select('attendanceGeofence').lean();
+  const geofence = config?.attendanceGeofence;
+  const centerLatitude = geofence?.latitude;
+  const centerLongitude = geofence?.longitude;
+  const radius = geofence?.radiusMeters ?? 150;
+  const maxAccuracy = geofence?.maxAccuracyMeters ?? 100;
+  if (
+    typeof centerLatitude !== 'number' ||
+    typeof centerLongitude !== 'number' ||
+    !Number.isFinite(centerLatitude) ||
+    !Number.isFinite(centerLongitude)
+  ) {
+    return {
+      ok: false,
+      status: 409,
+      code: 'GEOFENCE_NOT_CONFIGURED',
+      message:
+        'Attendance geofence is not configured for this PG yet. Please contact the front desk to mark attendance.',
+    };
+  }
+  if (location.accuracyMeters <= 0 || location.accuracyMeters > maxAccuracy) {
+    return {
+      ok: false,
+      status: 400,
+      code: 'LOCATION_ACCURACY_TOO_LOW',
+      message: `Location accuracy is too low (${Math.round(location.accuracyMeters)}m). Move to an open area and try again, or contact the front desk.`,
+    };
+  }
+
+  const distance = distanceMeters(
+    centerLatitude,
+    centerLongitude,
+    location.latitude,
+    location.longitude,
+  );
+  if (distance > radius) {
+    return {
+      ok: false,
+      status: 403,
+      code: 'OUTSIDE_ATTENDANCE_GEOFENCE',
+      message: `You appear to be outside the PG attendance area (${Math.round(distance)}m away). If you are actually on premises, contact the front desk.`,
+    };
+  }
+
+  return {
+    ok: true,
+    proof: {
+      distanceMeters: Math.round(distance * 10) / 10,
+      accuracyMeters: Math.round(location.accuracyMeters * 10) / 10,
+      insideGeofence: true,
+      isMocked: false,
+      capturedAt: new Date(),
+    },
+  };
+}
+
+function hasAttendanceLocationConsent(tenant: Record<string, unknown>): boolean {
+  const consent = tenant.attendanceLocationConsent as { givenAt?: Date | string } | undefined;
+  return Boolean(consent?.givenAt);
+}
+
+function locationConsentRequiredResponse(c: ContextLike) {
+  return c.json(
+    {
+      success: false,
+      error: {
+        code: 'LOCATION_CONSENT_REQUIRED',
+        message:
+          'Review and accept the one-time attendance location privacy notice, then try again. You can also contact the front desk.',
+      },
+    },
+    403,
+  );
+}
+
+type ContextLike = {
+  json: (body: unknown, status?: number) => Response | Promise<Response>;
+};
+
+function verificationStateForActor(
+  role: string | undefined,
+  residentClass: ResidentClass,
+): 'not_required' | 'pending_review' | 'verified' {
+  if (role === 'admin') return 'verified';
+  return residentClass === 'adult' ? 'not_required' : 'pending_review';
+}
+
 // ── Helper: get today's date string in YYYY-MM-DD (PG timezone) ──
 function today(): string {
   return todayInTZ();
 }
 
 // ── Helper: map lean doc to frontend-friendly shape ─────
-function mapRecord(doc: Record<string, unknown>) {
-  const tenant = doc.tenantId as Record<string, unknown> | undefined;
+export function mapRecord(doc: Record<string, unknown>, opts?: { staffView?: boolean }) {
+  const source = (doc._doc as Record<string, unknown> | undefined) ?? doc;
+  const objectId = String(source._id ?? doc._id ?? '');
+  const tenantRaw = source.tenantId;
+  const tenant =
+    tenantRaw && typeof tenantRaw === 'object' && '_id' in (tenantRaw as Record<string, unknown>)
+      ? (tenantRaw as Record<string, unknown>)
+      : undefined;
+  const tenantId = tenant ? String(tenant._id ?? '') : tenantRaw ? String(tenantRaw) : undefined;
   const tenantUser = tenant?.userId as Record<string, unknown> | undefined;
   const room = tenant?.roomId as Record<string, unknown> | undefined;
-  const recordedBy = doc.recordedBy as Record<string, unknown> | undefined;
+  const recordedBy = source.recordedBy as Record<string, unknown> | undefined;
+  const verifiedBy = source.verifiedBy as Record<string, unknown> | undefined;
+  const locationProof = source.locationProof as Record<string, unknown> | undefined;
+  const checkOutLocationProof = source.checkOutLocationProof as Record<string, unknown> | undefined;
 
-  return {
-    ...doc,
+  const mappedRecordBase: Record<string, unknown> = {
+    ...source,
+    _id: objectId,
+    id: objectId,
+    tenantId,
+    verificationStatus: source.verificationStatus ?? 'not_required',
+    verifiedAt: source.verifiedAt ?? null,
+    verificationNotes: source.verificationNotes ?? '',
+    locationProof:
+      locationProof && typeof locationProof.insideGeofence === 'boolean'
+        ? { ...locationProof }
+        : undefined,
+    checkOutLocationProof:
+      checkOutLocationProof && typeof checkOutLocationProof.insideGeofence === 'boolean'
+        ? { ...checkOutLocationProof }
+        : undefined,
     tenant: tenant
       ? {
           _id: String(tenant._id ?? ''),
@@ -71,12 +250,21 @@ function mapRecord(doc: Record<string, unknown>) {
           room: room ? { _id: String(room._id ?? ''), roomNumber: room.roomNumber } : null,
         }
       : null,
-    checkInTime: doc.checkIn,
-    checkOutTime: doc.checkOut,
+    checkInTime: source.checkIn,
+    checkOutTime: source.checkOut,
     recordedBy: recordedBy ? { _id: String(recordedBy._id ?? ''), name: recordedBy.name } : null,
+    verifiedBy: verifiedBy ? { _id: String(verifiedBy._id ?? ''), name: verifiedBy.name } : null,
   };
-}
 
+  // A4 (L-91): office-internal fields never ride tenant/guardian payloads.
+  // Admin surfaces (web attendance detail) opt in with staffView.
+  if (!opts?.staffView) {
+    delete mappedRecordBase.verificationNotes;
+    delete mappedRecordBase.archiveReason;
+    delete mappedRecordBase.verifiedBy;
+  }
+  return mappedRecordBase;
+}
 // ── Router ───────────────────────────────────────────────
 
 const attendance = new Hono();
@@ -97,22 +285,27 @@ attendance.post('/check-in', authGuard, zValidator('json', checkInSchema), async
       tenant as unknown as { userId: { toString: () => string } }
     ).userId.toString();
     if (tenantUserId !== authUser.sub) {
-      return c.json(
-        {
-          success: false,
-          error: { code: 'FORBIDDEN', message: 'You can only check-in yourself.' },
-        },
-        403,
-      );
+      // G4: mirror the missing-tenant response above exactly.
+      return badRequest(c, 'Tenant not found', 'TENANT_NOT_FOUND');
     }
   } else if (authUser?.role !== 'admin') {
-    return c.json(
-      {
-        success: false,
-        error: { code: 'FORBIDDEN', message: 'Only admins or tenants can check-in.' },
-      },
-      403,
-    );
+    return badRequest(c, 'Tenant not found', 'TENANT_NOT_FOUND');
+  }
+
+  const residentClass = residentClassForTenant(tenant as unknown as Record<string, unknown>);
+  let locationProof: Record<string, unknown> | undefined;
+  if (authUser?.role === 'tenant' && residentClass !== 'adult') {
+    if (!hasAttendanceLocationConsent(tenant as unknown as Record<string, unknown>)) {
+      return locationConsentRequiredResponse(c);
+    }
+    const validation = await validateStrictLocationProof(body.location);
+    if (!validation.ok) {
+      return c.json(
+        { success: false, error: { code: validation.code, message: validation.message } },
+        validation.status as 400 | 403 | 409,
+      );
+    }
+    locationProof = validation.proof;
   }
 
   const date = today();
@@ -132,25 +325,74 @@ attendance.post('/check-in', authGuard, zValidator('json', checkInSchema), async
     );
   }
 
-  // Check if already recorded today
+  // Check if already recorded today. A completed earlier outing is not a dead
+  // end: the resident may come back, so a return opens a new session on the
+  // same day while the first stamp of the day remains the day's first check-in.
   const existing = await AttendanceRecord.findOne(safeFilter({ tenantId: body.tenantId, date }));
   if (existing) {
-    return badRequest(c, 'Attendance already recorded for today', 'ALREADY_RECORDED');
+    if (!existing.checkOut) {
+      return badRequest(c, 'Attendance already recorded for today', 'ALREADY_RECORDED');
+    }
+    const returnedAt = new Date();
+    existing.sessions = [
+      ...(existing.sessions ?? []),
+      {
+        checkIn: returnedAt,
+        checkOut: null,
+        method: body.method,
+        locationProof,
+      },
+    ];
+    existing.checkOut = null;
+    existing.method = body.method;
+    existing.verificationStatus = verificationStateForActor(authUser?.role, residentClass);
+    existing.verifiedBy =
+      authUser?.role === 'admin' ? (authUser.sub as unknown as typeof existing.verifiedBy) : null;
+    existing.verifiedAt = authUser?.role === 'admin' ? new Date() : null;
+    if (locationProof) existing.locationProof = locationProof as typeof existing.locationProof;
+    await existing.save();
+    return c.json(
+      {
+        success: true,
+        data: mapRecord(existing as unknown as Record<string, unknown>, {
+          staffView: authUser?.role === 'admin',
+        }),
+      },
+      200,
+    );
   }
 
   try {
+    const firstCheckIn = new Date();
     const record = await attendanceCreate({
       tenantId: body.tenantId,
       date,
-      checkIn: new Date(),
+      checkIn: firstCheckIn,
       checkOut: null,
       status: 'present',
       method: body.method,
       recordedBy: authUser?.role === 'admin' ? authUser.sub : null,
+      verificationStatus: verificationStateForActor(authUser?.role, residentClass),
+      verifiedBy: authUser?.role === 'admin' ? authUser.sub : null,
+      verifiedAt: authUser?.role === 'admin' ? new Date() : null,
+      locationProof,
+      sessions: [
+        {
+          checkIn: firstCheckIn,
+          checkOut: null,
+          method: body.method,
+          locationProof,
+        },
+      ],
     });
 
     return c.json(
-      { success: true, data: mapRecord(record as unknown as Record<string, unknown>) },
+      {
+        success: true,
+        data: mapRecord(record as unknown as Record<string, unknown>, {
+          staffView: authUser?.role === 'admin',
+        }),
+      },
       201,
     );
   } catch (err: unknown) {
@@ -181,22 +423,27 @@ attendance.post('/check-out', authGuard, zValidator('json', checkOutSchema), asy
       tenant as unknown as { userId: { toString: () => string } }
     ).userId.toString();
     if (tenantUserId !== authUser.sub) {
-      return c.json(
-        {
-          success: false,
-          error: { code: 'FORBIDDEN', message: 'You can only check-out yourself.' },
-        },
-        403,
-      );
+      // G4: mirror the missing-tenant response above exactly.
+      return badRequest(c, 'Tenant not found', 'TENANT_NOT_FOUND');
     }
   } else if (authUser?.role !== 'admin') {
-    return c.json(
-      {
-        success: false,
-        error: { code: 'FORBIDDEN', message: 'Only admins or tenants can check-out.' },
-      },
-      403,
-    );
+    return badRequest(c, 'Tenant not found', 'TENANT_NOT_FOUND');
+  }
+
+  const residentClass = residentClassForTenant(tenant as unknown as Record<string, unknown>);
+  let locationProof: Record<string, unknown> | undefined;
+  if (authUser?.role === 'tenant' && residentClass !== 'adult') {
+    if (!hasAttendanceLocationConsent(tenant as unknown as Record<string, unknown>)) {
+      return locationConsentRequiredResponse(c);
+    }
+    const validation = await validateStrictLocationProof(body.location);
+    if (!validation.ok) {
+      return c.json(
+        { success: false, error: { code: validation.code, message: validation.message } },
+        validation.status as 400 | 403 | 409,
+      );
+    }
+    locationProof = validation.proof;
   }
 
   const date = today();
@@ -215,17 +462,58 @@ attendance.post('/check-out', authGuard, zValidator('json', checkOutSchema), asy
     return badRequest(c, 'Already checked out for today', 'ALREADY_CHECKED_OUT');
   }
 
-  record.checkOut = new Date();
+  const checkedOutAt = new Date();
+  const activeSession = [...(record.sessions ?? [])]
+    .reverse()
+    .find((session) => session.checkIn && !session.checkOut);
+  const sessionCheckIn = activeSession?.checkIn ? new Date(activeSession.checkIn) : null;
+  if (sessionCheckIn && checkedOutAt.getTime() < sessionCheckIn.getTime()) {
+    return badRequest(
+      c,
+      'Check-out cannot be earlier than the active check-in.',
+      'CHECKOUT_BEFORE_CHECKIN',
+    );
+  }
+  record.checkOut = checkedOutAt;
   record.status = 'present';
+  const openSession = [...(record.sessions ?? [])]
+    .reverse()
+    .find((session) => session.checkIn && !session.checkOut);
+  if (openSession) {
+    openSession.checkOut = checkedOutAt;
+    if (locationProof) openSession.checkOutLocationProof = locationProof;
+  }
+  if (locationProof)
+    record.checkOutLocationProof = locationProof as typeof record.checkOutLocationProof;
+  if (authUser?.role === 'admin') {
+    record.verificationStatus = 'verified';
+    record.verifiedBy = authUser.sub as unknown as typeof record.verifiedBy;
+    record.verifiedAt = new Date();
+  } else if (residentClass !== 'adult') {
+    record.verificationStatus = 'pending_review';
+  } else if (!record.verificationStatus) {
+    record.verificationStatus = 'not_required';
+  }
   await record.save();
 
   const updated = await AttendanceRecord.findById(record._id)
-    .populate({ path: 'tenantId', populate: { path: 'userId', select: 'name email phone' } })
-    .populate({ path: 'tenantId', populate: { path: 'roomId', select: 'roomNumber' } })
+    .populate({
+      path: 'tenantId',
+      select: SAFE_TENANT_POPULATE_SELECT,
+      populate: [
+        { path: 'userId', select: 'name email phone' },
+        { path: 'roomId', select: 'roomNumber' },
+      ],
+    })
     .populate('recordedBy', 'name')
     .lean();
 
-  return c.json({ success: true, data: mapRecord(updated as unknown as Record<string, unknown>) });
+  return c.json({
+    success: true,
+    data: mapRecord(updated as unknown as Record<string, unknown>, {
+      staffView: authUser?.role === 'admin',
+    }),
+  });
 });
 
 // ── POST /attendance/manual — admin manual marking ──────
@@ -244,16 +532,25 @@ attendance.post('/manual', authGuard, adminOnly, zValidator('json', manualSchema
     return badRequest(c, 'Attendance already recorded for this date', 'ALREADY_RECORDED');
   }
 
+  const parsedCheckIn = body.checkIn ? parseTimeOnDate(body.date, body.checkIn) : null;
+  const parsedCheckOut = body.checkOut ? parseTimeOnDate(body.date, body.checkOut) : null;
+  if ((body.checkIn && !parsedCheckIn) || (body.checkOut && !parsedCheckOut)) {
+    return badRequest(c, 'Attendance time could not be parsed.', 'INVALID_ATTENDANCE_TIME');
+  }
+
   try {
     const record = await attendanceCreate({
       tenantId: body.tenantId,
       date: body.date,
-      checkIn: body.checkIn ? new Date(`${body.date}T${body.checkIn}:00`) : null,
-      checkOut: body.checkOut ? new Date(`${body.date}T${body.checkOut}:00`) : null,
+      checkIn: parsedCheckIn,
+      checkOut: parsedCheckOut,
       status: body.status,
       method: body.method,
       notes: body.notes ?? '',
       recordedBy: authUser.sub,
+      verificationStatus: 'verified',
+      verifiedBy: authUser.sub,
+      verifiedAt: new Date(),
     });
 
     writeAuditLog({
@@ -270,7 +567,10 @@ attendance.post('/manual', authGuard, adminOnly, zValidator('json', manualSchema
     });
 
     return c.json(
-      { success: true, data: mapRecord(record as unknown as Record<string, unknown>) },
+      {
+        success: true,
+        data: mapRecord(record as unknown as Record<string, unknown>, { staffView: true }),
+      },
       201,
     );
   } catch (err: unknown) {
@@ -292,39 +592,47 @@ attendance.post('/manual', authGuard, adminOnly, zValidator('json', manualSchema
 
 const ymdRegex = /^\d{4}-\d{2}-\d{2}$/;
 
-// ── GET /attendance — admin paginated list ──────────────
-attendance.get('/', authGuard, adminOnly, async (c) => {
-  const { page, limit } = parsePagination(c);
+export async function buildAttendanceFilter(c: Context): Promise<{
+  filter: Record<string, unknown>;
+  empty?: boolean;
+}> {
   const status = c.req.query('status');
   const date = c.req.query('date');
   const fromDate = c.req.query('fromDate');
   const toDate = c.req.query('toDate');
   const method = c.req.query('method');
+  const verificationStatus = c.req.query('verificationStatus');
   const tenantId = c.req.query('tenantId');
   const search = c.req.query('search')?.trim();
 
   if (fromDate !== undefined && !ymdRegex.test(fromDate)) {
-    return badRequest(c, 'fromDate must be YYYY-MM-DD');
+    badRequest(c, 'fromDate must be YYYY-MM-DD');
   }
   if (toDate !== undefined && !ymdRegex.test(toDate)) {
-    return badRequest(c, 'toDate must be YYYY-MM-DD');
+    badRequest(c, 'toDate must be YYYY-MM-DD');
   }
 
-  const filter: Record<string, unknown> = {};
+  const filter: Record<string, unknown> = { isArchived: { $ne: true }, archivedAt: null };
   if (status) {
     if (!['present', 'absent', 'on_leave', 'not_returned'].includes(status)) {
-      return badRequest(c, 'Invalid status filter', 'INVALID_STATUS');
+      badRequest(c, 'Invalid status filter', 'INVALID_STATUS');
     }
     filter.status = status;
   }
   if (method) {
     if (!['manual', 'qr', 'app'].includes(method)) {
-      return badRequest(c, 'Invalid method filter', 'INVALID_METHOD');
+      badRequest(c, 'Invalid method filter', 'INVALID_METHOD');
     }
     filter.method = method;
   }
+  if (verificationStatus) {
+    if (!['not_required', 'pending_review', 'verified', 'rejected'].includes(verificationStatus)) {
+      badRequest(c, 'Invalid verification status filter', 'INVALID_VERIFICATION_STATUS');
+    }
+    filter.verificationStatus = verificationStatus;
+  }
   if (date) {
-    if (!ymdRegex.test(date)) return badRequest(c, 'date must be YYYY-MM-DD');
+    if (!ymdRegex.test(date)) badRequest(c, 'date must be YYYY-MM-DD');
     filter.date = date;
   }
   if (!date && (fromDate !== undefined || toDate !== undefined)) {
@@ -336,18 +644,15 @@ attendance.get('/', authGuard, adminOnly, async (c) => {
   if (tenantId) filter.tenantId = tenantId;
 
   // Resolve search by tenant name (same pattern as meals feedback / tenants)
-  if (search) {
-    const users = await User.find(safeFilter({ name: { $regex: search, $options: 'i' } }))
+  const searchRegex = buildSearchRegex(search);
+  if (searchRegex) {
+    const users = await User.find(safeFilter({ name: searchRegex }))
       .select('_id')
       .lean();
     const userIds = users.map((u) => u._id);
 
     if (userIds.length === 0) {
-      return c.json({
-        success: true,
-        data: [],
-        meta: { total: 0, page, limit, totalPages: 0 },
-      });
+      return { filter, empty: true };
     }
 
     const tenants = await Tenant.find(safeFilter({ userId: { $in: userIds } }))
@@ -356,26 +661,33 @@ attendance.get('/', authGuard, adminOnly, async (c) => {
     const tenantIds = tenants.map((t) => String(t._id));
 
     if (tenantIds.length === 0) {
-      return c.json({
-        success: true,
-        data: [],
-        meta: { total: 0, page, limit, totalPages: 0 },
-      });
+      return { filter, empty: true };
     }
 
     if (tenantId) {
       // Intersect explicit tenantId with name matches
       if (!tenantIds.includes(tenantId)) {
-        return c.json({
-          success: true,
-          data: [],
-          meta: { total: 0, page, limit, totalPages: 0 },
-        });
+        return { filter, empty: true };
       }
       filter.tenantId = tenantId;
     } else {
       filter.tenantId = { $in: tenantIds };
     }
+  }
+
+  return { filter };
+}
+
+// ── GET /attendance — admin paginated list ──────────────
+attendance.get('/', authGuard, adminOnly, async (c) => {
+  const { page, limit } = parsePagination(c);
+  const { filter, empty } = await buildAttendanceFilter(c);
+  if (empty) {
+    return c.json({
+      success: true,
+      data: [],
+      meta: { total: 0, page, limit, totalPages: 0 },
+    });
   }
 
   const skip = (page - 1) * limit;
@@ -385,14 +697,22 @@ attendance.get('/', authGuard, adminOnly, async (c) => {
       .sort({ date: -1, createdAt: -1 } as Record<string, 1 | -1>)
       .skip(skip)
       .limit(limit)
-      .populate({ path: 'tenantId', populate: { path: 'userId', select: 'name email phone' } })
-      .populate({ path: 'tenantId', populate: { path: 'roomId', select: 'roomNumber' } })
+      .populate({
+        path: 'tenantId',
+        select: SAFE_TENANT_POPULATE_SELECT,
+        populate: [
+          { path: 'userId', select: 'name email phone' },
+          { path: 'roomId', select: 'roomNumber' },
+        ],
+      })
       .populate('recordedBy', 'name')
       .lean(),
     AttendanceRecord.countDocuments(safeFilter(filter)),
   ]);
 
-  const mapped = (data as unknown[]).map((doc) => mapRecord(doc as Record<string, unknown>));
+  const mapped = (data as unknown[]).map((doc) =>
+    mapRecord(doc as Record<string, unknown>, { staffView: true }),
+  );
 
   return c.json({
     success: true,
@@ -405,15 +725,27 @@ attendance.get('/', authGuard, adminOnly, async (c) => {
 attendance.get('/today', authGuard, adminOnly, async (c) => {
   const date = today();
 
-  const records = await AttendanceRecord.find(safeFilter({ date }))
-    .populate({ path: 'tenantId', populate: { path: 'userId', select: 'name' } })
-    .populate({ path: 'tenantId', populate: { path: 'roomId', select: 'roomNumber' } })
+  const records = await AttendanceRecord.find(
+    safeFilter({ date, isArchived: { $ne: true }, archivedAt: null }),
+  )
+    .populate({
+      path: 'tenantId',
+      select: SAFE_TENANT_POPULATE_SELECT,
+      populate: [
+        { path: 'userId', select: 'name' },
+        { path: 'roomId', select: 'roomNumber' },
+      ],
+    })
     .populate('recordedBy', 'name')
     .lean();
 
   const allActiveTenants = await Tenant.countDocuments({ isActive: true });
+  const finalVerification = (r: unknown) =>
+    ['verified', 'not_required'].includes(
+      String((r as unknown as Record<string, unknown>).verificationStatus ?? 'not_required'),
+    );
   const present = records.filter(
-    (r) => (r as unknown as Record<string, unknown>).status === 'present',
+    (r) => (r as unknown as Record<string, unknown>).status === 'present' && finalVerification(r),
   ).length;
   const absent = records.filter(
     (r) => (r as unknown as Record<string, unknown>).status === 'absent',
@@ -421,15 +753,22 @@ attendance.get('/today', authGuard, adminOnly, async (c) => {
   const onLeave = records.filter(
     (r) => (r as unknown as Record<string, unknown>).status === 'on_leave',
   ).length;
+  const pendingReview = records.filter(
+    (r) =>
+      (r as unknown as Record<string, unknown>).status === 'present' &&
+      (r as unknown as Record<string, unknown>).verificationStatus === 'pending_review',
+  ).length;
   const notReturned = allActiveTenants - records.length;
 
-  const mapped = (records as unknown[]).map((doc) => mapRecord(doc as Record<string, unknown>));
+  const mapped = (records as unknown[]).map((doc) =>
+    mapRecord(doc as Record<string, unknown>, { staffView: true }),
+  );
 
   return c.json({
     success: true,
     data: {
       date,
-      summary: { total: allActiveTenants, present, absent, onLeave, notReturned },
+      summary: { total: allActiveTenants, present, absent, onLeave, notReturned, pendingReview },
       records: mapped,
     },
   });
@@ -458,7 +797,11 @@ attendance.get('/my', authGuard, async (c) => {
   const tenantId = (tenant as unknown as Record<string, unknown>)._id?.toString();
   const skip = (page - 1) * limit;
 
-  const filterBase: Record<string, unknown> = { tenantId };
+  const filterBase: Record<string, unknown> = {
+    tenantId,
+    isArchived: { $ne: true },
+    archivedAt: null,
+  };
   if (status) filterBase.status = status;
   if (fromDate !== undefined || toDate !== undefined) {
     const range: Record<string, string> = {};
@@ -477,10 +820,10 @@ attendance.get('/my', authGuard, async (c) => {
     AttendanceRecord.countDocuments(filter),
   ]);
 
-  const mapped = (data as unknown[]).map((doc) => {
-    const d = doc as Record<string, unknown>;
-    return { ...d, checkInTime: d.checkIn, checkOutTime: d.checkOut };
-  });
+  // B1 (fix-back): self lists go through mapRecord like every other
+  // attendance payload — the raw spread leaked verificationNotes,
+  // archiveReason and verifiedBy into the tenant's own history.
+  const mapped = (data as unknown[]).map((doc) => mapRecord(doc as Record<string, unknown>));
 
   return c.json({
     success: true,
@@ -490,7 +833,7 @@ attendance.get('/my', authGuard, async (c) => {
 });
 
 // ── GET /attendance/summary — per-day status counts for calendar ─
-attendance.get('/summary', authGuard, async (c) => {
+attendance.get('/summary', authGuard, requireGuardianPortal(), async (c) => {
   const authUser = c.get('user');
   const fromDate = c.req.query('fromDate');
   const toDate = c.req.query('toDate');
@@ -525,31 +868,65 @@ attendance.get('/summary', authGuard, async (c) => {
       );
     }
     tenantId = (guardian as unknown as Record<string, unknown>).tenantId?.toString();
+    // U3 row 5 (G8): summary counts are still attendance details — hidden
+    // refuses; dates_status/full serve them (payload carries no times).
+    const wardTenant = tenantId
+      ? await Tenant.findById(tenantId).select('privacy verificationProfile').lean()
+      : null;
+    if (
+      !wardTenant ||
+      guardianAttendanceLevel(wardTenant as unknown as Record<string, unknown>) === 'hidden'
+    ) {
+      return c.json(
+        guardianSharingHiddenBody('The resident has chosen not to share attendance details.'),
+        403,
+      );
+    }
   } else {
     tenantId = tenantIdQuery;
   }
 
   const filterBase: Record<string, unknown> = {
     date: { $gte: fromDate, $lte: toDate },
+    isArchived: { $ne: true },
+    archivedAt: null,
   };
   if (tenantId) filterBase.tenantId = tenantId;
   const rows = await AttendanceRecord.find(safeFilter(filterBase))
-    .select('date status tenantId')
+    .select('date status tenantId verificationStatus')
     .lean();
 
   const days: Record<
     string,
-    { present: number; absent: number; on_leave: number; not_returned: number; total: number }
+    {
+      present: number;
+      absent: number;
+      on_leave: number;
+      not_returned: number;
+      pending_review: number;
+      total: number;
+    }
   > = {};
-  for (const row of rows as unknown as Array<{ date: string; status: string }>) {
+  for (const row of rows as unknown as Array<{
+    date: string;
+    status: string;
+    verificationStatus?: string;
+  }>) {
     const entry = days[row.date] ?? {
       present: 0,
       absent: 0,
       on_leave: 0,
       not_returned: 0,
+      pending_review: 0,
       total: 0,
     };
-    if (row.status === 'present') entry.present += 1;
+    const finalVerification =
+      row.verificationStatus === undefined ||
+      row.verificationStatus === 'verified' ||
+      row.verificationStatus === 'not_required';
+    if (row.status === 'present' && row.verificationStatus === 'pending_review')
+      entry.pending_review += 1;
+    else if (row.status === 'present' && finalVerification) entry.present += 1;
     else if (row.status === 'absent') entry.absent += 1;
     else if (row.status === 'on_leave') entry.on_leave += 1;
     else if (row.status === 'not_returned') entry.not_returned += 1;
@@ -561,19 +938,26 @@ attendance.get('/summary', authGuard, async (c) => {
 });
 
 // ── GET /attendance/:id — single record ─────────────────
-attendance.get('/:id', authGuard, async (c) => {
+attendance.get('/:id', authGuard, requireGuardianPortal(), async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid attendance ID');
 
   const record = await AttendanceRecord.findById(id)
-    .populate({ path: 'tenantId', populate: { path: 'userId', select: 'name email phone' } })
-    .populate({ path: 'tenantId', populate: { path: 'roomId', select: 'roomNumber' } })
+    .populate({
+      path: 'tenantId',
+      select: SAFE_TENANT_POPULATE_SELECT,
+      populate: [
+        { path: 'userId', select: 'name email phone' },
+        { path: 'roomId', select: 'roomNumber' },
+      ],
+    })
     .populate('recordedBy', 'name')
     .lean();
 
   if (!record) return notFound(c, 'Attendance record');
 
   const authUser = c.get('user');
+  let attendanceLevel: GuardianAttendanceLevel | null = null;
   if (authUser.role === 'tenant') {
     const recTenant = record.tenantId as unknown as {
       userId?: { _id?: unknown; id?: unknown } | string;
@@ -583,13 +967,8 @@ attendance.get('/:id', authGuard, async (c) => {
         ? ((recTenant.userId._id ?? recTenant.userId.id)?.toString() ?? '')
         : (recTenant?.userId?.toString() ?? '');
     if (!recUserId || recUserId !== authUser.sub) {
-      return c.json(
-        {
-          success: false,
-          error: { code: 'FORBIDDEN', message: 'You can only view your own attendance records.' },
-        },
-        403,
-      );
+      // G4: a neighbour's record answers like a missing one.
+      return notFound(c, 'Attendance record');
     }
   } else if (authUser.role === 'guardian') {
     const guardian = await Guardian.findOne(
@@ -601,17 +980,42 @@ attendance.get('/:id', authGuard, async (c) => {
       record.tenantId?.toString() ??
       '';
     if (!wardTenantId || wardTenantId !== recTenantId) {
+      // G4: not this guardian's ward — indistinguishable from missing.
+      // (Own ward but hidden keeps the U3 sharing 403 below.)
+      return notFound(c, 'Attendance record');
+    }
+    // U3 row 6 (G8): hidden refuses; dates_status serves date+status with
+    // times/notes stripped below; full serves today.
+    const wardTenant = await Tenant.findById(wardTenantId)
+      .select('privacy verificationProfile')
+      .lean();
+    attendanceLevel = wardTenant
+      ? guardianAttendanceLevel(wardTenant as unknown as Record<string, unknown>)
+      : 'hidden';
+    if (attendanceLevel === 'hidden') {
       return c.json(
-        {
-          success: false,
-          error: { code: 'FORBIDDEN', message: 'You can only view your ward attendance records.' },
-        },
+        guardianSharingHiddenBody('The resident has chosen not to share attendance details.'),
         403,
       );
     }
   }
 
-  return c.json({ success: true, data: mapRecord(record as unknown as Record<string, unknown>) });
+  // B1: dates_status is a whitelist, exactly like the ward list — a
+  // blacklist strip leaks locationProof timestamps and every other key
+  // mapRecord spreads from the stored document.
+  if (attendanceLevel === 'dates_status') {
+    const source = record as unknown as Record<string, unknown>;
+    return c.json({
+      success: true,
+      data: { _id: String(source._id ?? ''), date: source.date, status: source.status },
+    });
+  }
+  return c.json({
+    success: true,
+    data: mapRecord(record as unknown as Record<string, unknown>, {
+      staffView: authUser.role === 'admin',
+    }),
+  });
 });
 
 const updateAttendanceSchema = z.strictObject({
@@ -635,16 +1039,80 @@ function parseTimeOnDate(dateStr: string, timeStr: string): Date | null {
     const d = new Date(timeStr);
     return Number.isNaN(d.getTime()) ? null : d;
   }
-  // HH:mm or HH:mm:ss
-  const match = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(timeStr);
-  if (!match) return null;
-  const hours = Number(match[1]);
-  const minutes = Number(match[2]);
-  const seconds = Number(match[3] ?? 0);
-  const d = new Date(`${dateStr}T00:00:00`);
-  d.setHours(hours, minutes, seconds, 0);
-  return d;
+  // HH:mm or HH:mm:ss is a resident-facing wall clock in the business timezone,
+  // never the host's own zone.
+  return makeDateInTZ(dateStr, timeStr);
 }
+
+// ── POST /attendance/:id/verify — admin verifies or rejects self-reported proof ──
+attendance.post(
+  '/:id/verify',
+  authGuard,
+  adminOnly,
+  zValidator(
+    'json',
+    z.strictObject({
+      decision: z.enum(['verified', 'rejected']),
+      notes: z.string().trim().max(500).optional(),
+    }),
+  ),
+  async (c) => {
+    const id = parseId(c.req.param('id'));
+    if (!id) return badRequest(c, 'Invalid attendance ID');
+    const body = c.req.valid('json');
+    const authUser = c.get('user');
+
+    if (body.decision === 'rejected' && !body.notes?.trim()) {
+      return badRequest(c, 'Rejection notes are required.', 'VERIFICATION_NOTES_REQUIRED');
+    }
+
+    const record = await AttendanceRecord.findById(id);
+    if (!record) return notFound(c, 'Attendance record');
+    if (record.verificationStatus !== 'pending_review') {
+      return badRequest(
+        c,
+        'Only pending self-reported attendance can be reviewed.',
+        'ATTENDANCE_NOT_PENDING_REVIEW',
+      );
+    }
+
+    record.verificationStatus = body.decision;
+    record.verifiedBy = authUser.sub as unknown as typeof record.verifiedBy;
+    record.verifiedAt = new Date();
+    record.verificationNotes = body.notes?.trim() ?? '';
+    await record.save();
+
+    writeAuditLog({
+      userId: authUser.sub,
+      action: 'update',
+      resource: 'attendance_verification',
+      resourceId: id,
+      details: {
+        tenantId: record.tenantId.toString(),
+        date: record.date,
+        decision: body.decision,
+      },
+    });
+
+    const populated = await AttendanceRecord.findById(id)
+      .populate({
+        path: 'tenantId',
+        select: SAFE_TENANT_POPULATE_SELECT,
+        populate: [
+          { path: 'userId', select: 'name email phone' },
+          { path: 'roomId', select: 'roomNumber' },
+        ],
+      })
+      .populate('recordedBy', 'name')
+      .populate('verifiedBy', 'name')
+      .lean();
+
+    return c.json({
+      success: true,
+      data: mapRecord(populated as unknown as Record<string, unknown>, { staffView: true }),
+    });
+  },
+);
 
 // ── PUT /attendance/:id — admin correction ──────────────
 attendance.put(
@@ -668,14 +1136,23 @@ attendance.put(
     const checkInRaw = body.checkInTime ?? body.checkIn;
     const checkOutRaw = body.checkOutTime ?? body.checkOut;
     if (checkInRaw !== undefined) {
-      existing.checkIn =
-        checkInRaw === '' || checkInRaw === null ? null : parseTimeOnDate(dateStr, checkInRaw);
+      const parsed = parseTimeOnDate(dateStr, checkInRaw);
+      if (checkInRaw !== '' && checkInRaw !== null && !parsed) {
+        return badRequest(c, 'Check-in time could not be parsed.', 'INVALID_ATTENDANCE_TIME');
+      }
+      existing.checkIn = checkInRaw === '' || checkInRaw === null ? null : parsed;
     }
     if (checkOutRaw !== undefined) {
-      existing.checkOut =
-        checkOutRaw === '' || checkOutRaw === null ? null : parseTimeOnDate(dateStr, checkOutRaw);
+      const parsed = parseTimeOnDate(dateStr, checkOutRaw);
+      if (checkOutRaw !== '' && checkOutRaw !== null && !parsed) {
+        return badRequest(c, 'Check-out time could not be parsed.', 'INVALID_ATTENDANCE_TIME');
+      }
+      existing.checkOut = checkOutRaw === '' || checkOutRaw === null ? null : parsed;
     }
 
+    existing.verificationStatus = 'verified';
+    existing.verifiedBy = c.get('user').sub as unknown as typeof existing.verifiedBy;
+    existing.verifiedAt = new Date();
     await existing.save();
 
     const authUser = c.get('user');
@@ -692,19 +1169,25 @@ attendance.put(
     });
 
     const populated = await AttendanceRecord.findById(id)
-      .populate({ path: 'tenantId', populate: { path: 'userId', select: 'name email phone' } })
-      .populate({ path: 'tenantId', populate: { path: 'roomId', select: 'roomNumber' } })
+      .populate({
+        path: 'tenantId',
+        select: SAFE_TENANT_POPULATE_SELECT,
+        populate: [
+          { path: 'userId', select: 'name email phone' },
+          { path: 'roomId', select: 'roomNumber' },
+        ],
+      })
       .populate('recordedBy', 'name')
       .lean();
 
     return c.json({
       success: true,
-      data: mapRecord(populated as unknown as Record<string, unknown>),
+      data: mapRecord(populated as unknown as Record<string, unknown>, { staffView: true }),
     });
   },
 );
 
-// ── DELETE /attendance/:id — admin deletes a record ─────
+// ── DELETE /attendance/:id — admin archives a record ─────
 attendance.delete('/:id', authGuard, adminOnly, async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid attendance ID');
@@ -713,20 +1196,33 @@ attendance.delete('/:id', authGuard, adminOnly, async (c) => {
   const record = await AttendanceRecord.findById(id);
   if (!record) return notFound(c, 'Attendance record');
 
-  await AttendanceRecord.findByIdAndDelete(id);
+  const archiveReason = c.req.query('reason')?.trim().slice(0, 500) || 'Archived by admin';
 
-  writeAuditLog({
+  if (!record.isArchived) {
+    record.isArchived = true;
+    record.archivedAt = new Date();
+    record.archivedBy = authUser.sub as unknown as typeof record.archivedBy;
+    record.archiveReason = archiveReason;
+    await record.save();
+  }
+
+  await writeAuditLog({
     userId: authUser.sub,
-    action: 'delete',
+    action: 'archive',
     resource: 'attendance',
     resourceId: id,
     details: {
       tenantId: record.tenantId.toString(),
       date: record.date,
+      alreadyArchived: record.archivedAt !== null,
+      reason: archiveReason,
     },
   });
 
-  return c.json({ success: true, data: { message: 'Attendance record deleted' } });
+  return c.json({
+    success: true,
+    data: { message: 'Attendance record archived', archived: true },
+  });
 });
 
 export default attendance;

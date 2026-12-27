@@ -1,4 +1,5 @@
 import { Schema, model, type Document, type Model } from 'mongoose';
+import { standardToJson } from './toJsonTransform.js';
 
 export interface IRoomReadingSubdoc {
   roomId: Schema.Types.ObjectId;
@@ -16,11 +17,17 @@ export interface IElectricityBillDocument extends Document {
   computedRoomTotal: number;
   variance: number;
   varianceReason: string;
-  billImageUrl?: string;
+  billImageUrl?: string | null;
   /** Cloudinary public id for the uploaded bill image (null when URL-only). */
   billImagePublicId?: string | null;
+  previousBillImages?: Array<{
+    url: string;
+    publicId?: string | null;
+    archivedAt: Date;
+    archiveReason: string;
+  }>;
   roomEntries: IRoomReadingSubdoc[];
-  status: 'draft' | 'finalized' | 'distributed';
+  status: 'draft' | 'finalized' | 'distributed' | 'voided';
   notes?: string;
   createdAt: Date;
   updatedAt: Date;
@@ -98,6 +105,17 @@ const electricityBillSchema = new Schema<IElectricityBillDocument>(
       type: String,
       default: null,
     },
+    previousBillImages: {
+      type: [
+        {
+          url: { type: String, required: true },
+          publicId: { type: String, default: null },
+          archivedAt: { type: Date, required: true },
+          archiveReason: { type: String, trim: true, maxlength: 500, default: '' },
+        },
+      ],
+      default: [],
+    },
     roomEntries: {
       type: [roomReadingSchema],
       validate: {
@@ -109,7 +127,7 @@ const electricityBillSchema = new Schema<IElectricityBillDocument>(
     },
     status: {
       type: String,
-      enum: ['draft', 'finalized', 'distributed'],
+      enum: ['draft', 'finalized', 'distributed', 'voided'],
       default: 'draft',
     },
     notes: {
@@ -121,15 +139,7 @@ const electricityBillSchema = new Schema<IElectricityBillDocument>(
   },
   {
     timestamps: true,
-    toJSON: {
-      virtuals: true,
-      transform(_doc, ret: Record<string, unknown>) {
-        ret.id = String(ret._id ?? '');
-        delete ret._id;
-        delete ret.__v;
-        return ret;
-      },
-    },
+    toJSON: standardToJson,
     toObject: { virtuals: true },
   },
 );

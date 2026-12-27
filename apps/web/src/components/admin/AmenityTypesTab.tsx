@@ -5,6 +5,8 @@ import {
   Plus,
   Pencil,
   Trash2,
+  Archive,
+  ArchiveRestore,
   Save,
   X,
   Search,
@@ -23,6 +25,7 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
+import { Switch } from '@/components/ui/Switch';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
 import type { AmenityDefinition, AmenityCategory } from '@pg/types';
 
@@ -46,22 +49,22 @@ const CATEGORY_OPTIONS: { value: AmenityCategory; label: string; color: string }
   {
     value: 'essential',
     label: 'Essential',
-    color: 'bg-[color:var(--color-danger-100)] text-[color:var(--color-danger-700)]',
+    color: 'bg-(--color-danger-100) text-(--color-danger-700)',
   },
   {
     value: 'appliance',
     label: 'Appliance',
-    color: 'bg-[color:var(--color-brand-100)] text-[color:var(--color-brand-700)]',
+    color: 'bg-(--color-brand-100) text-(--color-brand-700)',
   },
   {
     value: 'furnishing',
     label: 'Furnishing',
-    color: 'bg-[color:var(--color-success-100)] text-[color:var(--color-success-700)]',
+    color: 'bg-(--color-success-100) text-(--color-success-700)',
   },
   {
     value: 'other',
     label: 'Other',
-    color: 'bg-[color:var(--color-surface-200)] text-[color:var(--color-surface-700)]',
+    color: 'bg-(--color-surface-200) text-(--color-surface-700)',
   },
 ];
 
@@ -105,9 +108,25 @@ function getIconComponent(iconName: string): React.ReactNode {
 // ── Resolve category badge ──
 function getCategoryBadge(category: AmenityCategory): string {
   const found = CATEGORY_OPTIONS.find((c) => c.value === category);
-  return (
-    found?.color ?? 'bg-[color:var(--color-surface-200)] text-[color:var(--color-surface-700)]'
-  );
+  return found?.color ?? 'bg-(--color-surface-200) text-(--color-surface-700)';
+}
+
+/**
+ * The key the API stores, derived from the label the office types.
+ *
+ * Jay's 5 Dec review asked for one field instead of two: "Derive Key from Label". A key that
+ * starts with a digit, or is empty, is refused by the route's own pattern
+ * (`/^[a-z][a-z0-9_]*$/`), so the derivation prefixes `a_` in that one case rather than letting
+ * the person hit Save and be told about a rule they were not shown.
+ */
+export function keyFromLabel(label: string): string {
+  const slug = label
+    .toLowerCase()
+    .replace(/[^a-z0-9_]+/g, '_')
+    .replace(/_+/g, '_')
+    .replace(/^_|_$/g, '');
+  if (slug === '') return '';
+  return /^[a-z]/.test(slug) ? slug : `a_${slug}`;
 }
 
 interface AmenityTypesTabProps {
@@ -123,6 +142,10 @@ export default function AmenityTypesTab({ definitions, onChange }: AmenityTypesT
   const [deleteIndex, setDeleteIndex] = useState<number | null>(null);
   const [iconSearch, setIconSearch] = useState('');
   const [showIconPicker, setShowIconPicker] = useState(false);
+  /* While adding, the key follows the label until the person types a key themselves. Once they
+     have, this stays true for that draft so their key is never overwritten by a later edit to the
+     label. On an existing definition the key is fixed by the API and the field is read-only. */
+  const [keyEditedByHand, setKeyEditedByHand] = useState(false);
 
   const filteredIcons = useMemo(() => {
     if (!iconSearch.trim()) return ICON_OPTIONS;
@@ -137,6 +160,7 @@ export default function AmenityTypesTab({ definitions, onChange }: AmenityTypesT
     setEditingIndex(null);
     setShowIconPicker(false);
     setIconSearch('');
+    setKeyEditedByHand(false);
   };
 
   // ── Start editing existing ──
@@ -147,6 +171,7 @@ export default function AmenityTypesTab({ definitions, onChange }: AmenityTypesT
     setIsAdding(false);
     setShowIconPicker(false);
     setIconSearch('');
+    setKeyEditedByHand(true);
   };
 
   // ── Cancel form ──
@@ -183,6 +208,12 @@ export default function AmenityTypesTab({ definitions, onChange }: AmenityTypesT
     handleCancel();
   };
 
+  const handleToggleArchive = (index: number) => {
+    const updated = [...definitions];
+    updated[index] = { ...updated[index], isArchived: updated[index].isArchived !== true };
+    onChange(updated);
+  };
+
   // ── Delete ──
   const handleConfirmDelete = () => {
     if (deleteIndex === null) return;
@@ -204,10 +235,10 @@ export default function AmenityTypesTab({ definitions, onChange }: AmenityTypesT
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h3 className="font-display text-lg font-bold text-[color:var(--color-text-primary)]">
+          <h3 className="font-display text-lg font-bold text-(--color-text-primary)">
             Amenity Types
           </h3>
-          <p className="mt-0.5 text-sm text-[color:var(--color-text-muted)]">
+          <p className="mt-0.5 text-sm text-(--color-text-muted)">
             Define and manage all amenities available across floors and rooms. These definitions
             control what appears in service status indicators, room detail cards, and complaint
             categories.
@@ -223,21 +254,21 @@ export default function AmenityTypesTab({ definitions, onChange }: AmenityTypesT
 
       {/* ── Add / Edit Form ── */}
       {isEditing && (
-        <div className="rounded-[var(--radius-lg)] border-[length:var(--bw-strong)] border-[color:var(--border-color)] bg-[color:var(--color-card-bg)] p-5 shadow-[var(--shadow-card)]">
+        <div className="rounded-[var(--radius-lg)] border-[length:var(--bw-strong)] border-(--border-color) bg-(--color-card-bg) p-5 shadow-[var(--shadow-card)]">
           <div className="mb-4 flex items-center justify-between">
-            <h4 className="font-display text-sm font-bold text-[color:var(--color-text-primary)]">
+            <h4 className="font-display text-sm font-bold text-(--color-text-primary)">
               {isAdding ? 'New Amenity' : 'Edit Amenity'}
             </h4>
             <button
               onClick={handleCancel}
-              className="rounded-[var(--radius-md)] p-1 text-[color:var(--color-text-muted)] transition-colors hover:text-[color:var(--color-text-secondary)]"
+              className="rounded-[var(--radius-md)] p-1 text-(--color-text-muted) transition-colors hover:text-(--color-text-secondary)"
             >
               <X className="h-5 w-5" />
             </button>
           </div>
 
           {formErrors.length > 0 && (
-            <div className="mb-4 rounded-[var(--radius-md)] border-[length:var(--bw-default)] border-[color:var(--color-danger-300)] bg-[color:var(--color-danger-50)] p-3 text-sm text-[color:var(--color-danger-700)]">
+            <div className="mb-4 rounded-[var(--radius-md)] border-[length:var(--bw-default)] border-(--color-danger-300) bg-(--color-danger-50) p-3 text-sm text-(--color-danger-700)">
               {formErrors.map((err, i) => (
                 <p key={i} className="font-semibold">
                   • {err}
@@ -247,60 +278,75 @@ export default function AmenityTypesTab({ definitions, onChange }: AmenityTypesT
           )}
 
           <div className="space-y-4">
-            {/* Key + Label row */}
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            {/* Label, and the key it derives */}
+            <Input
+              label="Label"
+              value={formData.label}
+              onChange={(e) => {
+                const label = e.target.value;
+                setFormData((prev) => ({
+                  ...prev,
+                  label,
+                  // The key follows the label until the person writes one of their own.
+                  key: isAdding && !keyEditedByHand ? keyFromLabel(label) : prev.key,
+                }));
+                setFormErrors([]);
+              }}
+              placeholder="e.g. Washing Machine"
+            />
+            <div>
               <Input
                 label="Key"
                 value={formData.key}
-                onChange={(e) =>
-                  updateField('key', e.target.value.toLowerCase().replace(/\s+/g, '_'))
-                }
+                onChange={(e) => {
+                  setKeyEditedByHand(true);
+                  updateField('key', e.target.value.toLowerCase().replace(/\s+/g, '_'));
+                }}
                 placeholder="e.g. washing_machine"
                 disabled={editingIndex !== null}
               />
-              <Input
-                label="Label"
-                value={formData.label}
-                onChange={(e) => updateField('label', e.target.value)}
-                placeholder="e.g. Washing Machine"
-              />
+              <p className="mt-1 text-xs text-(--color-text-muted)">
+                {editingIndex !== null
+                  ? 'The key is fixed once the amenity exists: floors, rooms and complaint categories are stored against it.'
+                  : 'Made from the label. Edit it here if another name is clearer to whoever reads the data.'}
+              </p>
             </div>
 
             {/* Icon picker */}
             <div>
-              <label className="font-body mb-1.5 block text-sm font-semibold text-[color:var(--color-text-primary)]">
+              <label className="font-body mb-1.5 block text-sm font-semibold text-(--color-text-primary)">
                 Icon
               </label>
               <div className="relative">
                 <button
                   type="button"
                   onClick={() => setShowIconPicker(!showIconPicker)}
-                  className="flex w-full items-center gap-3 rounded-[var(--radius-md)] border-[length:var(--bw-default)] border-[color:var(--border-color)] bg-[color:var(--color-surface-50)] px-4 py-2.5 text-left text-sm transition-colors hover:border-[color:var(--color-brand-500)]"
+                  className="flex w-full items-center gap-3 rounded-[var(--radius-md)] border-[length:var(--bw-default)] border-(--border-color) bg-(--color-surface-50) px-4 py-2.5 text-left text-sm transition-colors hover:border-(--color-brand-500)"
                 >
-                  <span className="flex-shrink-0 text-[color:var(--color-text-secondary)]">
+                  <span className="flex-shrink-0 text-(--color-text-secondary)">
                     {getIconComponent(formData.icon)}
                   </span>
-                  <span className="flex-1 font-semibold text-[color:var(--color-text-primary)]">
+                  <span className="flex-1 font-semibold text-(--color-text-primary)">
                     {formData.icon}
                   </span>
-                  <span className="text-xs text-[color:var(--color-text-muted)]">▼</span>
+                  <span className="text-xs text-(--color-text-muted)">▼</span>
                 </button>
 
                 {showIconPicker && (
-                  <div className="absolute z-10 mt-1 w-full rounded-[var(--radius-md)] border-[length:var(--bw-strong)] border-[color:var(--border-color)] bg-[color:var(--color-card-bg)] shadow-[var(--shadow-dropdown)]">
-                    <div className="border-b-[length:var(--bw-default)] border-b-[color:var(--border-color)] p-2">
+                  <div className="absolute z-10 mt-1 w-full rounded-[var(--radius-md)] border-[length:var(--bw-strong)] border-(--border-color) bg-(--color-card-bg) shadow-[var(--shadow-dropdown)]">
+                    <div className="border-b-[length:var(--bw-default)] border-b-(--border-color) p-2">
                       <div className="relative">
-                        <Search className="absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[color:var(--color-text-muted)]" />
+                        <Search className="absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-(--color-text-muted)" />
                         <input
                           type="text"
                           value={iconSearch}
                           onChange={(e) => setIconSearch(e.target.value)}
                           placeholder="Search icons..."
-                          className="w-full rounded-[var(--radius-sm)] border-[length:var(--bw-default)] border-[color:var(--border-color)] bg-[color:var(--color-surface-50)] py-1.5 pr-3 pl-8 text-xs focus:border-[color:var(--color-brand-500)] focus:outline-none"
+                          className="w-full rounded-[var(--radius-sm)] border-[length:var(--bw-default)] border-(--border-color) bg-(--color-surface-50) py-1.5 pr-3 pl-8 text-xs focus:border-(--color-brand-500) focus:outline-none"
                         />
                       </div>
                     </div>
-                    <div className="max-h-[160px] overflow-y-auto p-2">
+                    <div className="max-h-40 overflow-y-auto p-2">
                       <div className="grid grid-cols-6 gap-1">
                         {filteredIcons.map((opt) => (
                           <button
@@ -313,13 +359,13 @@ export default function AmenityTypesTab({ definitions, onChange }: AmenityTypesT
                             }}
                             className={`flex flex-col items-center gap-0.5 rounded-[var(--radius-sm)] p-1.5 text-center transition-colors ${
                               formData.icon === opt.name
-                                ? 'bg-[color:var(--color-brand-100)] text-[color:var(--color-brand-700)]'
-                                : 'text-[color:var(--color-text-muted)] hover:bg-[color:var(--color-card-bg)] hover:text-[color:var(--color-text-primary)]'
+                                ? 'bg-(--color-brand-100) text-(--color-brand-700)'
+                                : 'text-(--color-text-muted) hover:bg-(--color-card-bg) hover:text-(--color-text-primary)'
                             }`}
                             title={opt.name}
                           >
                             {opt.icon}
-                            <span className="text-[9px] leading-none">{opt.name}</span>
+                            <span className="text-10 leading-none">{opt.name}</span>
                           </button>
                         ))}
                       </div>
@@ -331,7 +377,7 @@ export default function AmenityTypesTab({ definitions, onChange }: AmenityTypesT
 
             {/* Category */}
             <div>
-              <label className="font-body mb-1.5 block text-sm font-semibold text-[color:var(--color-text-primary)]">
+              <label className="font-body mb-1.5 block text-sm font-semibold text-(--color-text-primary)">
                 Category
               </label>
               <div className="flex flex-wrap gap-2">
@@ -340,10 +386,10 @@ export default function AmenityTypesTab({ definitions, onChange }: AmenityTypesT
                     key={cat.value}
                     type="button"
                     onClick={() => updateField('category', cat.value)}
-                    className={`font-display inline-flex items-center rounded-full px-3 py-1.5 text-xs font-bold transition-all ${
+                    className={`font-display inline-flex items-center rounded-full px-3 py-1.5 text-xs font-bold transition-[color,background-color,border-color] duration-[var(--duration-hover)] ease-[var(--ease-out-soft)] ${
                       formData.category === cat.value
-                        ? `${cat.color} border-[length:var(--bw-default)] border-[color:var(--border-color)] shadow-[var(--shadow-button)]`
-                        : 'border-[length:var(--bw-default)] border-transparent bg-[color:var(--color-surface-50)] text-[color:var(--color-text-muted)]'
+                        ? `${cat.color} border-[length:var(--bw-default)] border-(--border-color)`
+                        : 'border-[length:var(--bw-default)] border-transparent bg-(--color-surface-50) text-(--color-text-muted) hover:text-(--color-text-secondary)'
                     }`}
                   >
                     {cat.label}
@@ -355,40 +401,24 @@ export default function AmenityTypesTab({ definitions, onChange }: AmenityTypesT
             {/* Toggles row */}
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               {/* Show as status label */}
-              <label className="flex cursor-pointer items-center gap-3 rounded-[var(--radius-md)] border-[length:var(--bw-default)] border-[color:var(--border-color)] bg-[color:var(--color-surface-50)] px-4 py-3 transition-colors hover:border-[color:var(--color-brand-500)]">
-                <input
-                  type="checkbox"
+              <div className="rounded-[var(--radius-md)] border-[length:var(--bw-default)] border-(--border-color) bg-(--color-surface-50) px-4 py-3">
+                <Switch
                   checked={formData.showAsStatusLabel}
                   onChange={(e) => updateField('showAsStatusLabel', e.target.checked)}
-                  className="h-4 w-4 rounded border-[length:var(--bw-default)] border-[color:var(--border-color)] text-[color:var(--color-brand-500)] focus:ring-[color:var(--color-brand-500)]"
+                  label="Show as Status Label"
+                  description="Green or red dot on room and floor lists"
                 />
-                <div>
-                  <span className="block text-sm font-semibold text-[color:var(--color-text-primary)]">
-                    Show as Status Label
-                  </span>
-                  <span className="block text-xs text-[color:var(--color-text-muted)]">
-                    Display green/red dot on room/floor list views
-                  </span>
-                </div>
-              </label>
+              </div>
 
               {/* Is per floor */}
-              <label className="flex cursor-pointer items-center gap-3 rounded-[var(--radius-md)] border-[length:var(--bw-default)] border-[color:var(--border-color)] bg-[color:var(--color-surface-50)] px-4 py-3 transition-colors hover:border-[color:var(--color-brand-500)]">
-                <input
-                  type="checkbox"
+              <div className="rounded-[var(--radius-md)] border-[length:var(--bw-default)] border-(--border-color) bg-(--color-surface-50) px-4 py-3">
+                <Switch
                   checked={formData.isPerFloor}
                   onChange={(e) => updateField('isPerFloor', e.target.checked)}
-                  className="h-4 w-4 rounded border-[length:var(--bw-default)] border-[color:var(--border-color)] text-[color:var(--color-brand-500)] focus:ring-[color:var(--color-brand-500)]"
+                  label="Per Floor"
+                  description="One status per floor, not per room"
                 />
-                <div>
-                  <span className="block text-sm font-semibold text-[color:var(--color-text-primary)]">
-                    Per Floor
-                  </span>
-                  <span className="block text-xs text-[color:var(--color-text-muted)]">
-                    One status per floor (vs. per room)
-                  </span>
-                </div>
-              </label>
+              </div>
             </div>
 
             {/* Max per floor (only when isPerFloor) */}
@@ -409,7 +439,7 @@ export default function AmenityTypesTab({ definitions, onChange }: AmenityTypesT
 
             {/* Complaint categories */}
             <div>
-              <label className="font-body mb-1.5 block text-sm font-semibold text-[color:var(--color-text-primary)]">
+              <label className="font-body mb-1.5 block text-sm font-semibold text-(--color-text-primary)">
                 Applicable Complaint Categories
               </label>
               <Input
@@ -423,7 +453,7 @@ export default function AmenityTypesTab({ definitions, onChange }: AmenityTypesT
                 }}
                 placeholder="e.g. wifi, internet (comma-separated)"
               />
-              <p className="mt-1 text-xs text-[color:var(--color-text-muted)]">
+              <p className="mt-1 text-xs text-(--color-text-muted)">
                 Complaints with these categories will be linked to this amenity status
               </p>
             </div>
@@ -444,14 +474,14 @@ export default function AmenityTypesTab({ definitions, onChange }: AmenityTypesT
 
       {/* ── Table ── */}
       {definitions.length === 0 && !isEditing ? (
-        <div className="rounded-[var(--radius-lg)] border-[length:var(--bw-strong)] border-[color:var(--border-color)] bg-[color:var(--color-card-bg)] p-10 text-center shadow-[var(--shadow-card)]">
-          <div className="mx-auto mb-3 flex h-16 w-16 items-center justify-center rounded-full border-[length:var(--bw-default)] border-[color:var(--border-color)] bg-[color:var(--color-surface-50)] text-[color:var(--color-text-muted)]">
+        <div className="rounded-[var(--radius-lg)] border-[length:var(--bw-strong)] border-(--border-color) bg-(--color-card-bg) p-10 text-center shadow-[var(--shadow-card)]">
+          <div className="mx-auto mb-3 flex h-16 w-16 items-center justify-center rounded-full border-[length:var(--bw-default)] border-(--border-color) bg-(--color-surface-50) text-(--color-text-muted)">
             <Wrench className="h-8 w-8" />
           </div>
-          <p className="font-display text-sm font-bold text-[color:var(--color-text-muted)]">
+          <p className="font-display text-sm font-bold text-(--color-text-muted)">
             No amenity types defined
           </p>
-          <p className="mt-1 text-xs text-[color:var(--color-text-muted)]">
+          <p className="mt-1 text-xs text-(--color-text-muted)">
             Add your first amenity type to start managing services dynamically.
           </p>
           <Button onClick={handleStartAdd} size="sm" className="mt-4">
@@ -460,29 +490,29 @@ export default function AmenityTypesTab({ definitions, onChange }: AmenityTypesT
           </Button>
         </div>
       ) : (
-        <div className="overflow-x-auto rounded-[var(--radius-lg)] border-[length:var(--bw-strong)] border-[color:var(--border-color)] bg-[color:var(--color-card-bg)] shadow-[var(--shadow-card)]">
+        <div className="overflow-x-auto rounded-[var(--radius-lg)] border-[length:var(--bw-strong)] border-(--border-color) bg-(--color-card-bg) shadow-[var(--shadow-card)]">
           <table className="w-full">
             <thead>
-              <tr className="border-b-[length:var(--bw-default)] border-b-[color:var(--border-color)] bg-[color:var(--color-surface-50)]">
-                <th className="font-display px-4 py-3 text-left text-xs font-bold tracking-wider text-[color:var(--color-surface-500)] uppercase">
+              <tr className="border-b-[length:var(--bw-default)] border-b-(--border-color) bg-(--color-surface-50)">
+                <th className="font-display px-4 py-3 text-left text-xs font-bold tracking-wider text-(--color-surface-500) uppercase">
                   Amenity
                 </th>
-                <th className="font-display px-4 py-3 text-left text-xs font-bold tracking-wider text-[color:var(--color-surface-500)] uppercase">
+                <th className="font-display px-4 py-3 text-left text-xs font-bold tracking-wider text-(--color-surface-500) uppercase">
                   Category
                 </th>
-                <th className="font-display px-4 py-3 text-center text-xs font-bold tracking-wider text-[color:var(--color-surface-500)] uppercase">
+                <th className="font-display px-4 py-3 text-center text-xs font-bold tracking-wider text-(--color-surface-500) uppercase">
                   Status Label
                 </th>
-                <th className="font-display px-4 py-3 text-center text-xs font-bold tracking-wider text-[color:var(--color-surface-500)] uppercase">
+                <th className="font-display px-4 py-3 text-center text-xs font-bold tracking-wider text-(--color-surface-500) uppercase">
                   Per Floor
                 </th>
-                <th className="font-display px-4 py-3 text-center text-xs font-bold tracking-wider text-[color:var(--color-surface-500)] uppercase">
+                <th className="font-display px-4 py-3 text-center text-xs font-bold tracking-wider text-(--color-surface-500) uppercase">
                   Max/Floor
                 </th>
-                <th className="font-display px-4 py-3 text-left text-xs font-bold tracking-wider text-[color:var(--color-surface-500)] uppercase">
+                <th className="font-display px-4 py-3 text-left text-xs font-bold tracking-wider text-(--color-surface-500) uppercase">
                   Complaint Categories
                 </th>
-                <th className="font-display px-4 py-3 text-right text-xs font-bold tracking-wider text-[color:var(--color-surface-500)] uppercase">
+                <th className="font-display px-4 py-3 text-right text-xs font-bold tracking-wider text-(--color-surface-500) uppercase">
                   Actions
                 </th>
               </tr>
@@ -491,20 +521,20 @@ export default function AmenityTypesTab({ definitions, onChange }: AmenityTypesT
               {definitions.map((def, index) => (
                 <tr
                   key={def.key}
-                  className={`border-b-[length:var(--bw-default)] border-b-[color:var(--border-color)] transition-colors hover:bg-[color:var(--color-surface-50)] ${
-                    editingIndex === index ? 'bg-[color:var(--color-brand-50)]' : ''
-                  }`}
+                  className={`border-b-[length:var(--bw-default)] border-b-(--border-color) transition-colors hover:bg-(--color-surface-50) ${
+                    editingIndex === index ? 'bg-(--color-brand-50)' : ''
+                  } ${def.isArchived === true ? 'opacity-55' : ''}`}
                 >
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-2.5">
-                      <span className="flex-shrink-0 text-[color:var(--color-text-muted)]">
+                      <span className="flex-shrink-0 text-(--color-text-muted)">
                         {getIconComponent(def.icon)}
                       </span>
                       <div>
-                        <span className="block text-sm font-semibold text-[color:var(--color-text-primary)]">
+                        <span className="block text-sm font-semibold text-(--color-text-primary)">
                           {def.label}
                         </span>
-                        <span className="block font-mono text-[10px] text-[color:var(--color-text-muted)]">
+                        <span className="text-10 block font-mono text-(--color-text-muted)">
                           {def.key}
                         </span>
                       </div>
@@ -512,18 +542,23 @@ export default function AmenityTypesTab({ definitions, onChange }: AmenityTypesT
                   </td>
                   <td className="px-4 py-3">
                     <span
-                      className={`font-display inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-bold ${getCategoryBadge(def.category)}`}
+                      className={`text-10 font-display inline-flex items-center rounded-full px-2 py-0.5 font-bold ${getCategoryBadge(def.category)}`}
                     >
                       {CATEGORY_OPTIONS.find((c) => c.value === def.category)?.label ??
                         def.category}
                     </span>
+                    {def.isArchived === true && (
+                      <span className="text-10 font-display ml-2 inline-flex items-center rounded-full bg-[color:var(--color-surface-200)] px-2 py-0.5 font-bold text-[color:var(--color-surface-700)]">
+                        Archived
+                      </span>
+                    )}
                   </td>
                   <td className="px-4 py-3 text-center">
                     <span
-                      className={`inline-flex h-6 w-6 items-center justify-center rounded-full text-[10px] font-bold ${
+                      className={`text-10 inline-flex h-6 w-6 items-center justify-center rounded-full font-bold ${
                         def.showAsStatusLabel
-                          ? 'bg-[color:var(--color-success-100)] text-[color:var(--color-success-600)]'
-                          : 'bg-[color:var(--color-card-bg)] text-[color:var(--color-surface-400)]'
+                          ? 'bg-(--color-success-100) text-(--color-success-600)'
+                          : 'bg-(--color-card-bg) text-(--color-surface-400)'
                       }`}
                     >
                       {def.showAsStatusLabel ? '✓' : '—'}
@@ -531,29 +566,29 @@ export default function AmenityTypesTab({ definitions, onChange }: AmenityTypesT
                   </td>
                   <td className="px-4 py-3 text-center">
                     <span
-                      className={`inline-flex h-6 w-6 items-center justify-center rounded-full text-[10px] font-bold ${
+                      className={`text-10 inline-flex h-6 w-6 items-center justify-center rounded-full font-bold ${
                         def.isPerFloor
-                          ? 'bg-[color:var(--color-brand-100)] text-[color:var(--color-brand-600)]'
-                          : 'bg-[color:var(--color-card-bg)] text-[color:var(--color-surface-400)]'
+                          ? 'bg-(--color-brand-100) text-(--color-brand-600)'
+                          : 'bg-(--color-card-bg) text-(--color-surface-400)'
                       }`}
                     >
                       {def.isPerFloor ? '✓' : '—'}
                     </span>
                   </td>
                   <td className="px-4 py-3 text-center">
-                    <span className="text-sm font-semibold text-[color:var(--color-text-secondary)]">
+                    <span className="text-sm font-semibold text-(--color-text-secondary)">
                       {def.isPerFloor ? (def.maxPerFloor ?? '∞') : '—'}
                     </span>
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex flex-wrap gap-1">
                       {(def.applicableComplaintCategories ?? []).length === 0 ? (
-                        <span className="text-xs text-[color:var(--color-text-muted)]">—</span>
+                        <span className="text-xs text-(--color-text-muted)">—</span>
                       ) : (
                         (def.applicableComplaintCategories ?? []).map((cat) => (
                           <span
                             key={cat}
-                            className="inline-flex items-center rounded-full border-[length:var(--bw-default)] border-[color:var(--border-color)] bg-[color:var(--color-surface-50)] px-2 py-0.5 font-mono text-[9px] font-semibold text-[color:var(--color-surface-600)]"
+                            className="text-10 inline-flex items-center rounded-full border-[length:var(--bw-default)] border-(--border-color) bg-(--color-surface-50) px-2 py-0.5 font-mono font-semibold text-(--color-surface-600)"
                           >
                             {cat}
                           </span>
@@ -565,14 +600,25 @@ export default function AmenityTypesTab({ definitions, onChange }: AmenityTypesT
                     <div className="flex items-center justify-end gap-1">
                       <button
                         onClick={() => handleStartEdit(index)}
-                        className="inline-flex items-center gap-1 rounded-md border-[length:var(--bw-default)] border-[color:var(--border-color)] px-2 py-1 text-xs font-semibold text-[color:var(--color-brand-600)] transition-colors hover:bg-[color:var(--color-brand-50)]"
+                        className="inline-flex items-center gap-1 rounded-md border-[length:var(--bw-default)] border-(--border-color) px-2 py-1 text-xs font-semibold text-(--color-brand-600) transition-colors hover:bg-(--color-brand-50)"
                         title="Edit"
                       >
                         <Pencil className="h-3 w-3" />
                       </button>
                       <button
+                        onClick={() => handleToggleArchive(index)}
+                        className="inline-flex items-center gap-1 rounded-md border-[length:var(--bw-default)] border-[color:var(--border-color)] px-2 py-1 text-xs font-semibold text-[color:var(--color-surface-700)] transition-colors hover:bg-[color:var(--color-surface-50)]"
+                        title={def.isArchived === true ? 'Restore' : 'Archive'}
+                      >
+                        {def.isArchived === true ? (
+                          <ArchiveRestore className="h-3 w-3" />
+                        ) : (
+                          <Archive className="h-3 w-3" />
+                        )}
+                      </button>
+                      <button
                         onClick={() => setDeleteIndex(index)}
-                        className="inline-flex items-center gap-1 rounded-md border-[length:var(--bw-default)] border-[color:var(--border-color)] px-2 py-1 text-xs font-semibold text-[color:var(--color-danger-600)] transition-colors hover:bg-[color:var(--color-danger-50)]"
+                        className="inline-flex items-center gap-1 rounded-md border-[length:var(--bw-default)] border-(--border-color) px-2 py-1 text-xs font-semibold text-(--color-danger-600) transition-colors hover:bg-(--color-danger-50)"
                         title="Delete"
                       >
                         <Trash2 className="h-3 w-3" />
@@ -592,7 +638,7 @@ export default function AmenityTypesTab({ definitions, onChange }: AmenityTypesT
         title="Delete Amenity Type"
         message={
           deleteIndex !== null
-            ? `Are you sure you want to delete "${definitions[deleteIndex]?.label}"? Any service status entries using this amenity type will remain but may show as unrecognized.`
+            ? `Delete "${definitions[deleteIndex]?.label}" permanently? If any floor, room, or service record uses it, the office will reject deletion. Archive it instead when you want to preserve history.`
             : ''
         }
         loading={false}

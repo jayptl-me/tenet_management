@@ -1,13 +1,17 @@
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/network/api_exception.dart';
+import '../../../core/theme/app_theme.dart';
 import '../../../core/network/open_bytes.dart';
-import '../../../core/network/open_bytes_web.dart'
-    if (dart.library.io) '../../../core/network/open_bytes_web_stub.dart';
+import '../../../core/network/open_bytes_web_stub.dart'
+    if (dart.library.js_interop) '../../../core/network/open_bytes_web.dart';
 import '../../shared/widgets/portal_widgets.dart';
 import 'home_screen.dart';
+import '../../../core/utils/user_error_message.dart';
+import '../../../core/widgets/toast.dart';
 
 class TenantInvoiceDetailScreen extends ConsumerStatefulWidget {
   const TenantInvoiceDetailScreen({super.key, required this.invoiceId});
@@ -23,9 +27,11 @@ class _TenantInvoiceDetailScreenState
     extends ConsumerState<TenantInvoiceDetailScreen> {
   Map<String, dynamic>? _invoice;
   Map<String, dynamic>? _electricityReading;
+  bool _electricityError = false;
   bool _loading = true;
   String? _error;
   bool _pdfLoading = false;
+  bool _permissionDenied = false;
 
   @override
   void initState() {
@@ -37,30 +43,35 @@ class _TenantInvoiceDetailScreenState
     setState(() {
       _loading = true;
       _error = null;
+      _permissionDenied = false;
     });
     try {
       final data = await ref
           .read(tenantRepositoryProvider)
           .invoiceDetail(widget.invoiceId);
       Map<String, dynamic>? elecReading;
-      final month = data?['month']?.toString();
-      if (month != null && month.isNotEmpty) {
+      var elecError = false;
+      final rawMonth = data?['month']?.toString();
+      if (rawMonth != null && rawMonth.isNotEmpty) {
         try {
           final elecData = await ref
               .read(tenantRepositoryProvider)
-              .myElectricityReadings(month: month);
+              .myElectricityReadings(month: rawMonth);
           final readings = elecData?['readings'];
-          if (readings is List && readings.isNotEmpty && readings.first is Map) {
+          if (readings is List &&
+              readings.isNotEmpty &&
+              readings.first is Map) {
             elecReading = Map<String, dynamic>.from(readings.first as Map);
           }
         } catch (_) {
-          // best-effort
+          elecError = true;
         }
       }
       if (!mounted) return;
       setState(() {
         _invoice = data;
         _electricityReading = elecReading;
+        _electricityError = elecError;
         _loading = false;
         if (data == null) {
           _error = 'Invoice not found.';
@@ -69,7 +80,8 @@ class _TenantInvoiceDetailScreenState
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString().replaceFirst('Exception: ', '');
+        _error = userErrorMessage(e);
+        _permissionDenied = e is ApiException && e.statusCode == 403;
         _loading = false;
       });
     }
@@ -81,27 +93,18 @@ class _TenantInvoiceDetailScreenState
       final bytes = await ref
           .read(tenantRepositoryProvider)
           .invoicePdfBytes(widget.invoiceId);
-      final number =
-          _invoice?['invoiceNumber']?.toString() ?? widget.invoiceId;
+      final number = _invoice?['invoiceNumber']?.toString() ?? widget.invoiceId;
       final fileName = 'invoice-$number.pdf';
       if (kIsWeb) {
         openBytesOnWeb(bytes: bytes, fileName: fileName);
       } else {
         final path = await openOrSaveBytes(bytes: bytes, fileName: fileName);
         if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('PDF saved: $path')),
-        );
+        Toast.show(context, 'PDF saved: $path', type: ToastType.success);
       }
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            e.toString().replaceFirst('Exception: ', ''),
-          ),
-        ),
-      );
+      Toast.show(context, userErrorMessage(e), type: ToastType.error);
     } finally {
       if (mounted) setState(() => _pdfLoading = false);
     }
@@ -111,6 +114,7 @@ class _TenantInvoiceDetailScreenState
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
+        leading: const TenantBackButton(),
         title: const Text('Invoice'),
         actions: [
           IconButton(
@@ -134,7 +138,29 @@ class _TenantInvoiceDetailScreenState
                 padding: const EdgeInsets.all(16),
                 children: [
                   if (_error != null) ...[
-                    ErrorBanner(message: _error!),
+                    if (_permissionDenied)
+                      PermissionDeniedPanel(
+                        message: _error!,
+                        backLabel: 'Back to invoices',
+                        onBack: () => context.go('/tenant/invoices'),
+                      )
+                    else
+                      ErrorBanner(message: _error!, onRetry: _load),
+                    const SizedBox(height: 12),
+                  ],
+                  if (_electricityError) ...[
+                    Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: Text(
+                          'Electricity meter breakdown could not be loaded. The invoice amounts remain available.',
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.error,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ),
                     const SizedBox(height: 12),
                   ],
                   if (_invoice != null) ...[
@@ -178,15 +204,24 @@ class _TenantInvoiceDetailScreenState
   }
 
   bool _needsPayment(Map<String, dynamic> inv) {
-    final balance = (inv['balance'] as num?) ?? 0;
     final status = (inv['status']?.toString() ?? '').toLowerCase();
     if (status == 'paid' || status == 'cancelled') return false;
-    return balance > 0 || status == 'unpaid' || status == 'partial' || status == 'overdue';
+    final rawBalance = inv['balance'];
+    // A null balance is an unknown total: the amount is still outstanding,
+    // never settled, so the resident must still be able to pay.
+    if (rawBalance == null) return true;
+    final balance = (rawBalance as num?) ?? 0;
+    return balance > 0 ||
+        status == 'unpaid' ||
+        status == 'partial' ||
+        status == 'overdue';
   }
 
   Widget _buildContent(BuildContext context, Map<String, dynamic> inv) {
     final lineItems = inv['lineItems'] as List?;
-    final payments = inv['payments'] as List?;
+    final payments = (inv['payments'] as List?)
+        ?.where((payment) => payment is Map && payment['status'] != 'pending')
+        .toList();
     final cs = Theme.of(context).colorScheme;
 
     return Column(
@@ -213,7 +248,7 @@ class _TenantInvoiceDetailScreenState
                   ],
                 ),
                 const SizedBox(height: 8),
-                _kv(context, 'Month', inv['month']?.toString() ?? '--'),
+                _kv(context, 'Month', formatMonthLabel(inv['month'])),
                 _kv(context, 'Due date', formatDate(inv['dueDate'])),
               ],
             ),
@@ -257,37 +292,37 @@ class _TenantInvoiceDetailScreenState
         Card(
           child: Column(
             children: [
-              if (lineItems == null || lineItems.isEmpty)
-                const ListTile(title: Text('No line items'))
-              else
+              if (lineItems == null || lineItems.isEmpty) ...[
+                const ListTile(title: Text('No line items')),
+                const Divider(height: 1),
+                ListTile(
+                  dense: true,
+                  title: const Text('Rent',
+                      style: TextStyle(fontWeight: FontWeight.w600)),
+                  trailing: Text(formatMoney(inv['rentAmount'] as num?)),
+                ),
+                ListTile(
+                  dense: true,
+                  title: const Text('Electricity',
+                      style: TextStyle(fontWeight: FontWeight.w600)),
+                  trailing: Text(formatMoney(inv['electricityAmount'] as num?)),
+                ),
+                ListTile(
+                  dense: true,
+                  title: const Text('Other charges',
+                      style: TextStyle(fontWeight: FontWeight.w600)),
+                  trailing: Text(formatMoney(inv['otherCharges'] as num?)),
+                ),
+              ] else
                 ...lineItems.map((item) {
                   final m = item is Map ? Map<String, dynamic>.from(item) : {};
                   return ListTile(
                     dense: true,
-                    title: Text(m['description']?.toString() ?? '--'),
+                    title: Text(humanizeMonthText(m['description'])),
                     trailing: Text(formatMoney(m['amount'] as num?),
                         style: const TextStyle(fontWeight: FontWeight.w700)),
                   );
                 }),
-              const Divider(height: 1),
-              ListTile(
-                dense: true,
-                title: const Text('Rent',
-                    style: TextStyle(fontWeight: FontWeight.w600)),
-                trailing: Text(formatMoney(inv['rentAmount'] as num?)),
-              ),
-              ListTile(
-                dense: true,
-                title: const Text('Electricity',
-                    style: TextStyle(fontWeight: FontWeight.w600)),
-                trailing: Text(formatMoney(inv['electricityAmount'] as num?)),
-              ),
-              ListTile(
-                dense: true,
-                title: const Text('Other charges',
-                    style: TextStyle(fontWeight: FontWeight.w600)),
-                trailing: Text(formatMoney(inv['otherCharges'] as num?)),
-              ),
             ],
           ),
         ),
@@ -302,7 +337,7 @@ class _TenantInvoiceDetailScreenState
                     formatMoney(inv['totalAmount'] as num?)),
                 _kv(context, 'Paid amount',
                     formatMoney(inv['paidAmount'] as num?)),
-                _kv(context, 'Balance', formatMoney(inv['balance'] as num?)),
+                _kv(context, 'Balance', invoiceBalanceText(inv)),
               ],
             ),
           ),
@@ -318,10 +353,16 @@ class _TenantInvoiceDetailScreenState
                 children: [
                   Row(
                     children: [
-                      const Icon(Icons.bolt, color: Colors.amber, size: 20),
+                      Icon(
+                        Icons.bolt,
+                        color: Theme.of(context).brightness == Brightness.dark
+                            ? AppTheme.warningDark
+                            : AppTheme.warning,
+                        size: 20,
+                      ),
                       const SizedBox(width: 8),
                       Text(
-                        'Meter Readings (${_electricityReading!['month'] ?? ''})',
+                        'Meter Readings (${formatMonthLabel(_electricityReading!['month'])})',
                         style: const TextStyle(fontWeight: FontWeight.w700),
                       ),
                     ],
@@ -350,7 +391,8 @@ class _TenantInvoiceDetailScreenState
                   _kv(
                     context,
                     'Room total',
-                    formatMoney(_electricityReading!['roomTotalAmount'] as num?),
+                    formatMoney(
+                        _electricityReading!['roomTotalAmount'] as num?),
                   ),
                   _kv(
                     context,
@@ -363,26 +405,25 @@ class _TenantInvoiceDetailScreenState
                     'Your calculated share',
                     formatMoney(_electricityReading!['tenantShare'] as num?),
                   ),
-                  if (((_electricityReading!['variance'] as num?)?.abs() ??
-                          0) >
+                  if (((_electricityReading!['variance'] as num?)?.abs() ?? 0) >
                       0.5) ...[
                     const Divider(height: 16),
                     _kv(
                       context,
                       'Bill variance',
-                      formatMoney(
-                          _electricityReading!['variance'] as num?),
+                      formatMoney(_electricityReading!['variance'] as num?),
                     ),
-                    if (((_electricityReading!['varianceReason']
-                                    ?.toString() ??
-                                '')
-                            .isNotEmpty))
+                    if (((_electricityReading!['varianceReason']?.toString() ??
+                            '')
+                        .isNotEmpty))
                       Padding(
                         padding: const EdgeInsets.only(top: 4),
                         child: Text(
                           _electricityReading!['varianceReason'].toString(),
-                          style: const TextStyle(
-                              fontSize: 12, color: Colors.grey, height: 1.4),
+                          style: TextStyle(
+                              fontSize: 12,
+                              color: AppTheme.mutedFor(context),
+                              height: 1.4),
                         ),
                       ),
                   ],
@@ -399,7 +440,7 @@ class _TenantInvoiceDetailScreenState
             return ListCard(
               title: formatMoney(m['amount'] as num?),
               subtitle:
-                  '${formatDate(m['createdAt'])} - ${m['status']?.toString() ?? '--'}',
+                  '${formatDate(m['paidAt'] ?? m['createdAt'])} - ${humanStatusLabel(m['status'])}',
               trailing: StatusChip(label: m['status']?.toString() ?? '--'),
             );
           }),

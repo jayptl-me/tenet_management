@@ -2,20 +2,16 @@
 
 import { useState } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MotionConfig } from 'motion/react';
 import { shouldRetry } from '@/lib/query';
 import { ErrorBoundary } from './ErrorBoundary';
-import { ToastProvider, useGlobalToastListener } from '@/components/ui/Toast';
-
-function ToastListener() {
-  useGlobalToastListener();
-  return null;
-}
+import { ToastToaster } from '@/components/ui/Toast';
 
 /**
- * Wraps all children with QueryClientProvider, ToastProvider, ErrorBoundary,
- * and global toast listener. Import this in the root layout to provide
- * data fetching, error handling, and toast notifications across all pages
- * without making the layout a client component.
+ * Wraps all children with QueryClientProvider, ErrorBoundary and the toast
+ * layer. Import this in the root layout to provide data fetching, error
+ * handling, and toast notifications across all pages without making the
+ * layout a client component.
  */
 export default function AppProviders({ children }: { children: React.ReactNode }) {
   const [queryClient] = useState(
@@ -36,12 +32,12 @@ export default function AppProviders({ children }: { children: React.ReactNode }
 
   return (
     <QueryClientProvider client={queryClient}>
-      <ErrorBoundary>
-        <ToastProvider>
-          <ToastListener />
+      <MotionConfig reducedMotion="user">
+        <ErrorBoundary>
+          <ToastToaster />
           {children}
-        </ToastProvider>
-      </ErrorBoundary>
+        </ErrorBoundary>
+      </MotionConfig>
     </QueryClientProvider>
   );
 }

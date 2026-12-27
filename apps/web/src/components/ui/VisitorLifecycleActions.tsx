@@ -52,7 +52,7 @@ export function VisitorLifecycleActions({
 
   if (!hasActions) {
     return (
-      <p className="text-sm font-medium text-[color:var(--color-text-muted)]">
+      <p className="text-sm font-medium text-(--color-text-muted)">
         No further lifecycle actions for status &ldquo;{status.replace(/_/g, ' ')}&rdquo;.
       </p>
     );
@@ -98,8 +98,9 @@ export function VisitorLifecycleActions({
       )}
       {showCancel && (
         <Button
-          variant="danger"
+          variant="outline"
           size={size}
+          className="border-(--color-danger-200) text-(--color-danger-700) hover:border-(--color-danger-300) hover:bg-(--color-danger-50)"
           loading={loadingAction === 'cancel'}
           disabled={isBusy}
           onClick={() => void handleAction('cancel')}

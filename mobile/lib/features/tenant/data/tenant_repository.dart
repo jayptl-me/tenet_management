@@ -8,6 +8,47 @@ final tenantRepositoryProvider = Provider<TenantRepository>(
   (ref) => TenantRepository(ref.watch(apiClientProvider)),
 );
 
+String? _imageContentTypeForFilename(String filename) {
+  final ext = filename.split('.').last.toLowerCase();
+  return switch (ext) {
+    'jpg' || 'jpeg' => 'image/jpeg',
+    'png' => 'image/png',
+    'webp' => 'image/webp',
+    _ => null,
+  };
+}
+
+/// The server's identity-verification notice and this resident's consent state.
+///
+/// The text and version come from the server so the resident reads exactly the
+/// words the record will name. [needsConsent] is true when nothing is stored, or
+/// when the stored stamp names an older notice (the resident then consents again).
+class IdentityConsentState {
+  const IdentityConsentState({
+    required this.version,
+    required this.text,
+    required this.needsConsent,
+    this.consentTimestamp,
+  });
+
+  final String version;
+  final String text;
+  final bool needsConsent;
+  final DateTime? consentTimestamp;
+
+  factory IdentityConsentState.fromJson(Object? raw) {
+    final map = raw is Map ? raw : const {};
+    final notice = map['notice'] is Map ? map['notice'] as Map : const {};
+    final timestamp = map['consentTimestamp']?.toString();
+    return IdentityConsentState(
+      version: notice['version']?.toString() ?? '',
+      text: notice['text']?.toString() ?? '',
+      needsConsent: map['needsConsent'] != false,
+      consentTimestamp: timestamp == null ? null : DateTime.tryParse(timestamp),
+    );
+  }
+}
+
 class TenantRepository {
   TenantRepository(this._api);
   final ApiClient _api;
@@ -15,6 +56,24 @@ class TenantRepository {
   Future<List<Map<String, dynamic>>> myInvoices() async {
     final data = await _api.getJson('invoices/my', parse: (d) => d);
     return _asMapList(data);
+  }
+
+  /// Outstanding dues for the signed-in tenant (`GET tenants/me/dues`).
+  ///
+  /// Every amount in the payload (`totalDue`, `unpaidInvoices[].remaining`) is
+  /// computed by the server from the settled payments, so the portal never
+  /// derives a balance itself. Returns null when the endpoint is not deployed
+  /// (404) so the caller can say so instead of failing the whole screen; any
+  /// other failure is rethrown so the caller can offer a retry.
+  Future<Map<String, dynamic>?> myDues() async {
+    try {
+      final data = await _api.getJson('tenants/me/dues', parse: (d) => d);
+      if (data is Map) return Map<String, dynamic>.from(data);
+      return null;
+    } on ApiException catch (e) {
+      if (e.statusCode == 404) return null;
+      rethrow;
+    }
   }
 
   Future<List<Map<String, dynamic>>> myPayments() async {
@@ -49,6 +108,24 @@ class TenantRepository {
     );
   }
 
+  Future<String> uploadComplaintPhoto({
+    required String filename,
+    required List<int> bytes,
+    String? contentType,
+  }) async {
+    final type =
+        contentType ?? _imageContentTypeForFilename(filename) ?? 'image/jpeg';
+    final data = await _api.postMultipartBytes(
+      'complaints/upload-photo',
+      fieldName: 'file',
+      filename: filename,
+      bytes: bytes,
+      contentType: type,
+    );
+    if (data is Map && data['url'] != null) return data['url'].toString();
+    throw StateError('The office did not return the stored photo URL.');
+  }
+
   Future<void> appendComplaintPhotos(
     String complaintId,
     List<String> photos,
@@ -60,12 +137,18 @@ class TenantRepository {
     );
   }
 
-  Future<void> submitUtr({
+  /// Submit a UTR for an invoice (`POST payments/submit-utr`).
+  ///
+  /// Returns the payment row the server wrote for the submission. That row
+  /// carries the payment id, which is the anchor of the server's receipt
+  /// (`GET payments/:id/receipt`): the portal shows the receipt the office
+  /// issued instead of claiming the payment locally.
+  Future<Map<String, dynamic>?> submitUtr({
     required String invoiceId,
     required String utrNumber,
     String? screenshotUrl,
   }) async {
-    await _api.postJson(
+    return _api.postJson<Map<String, dynamic>?>(
       'payments/submit-utr',
       body: {
         'invoiceId': invoiceId,
@@ -73,7 +156,7 @@ class TenantRepository {
         if (screenshotUrl != null && screenshotUrl.trim().isNotEmpty)
           'screenshotUrl': screenshotUrl.trim(),
       },
-      parse: (_) => null,
+      parse: (d) => d is Map ? Map<String, dynamic>.from(d) : null,
     );
   }
 
@@ -113,8 +196,9 @@ class TenantRepository {
           await _api.getJson('complaints/$complaintId', parse: (d) => d);
       if (data is Map) return Map<String, dynamic>.from(data);
       return null;
-    } catch (_) {
-      return null;
+    } on ApiException catch (e) {
+      if (e.statusCode == 404) return null;
+      rethrow;
     }
   }
 
@@ -193,16 +277,12 @@ class TenantRepository {
 
   /// Weekly menus schedule (`GET menus`).
   Future<List<Map<String, dynamic>>> weeklyMenus() async {
-    try {
-      final data = await _api.getJson(
-        'menus',
-        query: {'limit': '14'},
-        parse: (d) => d,
-      );
-      return _asMapList(data);
-    } catch (_) {
-      return const [];
-    }
+    final data = await _api.getJson(
+      'menus',
+      query: {'limit': '14'},
+      parse: (d) => d,
+    );
+    return _asMapList(data);
   }
 
   Future<void> submitMealFeedback({
@@ -235,8 +315,9 @@ class TenantRepository {
       final data = await _api.getJson('tenants/$tenantId', parse: (d) => d);
       if (data is Map) return Map<String, dynamic>.from(data);
       return null;
-    } catch (_) {
-      return null;
+    } on ApiException catch (e) {
+      if (e.statusCode == 404) return null;
+      rethrow;
     }
   }
 
@@ -258,20 +339,113 @@ class TenantRepository {
     return null;
   }
 
+  Future<void> recordAttendanceLocationConsent() async {
+    await _api.postJson(
+      'tenants/me/attendance-location-consent',
+      body: {},
+      parse: (_) => null,
+    );
+  }
+
+  Future<String> myPrivacy() async {
+    final data = await _api.getJson('tenants/me/privacy', parse: (d) => d);
+    if (data is Map) {
+      return data['guardianLeaveSharing']?.toString() ?? 'hidden';
+    }
+    return 'hidden';
+  }
+
+  Future<String> updateMyPrivacy(String guardianLeaveSharing) async {
+    final data = await _api.patchJson(
+      'tenants/me/privacy',
+      body: {'guardianLeaveSharing': guardianLeaveSharing},
+      parse: (d) => d,
+    );
+    if (data is Map) {
+      return data['guardianLeaveSharing']?.toString() ?? guardianLeaveSharing;
+    }
+    return guardianLeaveSharing;
+  }
+
+  /// Full privacy state (U3): every category level plus the legacy-review
+  /// flag and minor status. Partial PATCHes below send one field only.
+  Future<Map<String, dynamic>> myPrivacyState() async {
+    final data = await _api.getJson('tenants/me/privacy', parse: (d) => d);
+    if (data is Map) return Map<String, dynamic>.from(data);
+    return <String, dynamic>{};
+  }
+
+  Future<Map<String, dynamic>> updateMyDuesPrivacy(String value) async {
+    final data = await _api.patchJson(
+      'tenants/me/privacy',
+      body: {'guardianDuesSharing': value},
+      parse: (d) => d,
+    );
+    if (data is Map) return Map<String, dynamic>.from(data);
+    return {'guardianDuesSharing': value};
+  }
+
+  Future<Map<String, dynamic>> updateMyAttendancePrivacy(String value) async {
+    final data = await _api.patchJson(
+      'tenants/me/privacy',
+      body: {'guardianAttendanceSharing': value},
+      parse: (d) => d,
+    );
+    if (data is Map) return Map<String, dynamic>.from(data);
+    return {'guardianAttendanceSharing': value};
+  }
+
+  Future<List<Map<String, dynamic>>> myGuardians() async {
+    final data = await _api.getJson('tenants/me/guardians', parse: (d) => d);
+    if (data is Map && data['guardians'] is List) {
+      return (data['guardians'] as List)
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
+    }
+    return const [];
+  }
+
+  Future<bool> disconnectMyGuardian(String guardianId) async {
+    final data = await _api.deleteJson(
+      'tenants/me/guardians/$guardianId',
+      parse: (d) => d,
+    );
+    return data is Map;
+  }
+
+  /// The identity-verification notice and this resident's consent state.
+  /// `GET tenants/me/documents/consent`.
+  Future<IdentityConsentState> identityConsentState() async {
+    final data =
+        await _api.getJson('tenants/me/documents/consent', parse: (d) => d);
+    return IdentityConsentState.fromJson(data);
+  }
+
+  /// Consent again under the current notice. `POST tenants/me/documents/consent`.
+  /// The server stamps its own timestamp and version; the app never supplies them.
+  Future<IdentityConsentState> recordIdentityConsent() async {
+    final data = await _api.postJson(
+      'tenants/me/documents/consent',
+      parse: (d) => d,
+    );
+    return IdentityConsentState.fromJson(data);
+  }
+
   /// Tenant self-service KYC upload (`POST tenants/me/documents`).
   /// [docType] is "aadhaar", "passport", "voter_id", "driving_license", or "photo".
+  ///
+  /// There is no `consentGiven` flag here on purpose: the server reads the stored
+  /// consent record, which [recordIdentityConsent] writes. A body boolean never
+  /// counted and the server ignores one.
   Future<String?> uploadKycDocument(
     String filePath,
     String docType, {
     String? idNumberMasked,
-    bool? consentGiven,
   }) async {
     final fields = <String, String>{'docType': docType};
     if (idNumberMasked != null && idNumberMasked.trim().isNotEmpty) {
       fields['idNumberMasked'] = idNumberMasked.trim();
-    }
-    if (consentGiven != null) {
-      fields['consentGiven'] = consentGiven.toString();
     }
     final data = await _api.postMultipart(
       'tenants/me/documents',
@@ -287,13 +461,9 @@ class TenantRepository {
 
   // ── Invoice detail ──────────────────────────────────────
   Future<Map<String, dynamic>?> invoiceDetail(String invoiceId) async {
-    try {
-      final data = await _api.getJson('invoices/$invoiceId', parse: (d) => d);
-      if (data is Map) return Map<String, dynamic>.from(data);
-      return null;
-    } catch (_) {
-      return null;
-    }
+    final data = await _api.getJson('invoices/$invoiceId', parse: (d) => d);
+    if (data is Map) return Map<String, dynamic>.from(data);
+    return null;
   }
 
   // ── Meal feedback history ───────────────────────────────
@@ -368,20 +538,33 @@ class TenantRepository {
     return const {};
   }
 
-  Future<Map<String, dynamic>?> checkIn(String tenantId) async {
+  Future<Map<String, dynamic>?> checkIn(
+    String tenantId, {
+    Map<String, dynamic>? location,
+  }) async {
     final data = await _api.postJson(
       'attendance/check-in',
-      body: {'tenantId': tenantId, 'method': 'app'},
+      body: {
+        'tenantId': tenantId,
+        'method': 'app',
+        if (location != null) 'location': location,
+      },
       parse: (d) => d,
     );
     if (data is Map) return Map<String, dynamic>.from(data);
     return null;
   }
 
-  Future<Map<String, dynamic>?> checkOut(String tenantId) async {
+  Future<Map<String, dynamic>?> checkOut(
+    String tenantId, {
+    Map<String, dynamic>? location,
+  }) async {
     final data = await _api.postJson(
       'attendance/check-out',
-      body: {'tenantId': tenantId},
+      body: {
+        'tenantId': tenantId,
+        if (location != null) 'location': location,
+      },
       parse: (d) => d,
     );
     if (data is Map) return Map<String, dynamic>.from(data);
@@ -391,7 +574,8 @@ class TenantRepository {
   // ── Notifications ───────────────────────────────────────
   /// Unread count from `GET notifications/unread-count`.
   Future<int> unreadNotificationCount() async {
-    final data = await _api.getJson('notifications/unread-count', parse: (d) => d);
+    final data =
+        await _api.getJson('notifications/unread-count', parse: (d) => d);
     if (data is Map) {
       final count = data['count'];
       if (count is int) return count;
@@ -471,7 +655,8 @@ class TenantRepository {
   }
 
   /// Claim a washing machine (sets timer).
-  Future<void> claimWashingMachine(String machineId, {int? timerDuration}) async {
+  Future<void> claimWashingMachine(String machineId,
+      {int? timerDuration}) async {
     await _api.postJson(
       'washing-machines/$machineId/claim',
       body: {
@@ -507,17 +692,13 @@ class TenantRepository {
   // -- Electricity Submeter Readings -----------------------
   /// Fetch room submeter readings and tenant share calculation.
   Future<Map<String, dynamic>?> myElectricityReadings({String? month}) async {
-    try {
-      final data = await _api.getJson(
-        'electricity/my',
-        query: {if (month != null && month.isNotEmpty) 'month': month},
-        parse: (d) => d,
-      );
-      if (data is Map) return Map<String, dynamic>.from(data);
-      return null;
-    } catch (_) {
-      return null;
-    }
+    final data = await _api.getJson(
+      'electricity/my',
+      query: {if (month != null && month.isNotEmpty) 'month': month},
+      parse: (d) => d,
+    );
+    if (data is Map) return Map<String, dynamic>.from(data);
+    return null;
   }
 
   /// Raw auth/me response (for tenantId resolution).
@@ -557,35 +738,31 @@ class TenantRepository {
 
   /// Fetch complete room details (beds, roommates, room amenities, photos) for the tenant.
   Future<Map<String, dynamic>?> myRoomDetails([String? tenantId]) async {
-    try {
-      String? tid = tenantId;
-      if (tid == null || tid.isEmpty) {
-        final me = await myAuthProfile();
-        tid = me?['tenantId']?.toString();
-      }
-      if (tid == null || tid.isEmpty) return null;
-      final profile = await _api.getJson('tenants/$tid', parse: (d) => d);
-      if (profile is! Map) return null;
-      final roomData = profile['room'];
-      String? roomId;
-      if (roomData is Map && roomData['_id'] != null) {
-        roomId = roomData['_id'].toString();
-      } else if (profile['roomId'] != null) {
-        roomId = profile['roomId'].toString();
-      }
-      if (roomId == null || roomId.isEmpty) return null;
-      final room = await _api.getJson('rooms/$roomId', parse: (d) => d);
-      if (room is! Map) return null;
-      final result = Map<String, dynamic>.from(room);
-      result['myBedId'] = profile['bedId']?.toString();
-      result['myMoveInDate'] = profile['moveInDate'];
-      result['myMonthlyRent'] = profile['monthlyRent'];
-      result['myDepositPaid'] = profile['depositPaid'];
-      result['myTenantId'] = tid;
-      return result;
-    } catch (_) {
-      return null;
+    String? tid = tenantId;
+    if (tid == null || tid.isEmpty) {
+      final me = await myAuthProfile();
+      tid = me?['tenantId']?.toString();
     }
+    if (tid == null || tid.isEmpty) return null;
+    final profile = await _api.getJson('tenants/$tid', parse: (d) => d);
+    if (profile is! Map) return null;
+    final roomData = profile['room'];
+    String? roomId;
+    if (roomData is Map && roomData['_id'] != null) {
+      roomId = roomData['_id'].toString();
+    } else if (profile['roomId'] != null) {
+      roomId = profile['roomId'].toString();
+    }
+    if (roomId == null || roomId.isEmpty) return null;
+    final room = await _api.getJson('rooms/$roomId', parse: (d) => d);
+    if (room is! Map) return null;
+    final result = Map<String, dynamic>.from(room);
+    result['myBedId'] = profile['bedId']?.toString();
+    result['myMoveInDate'] = profile['moveInDate'];
+    result['myMonthlyRent'] = profile['monthlyRent'];
+    result['myDepositPaid'] = profile['depositPaid'];
+    result['myTenantId'] = tid;
+    return result;
   }
 
   List<Map<String, dynamic>> _asMapList(dynamic data) {

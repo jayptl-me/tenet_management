@@ -1,10 +1,13 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/theme/app_theme.dart';
+import '../../shared/widgets/bed_line_illustration.dart';
 import '../../shared/widgets/portal_widgets.dart';
 import 'home_screen.dart';
+import '../../../core/utils/user_error_message.dart';
+import '../../../core/widgets/toast.dart';
 
 class TenantMyRoomScreen extends ConsumerStatefulWidget {
   const TenantMyRoomScreen({super.key});
@@ -35,7 +38,7 @@ class _TenantMyRoomScreenState extends ConsumerState<TenantMyRoomScreen> {
       if (!mounted) return;
       if (data == null) {
         setState(() {
-          _error = 'Room details not found or not assigned yet.';
+          _room = null;
           _loading = false;
         });
       } else {
@@ -47,7 +50,7 @@ class _TenantMyRoomScreenState extends ConsumerState<TenantMyRoomScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString().replaceFirst('Exception: ', '');
+        _error = userErrorMessage(e);
         _loading = false;
       });
     }
@@ -79,11 +82,36 @@ class _TenantMyRoomScreenState extends ConsumerState<TenantMyRoomScreen> {
     }
   }
 
+  String _amenityLabel(String key) {
+    const labels = {
+      'ac': 'AC',
+      'air_conditioner': 'AC',
+      'bed': 'Bed',
+      'cupboard': 'Cupboard',
+      'wardrobe': 'Cupboard',
+      'desk': 'Desk',
+      'fan': 'Fan',
+      'geyser': 'Geyser',
+      'water_heater': 'Geyser',
+      'wifi': 'Wi-Fi',
+      'lights': 'Lights',
+      'light': 'Light',
+      'washroom': 'Washroom',
+      'bathroom': 'Washroom',
+    };
+    final lower = key.toLowerCase();
+    if (labels.containsKey(lower)) return labels[lower]!;
+    final words = lower.split('_').where((word) => word.isNotEmpty).map(
+          (word) => word[0].toUpperCase() + word.substring(1),
+        );
+    return words.isEmpty ? 'Appliance' : words.join(' ');
+  }
+
   void _openReportIssueModal(BuildContext context, {String? category}) {
     final roomId = _room?['_id']?.toString() ?? _room?['id']?.toString();
-    final messenger = ScaffoldMessenger.of(context);
     showModalBottomSheet<bool>(
       context: context,
+      useRootNavigator: true,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (ctx) => _RaiseComplaintModalWrapper(
@@ -91,14 +119,12 @@ class _TenantMyRoomScreenState extends ConsumerState<TenantMyRoomScreen> {
         initialCategory: category ?? 'other',
       ),
     ).then((submitted) {
-      if (submitted == true && mounted) {
-        messenger.showSnackBar(
-          const SnackBar(
-            content: Text('Issue reported successfully.'),
-            backgroundColor: AppTheme.brand,
-          ),
-        );
-      }
+      // Both have to be checked: the sheet resolves after an await, and the
+      // context this widget was built with can outlive it.
+      if (!mounted || !context.mounted) return;
+      if (submitted != true) return;
+      Toast.show(context, 'Issue reported successfully.',
+          type: ToastType.success);
     });
   }
 
@@ -106,6 +132,7 @@ class _TenantMyRoomScreenState extends ConsumerState<TenantMyRoomScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
+        leading: const TenantBackButton(),
         title: const Text('My Room & Roommates'),
         actions: [
           IconButton(
@@ -126,7 +153,7 @@ class _TenantMyRoomScreenState extends ConsumerState<TenantMyRoomScreen> {
                 ? ListView(
                     padding: const EdgeInsets.all(24),
                     children: [
-                      ErrorBanner(message: _error!),
+                      ErrorBanner(message: _error!, onRetry: _load),
                       const SizedBox(height: 24),
                       Center(
                         child: OutlinedButton.icon(
@@ -138,7 +165,17 @@ class _TenantMyRoomScreenState extends ConsumerState<TenantMyRoomScreen> {
                     ],
                   )
                 : _room == null
-                    ? const Center(child: Text('No room details available'))
+                    ? ListView(
+                        padding: const EdgeInsets.all(24),
+                        children: const [
+                          SizedBox(height: 80),
+                          EmptyState(
+                            message: 'No room assigned yet',
+                            hint:
+                                'The manager has not linked you to a room. Contact the office if this looks wrong.',
+                          ),
+                        ],
+                      )
                     : _buildContent(context, _room!),
       ),
     );
@@ -152,8 +189,10 @@ class _TenantMyRoomScreenState extends ConsumerState<TenantMyRoomScreen> {
     final floorLabel = floor?['label']?.toString() ?? 'Floor';
     final myBedId = room['myBedId']?.toString() ?? 'A';
     final beds = (room['beds'] as List?)?.whereType<Map>().toList() ?? [];
-    final amenities = (room['roomAmenities'] as List?)?.whereType<Map>().toList() ?? [];
-    final photos = (room['photos'] as List?)?.whereType<String>().toList() ?? [];
+    final amenities =
+        (room['roomAmenities'] as List?)?.whereType<Map>().toList() ?? [];
+    final photos =
+        (room['photos'] as List?)?.whereType<String>().toList() ?? [];
     final occupiedCount = beds.where((b) => b['isOccupied'] == true).length;
     final myRent = room['myMonthlyRent'] as num?;
     final myDeposit = room['myDepositPaid'] as num?;
@@ -184,10 +223,13 @@ class _TenantMyRoomScreenState extends ConsumerState<TenantMyRoomScreen> {
                       children: [
                         Text(
                           'ROOM $roomNumber',
-                          style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                          style: Theme.of(context)
+                              .textTheme
+                              .headlineSmall
+                              ?.copyWith(
                                 fontWeight: FontWeight.w900,
                                 letterSpacing: 0.5,
-                                color: AppTheme.brandDark,
+                                color: colorScheme.primary,
                               ),
                         ),
                         const SizedBox(height: 4),
@@ -202,7 +244,8 @@ class _TenantMyRoomScreenState extends ConsumerState<TenantMyRoomScreen> {
                       ],
                     ),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 5),
                       decoration: BoxDecoration(
                         color: AppTheme.brand,
                         borderRadius: BorderRadius.circular(20),
@@ -210,12 +253,13 @@ class _TenantMyRoomScreenState extends ConsumerState<TenantMyRoomScreen> {
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Icon(Icons.bed, color: Colors.white, size: 14),
+                          Icon(Icons.bed,
+                              color: AppTheme.onBrand, size: 14),
                           const SizedBox(width: 4),
                           Text(
                             'Bed $myBedId',
-                            style: const TextStyle(
-                              color: Colors.white,
+                            style: TextStyle(
+                              color: AppTheme.onBrand,
                               fontSize: 12,
                               fontWeight: FontWeight.w800,
                             ),
@@ -227,20 +271,32 @@ class _TenantMyRoomScreenState extends ConsumerState<TenantMyRoomScreen> {
                 ),
                 const SizedBox(height: 16),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                   decoration: BoxDecoration(
-                    color: AppTheme.card,
+                    color: Theme.of(context).colorScheme.surface,
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: colorScheme.outlineVariant.withValues(alpha: 0.5)),
+                    border: Border.all(
+                        color:
+                            colorScheme.outlineVariant.withValues(alpha: 0.5)),
                   ),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceAround,
                     children: [
-                      _heroStat('Occupancy', '$occupiedCount / $sharingType Beds'),
-                      Container(width: 1, height: 28, color: colorScheme.outlineVariant),
-                      _heroStat('Rent', myRent != null ? formatMoney(myRent) : '--'),
-                      Container(width: 1, height: 28, color: colorScheme.outlineVariant),
-                      _heroStat('Deposit', myDeposit != null ? formatMoney(myDeposit) : '--'),
+                      _heroStat(
+                          'Occupancy', '$occupiedCount / $sharingType Beds'),
+                      Container(
+                          width: 1,
+                          height: 28,
+                          color: colorScheme.outlineVariant),
+                      _heroStat(
+                          'Rent', myRent != null ? formatMoney(myRent) : '--'),
+                      Container(
+                          width: 1,
+                          height: 28,
+                          color: colorScheme.outlineVariant),
+                      _heroStat('Deposit',
+                          myDeposit != null ? formatMoney(myDeposit) : '--'),
                     ],
                   ),
                 ),
@@ -260,7 +316,7 @@ class _TenantMyRoomScreenState extends ConsumerState<TenantMyRoomScreen> {
                 fontSize: 11,
                 fontWeight: FontWeight.w800,
                 letterSpacing: 0.8,
-                color: colorScheme.outline,
+                color: AppTheme.tokensOf(context).text,
               ),
             ),
             Text(
@@ -275,162 +331,12 @@ class _TenantMyRoomScreenState extends ConsumerState<TenantMyRoomScreen> {
         ),
         const SizedBox(height: 10),
 
-        GridView.builder(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 2,
-            mainAxisSpacing: 10,
-            crossAxisSpacing: 10,
-            childAspectRatio: 1.45,
-          ),
-          itemCount: beds.length,
-          itemBuilder: (context, index) {
-            final b = beds[index];
-            final bedId = b['bedId']?.toString() ?? '${index + 1}';
-            final isOccupied = b['isOccupied'] == true;
-            final isMyBed = bedId == myBedId;
-            final tenantName = b['tenantName']?.toString();
-
-            return Container(
-              decoration: BoxDecoration(
-                color: isMyBed
-                    ? AppTheme.brand.withValues(alpha: 0.09)
-                    : isOccupied
-                        ? colorScheme.surfaceContainerLowest
-                        : colorScheme.surface,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(
-                  color: isMyBed
-                      ? AppTheme.brand
-                      : isOccupied
-                          ? colorScheme.outlineVariant
-                          : colorScheme.outlineVariant.withValues(alpha: 0.4),
-                  width: isMyBed ? 2 : 1,
-                ),
-              ),
-              padding: const EdgeInsets.all(12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Row(
-                        children: [
-                          Icon(
-                            Icons.single_bed_rounded,
-                            size: 20,
-                            color: isMyBed ? AppTheme.brand : colorScheme.onSurfaceVariant,
-                          ),
-                          const SizedBox(width: 4),
-                          Text(
-                            'Bed $bedId',
-                            style: TextStyle(
-                              fontWeight: FontWeight.w800,
-                              fontSize: 13,
-                              color: isMyBed ? AppTheme.brandDark : colorScheme.onSurface,
-                            ),
-                          ),
-                        ],
-                      ),
-                      if (isMyBed)
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: AppTheme.brand,
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: const Text(
-                            'YOU',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 9,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                        )
-                      else if (isOccupied)
-                        Container(
-                          width: 8,
-                          height: 8,
-                          decoration: const BoxDecoration(
-                            color: AppTheme.success,
-                            shape: BoxShape.circle,
-                          ),
-                        )
-                      else
-                        Container(
-                          width: 8,
-                          height: 8,
-                          decoration: BoxDecoration(
-                            color: colorScheme.outlineVariant,
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                    ],
-                  ),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      if (isMyBed) ...[
-                        const Text(
-                          'Your Assigned Bed',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            color: AppTheme.brand,
-                          ),
-                        ),
-                        if (myMoveIn != null)
-                          Text(
-                            'Since ${formatDate(myMoveIn)}',
-                            style: TextStyle(
-                              fontSize: 10,
-                              color: colorScheme.onSurfaceVariant,
-                            ),
-                          ),
-                      ] else if (isOccupied) ...[
-                        Text(
-                          tenantName ?? 'Roommate',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        Text(
-                          'Co-occupant',
-                          style: TextStyle(
-                            fontSize: 10,
-                            color: colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ] else ...[
-                        Text(
-                          'Vacant Bed',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: colorScheme.outline,
-                          ),
-                        ),
-                        Text(
-                          'Available for booking',
-                          style: TextStyle(
-                            fontSize: 10,
-                            color: colorScheme.outline,
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ],
-              ),
-            );
-          },
+        _BedBlueprintCards(
+          beds: beds,
+          amenities: amenities,
+          myBedId: myBedId,
+          myMoveIn: myMoveIn,
+          myRent: myRent,
         ),
         const SizedBox(height: 20),
 
@@ -441,7 +347,7 @@ class _TenantMyRoomScreenState extends ConsumerState<TenantMyRoomScreen> {
             fontSize: 11,
             fontWeight: FontWeight.w800,
             letterSpacing: 0.8,
-            color: colorScheme.outline,
+            color: AppTheme.tokensOf(context).text,
           ),
         ),
         const SizedBox(height: 10),
@@ -467,13 +373,21 @@ class _TenantMyRoomScreenState extends ConsumerState<TenantMyRoomScreen> {
                         ? 'Me'
                         : isOccupied
                             ? (tenantName != null && tenantName.isNotEmpty
-                                ? tenantName[0].toUpperCase()
+                                ? tenantName
+                                    .trim()
+                                    .split(RegExp(r'\s+'))
+                                    .where((x) => x.isNotEmpty)
+                                    .take(2)
+                                    .map((x) => x[0].toUpperCase())
+                                    .join()
                                 : 'R')
                             : '-',
                     style: TextStyle(
                       fontWeight: FontWeight.w800,
                       fontSize: 12,
-                      color: isMyBed ? AppTheme.brand : colorScheme.onSurfaceVariant,
+                      color: isMyBed
+                          ? AppTheme.brand
+                          : colorScheme.onSurfaceVariant,
                     ),
                   ),
                 ),
@@ -513,19 +427,17 @@ class _TenantMyRoomScreenState extends ConsumerState<TenantMyRoomScreen> {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text(
-              'IN-ROOM AMENITIES & APPLIANCES',
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w800,
-                letterSpacing: 0.8,
-                color: colorScheme.outline,
+            Expanded(
+              child: Text(
+                'IN-ROOM AMENITIES & APPLIANCES',
+                maxLines: 2,
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 0.8,
+                  color: AppTheme.tokensOf(context).text,
+                ),
               ),
-            ),
-            TextButton.icon(
-              onPressed: () => _openReportIssueModal(context),
-              icon: const Icon(Icons.build_outlined, size: 14),
-              label: const Text('Report Issue', style: TextStyle(fontSize: 12)),
             ),
           ],
         ),
@@ -537,11 +449,15 @@ class _TenantMyRoomScreenState extends ConsumerState<TenantMyRoomScreen> {
               padding: const EdgeInsets.all(16),
               child: Row(
                 children: [
-                  Icon(Icons.info_outline, color: colorScheme.outline, size: 20),
+                  Icon(Icons.info_outline,
+                      color: colorScheme.outline, size: 20),
                   const SizedBox(width: 10),
-                  Text(
-                    'Standard room furnishings and appliances assigned.',
-                    style: TextStyle(fontSize: 12, color: colorScheme.onSurfaceVariant),
+                  Expanded(
+                    child: Text(
+                      'No appliance recorded for this room.',
+                      style: TextStyle(
+                          fontSize: 12, color: colorScheme.onSurfaceVariant),
+                    ),
                   ),
                 ],
               ),
@@ -558,7 +474,8 @@ class _TenantMyRoomScreenState extends ConsumerState<TenantMyRoomScreen> {
                   final icon = _amenityIcon(key);
 
                   return Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
+                    padding:
+                        const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
                     child: Row(
                       children: [
                         Container(
@@ -568,13 +485,15 @@ class _TenantMyRoomScreenState extends ConsumerState<TenantMyRoomScreen> {
                             color: colorScheme.surfaceContainerHighest,
                             borderRadius: BorderRadius.circular(8),
                           ),
-                          child: Icon(icon, size: 18, color: colorScheme.onSurfaceVariant),
+                          child: Icon(icon,
+                              size: 18, color: colorScheme.onSurfaceVariant),
                         ),
                         const SizedBox(width: 12),
                         Expanded(
                           child: Text(
-                            key.replaceAll('_', ' ').toUpperCase(),
-                            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+                            _amenityLabel(key),
+                            style: const TextStyle(
+                                fontWeight: FontWeight.w700, fontSize: 13),
                           ),
                         ),
                         StatusChip(label: status),
@@ -582,7 +501,8 @@ class _TenantMyRoomScreenState extends ConsumerState<TenantMyRoomScreen> {
                         IconButton(
                           icon: const Icon(Icons.chevron_right, size: 18),
                           tooltip: 'Report issue for $key',
-                          onPressed: () => _openReportIssueModal(context, category: key),
+                          onPressed: () =>
+                              _openReportIssueModal(context, category: key),
                         ),
                       ],
                     ),
@@ -650,7 +570,10 @@ class _TenantMyRoomScreenState extends ConsumerState<TenantMyRoomScreen> {
       children: [
         Text(
           label,
-          style: const TextStyle(fontSize: 11, color: AppTheme.muted, fontWeight: FontWeight.w600),
+          style: TextStyle(
+              fontSize: 11,
+              color: AppTheme.mutedFor(context),
+              fontWeight: FontWeight.w600),
         ),
         const SizedBox(height: 2),
         Text(
@@ -658,6 +581,290 @@ class _TenantMyRoomScreenState extends ConsumerState<TenantMyRoomScreen> {
           style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800),
         ),
       ],
+    );
+  }
+}
+
+IconData _bedAmenityIcon(String? key) {
+  switch (key) {
+    case 'lamp':
+    case 'bedside_lamp':
+      return Icons.light_outlined;
+    case 'locker':
+      return Icons.lock_outline;
+    case 'window':
+      return Icons.window_outlined;
+    default:
+      return Icons.check_circle_outline;
+  }
+}
+
+class _BedBlueprintCards extends StatelessWidget {
+  const _BedBlueprintCards({
+    required this.beds,
+    required this.amenities,
+    required this.myBedId,
+    required this.myMoveIn,
+    required this.myRent,
+  });
+
+  final List<Map<dynamic, dynamic>> beds;
+  final List<Map<dynamic, dynamic>> amenities;
+  final String? myBedId;
+  final dynamic myMoveIn;
+  final num? myRent;
+
+  @override
+  Widget build(BuildContext context) {
+    const spacing = 12.0;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final perRow = constraints.maxWidth >= 560 ? 2 : 1;
+        final rows = <Widget>[];
+        for (var i = 0; i < beds.length; i += perRow) {
+          final chunk = beds.skip(i).take(perRow).toList();
+          rows.add(
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (var j = 0; j < chunk.length; j++) ...[
+                  if (j > 0) const SizedBox(width: spacing),
+                  Expanded(
+                    child: _BedBlueprintCard(
+                      bed: chunk[j],
+                      amenities: amenities,
+                      myBedId: myBedId,
+                      myMoveIn: myMoveIn,
+                      myRent: myRent,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          );
+          if (i + perRow < beds.length) {
+            rows.add(const SizedBox(height: spacing));
+          }
+        }
+        return Column(children: rows);
+      },
+    );
+  }
+}
+
+class _BedBlueprintCard extends StatelessWidget {
+  const _BedBlueprintCard({
+    required this.bed,
+    required this.amenities,
+    required this.myBedId,
+    required this.myMoveIn,
+    required this.myRent,
+  });
+
+  final Map<dynamic, dynamic> bed;
+  final List<Map<dynamic, dynamic>> amenities;
+  final String? myBedId;
+  final dynamic myMoveIn;
+  final num? myRent;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = AppTheme.tokensOf(context);
+    final bedId = bed['bedId']?.toString() ?? '--';
+    final isOccupied = bed['isOccupied'] == true;
+    final isMyBed = bedId == myBedId;
+    final tenantName = bed['tenantName']?.toString();
+    final occupantName = isMyBed
+        ? 'You'
+        : isOccupied
+            ? (tenantName ?? 'Roommate')
+            : 'Available';
+    final since = isMyBed
+        ? (bed['tenantMoveInDate'] ?? myMoveIn)
+        : bed['tenantMoveInDate'];
+    final rent = isMyBed
+        ? (bed['tenantMonthlyRent'] as num? ?? myRent)
+        : bed['tenantMonthlyRent'] as num?;
+    final bedAmenities = amenities
+        .where((a) {
+          final direct = a['bedId']?.toString();
+          final list = (a['bedIds'] as List?)?.map((x) => x.toString());
+          return direct == bedId || (list?.contains(bedId) ?? false);
+        })
+        .take(3)
+        .toList();
+    final initials = occupantName
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((x) => x.isNotEmpty)
+        .take(2)
+        .map((x) => x[0].toUpperCase())
+        .join();
+
+    return Container(
+      decoration: BoxDecoration(
+        color: isMyBed ? tokens.accent.withValues(alpha: 0.08) : tokens.card,
+        borderRadius: BorderRadius.circular(tokens.radius),
+        border: Border.all(
+          color: isMyBed ? tokens.accent : tokens.border,
+          width: isMyBed ? tokens.borderWidth + 1 : tokens.borderWidth,
+        ),
+      ),
+      padding: const EdgeInsets.all(12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Bed $bedId',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 13,
+                    color: isMyBed ? tokens.accent : tokens.text,
+                  ),
+                ),
+              ),
+              _BedStatusChip(
+                label: isMyBed
+                    ? 'Your bed'
+                    : isOccupied
+                        ? 'Co-occupant'
+                        : 'Vacant',
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          LayoutBuilder(
+            builder: (context, cardConstraints) {
+              final narrow = cardConstraints.maxWidth < 330;
+              final illustrationWidth = narrow ? 96.0 : 138.0;
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  SizedBox(
+                    width: illustrationWidth,
+                    child: BedLineIllustration(
+                      color: isOccupied ? tokens.text : tokens.muted,
+                      accentColor: tokens.accent,
+                      outlineOnly: !isOccupied,
+                      height: narrow ? 66 : 78,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            CircleAvatar(
+                              radius: 15,
+                              backgroundColor:
+                                  tokens.accent.withValues(alpha: 0.12),
+                              child: Text(
+                                isOccupied ? initials : '+',
+                                style: TextStyle(
+                                  color: tokens.accent,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w900,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                occupantName,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w800,
+                                  color: tokens.text,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          isOccupied
+                              ? (since != null
+                                  ? 'Since ${formatDate(since)}'
+                                  : 'Move-in date pending')
+                              : 'Office can assign this bed',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 10, color: tokens.muted),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          rent != null
+                              ? '${formatMoney(rent)} / month'
+                              : isOccupied
+                                  ? 'Rent share pending'
+                                  : 'Rent set on assignment',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w700,
+                            color: tokens.text,
+                          ),
+                        ),
+                        if (bedAmenities.isNotEmpty) ...[
+                          const SizedBox(height: 6),
+                          Row(
+                            children: [
+                              for (final a in bedAmenities)
+                                Padding(
+                                  padding: const EdgeInsets.only(right: 5),
+                                  child: Icon(
+                                    _bedAmenityIcon(
+                                        a['amenityKey']?.toString()),
+                                    size: 14,
+                                    color: tokens.muted,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _BedStatusChip extends StatelessWidget {
+  const _BedStatusChip({required this.label});
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = AppTheme.tokensOf(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+      decoration: BoxDecoration(
+        color: tokens.accent.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: tokens.accent.withValues(alpha: 0.35)),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          color: tokens.accent,
+          fontSize: 9,
+          fontWeight: FontWeight.w800,
+        ),
+      ),
     );
   }
 }
@@ -678,48 +885,50 @@ class _RaiseComplaintModalWrapper extends StatelessWidget {
     // Navigates into the complaints flow or displays modal
     return Container(
       decoration: BoxDecoration(
-        color: AppTheme.card,
+        color: Theme.of(context).colorScheme.surface,
         borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      padding: const EdgeInsets.all(20),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                'Report Room Issue',
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w800,
-                    ),
-              ),
-              IconButton(
-                icon: const Icon(Icons.close),
-                onPressed: () => Navigator.of(context).pop(false),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'Report a problem directly linked to your room and assigned bed.',
-            style: TextStyle(
-              fontSize: 13,
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
+      child: PortalSheetBody(
+        top: 20,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  'Report Room Issue',
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.close),
+                  onPressed: () => Navigator.of(context).pop(false),
+                ),
+              ],
             ),
-          ),
-          const SizedBox(height: 20),
-          FilledButton.icon(
-            onPressed: () {
-              Navigator.of(context).pop(false);
-              context.go('/tenant/complaints?category=$initialCategory');
-            },
-            icon: const Icon(Icons.add_task),
-            label: const Text('Open Complaint Form'),
-          ),
-          const SizedBox(height: 10),
-        ],
+            const SizedBox(height: 8),
+            Text(
+              'Report a problem directly linked to your room and assigned bed.',
+              style: TextStyle(
+                fontSize: 13,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 20),
+            FilledButton.icon(
+              onPressed: () {
+                Navigator.of(context).pop(false);
+                context.push('/tenant/complaints?category=$initialCategory');
+              },
+              icon: const Icon(Icons.add_task),
+              label: const Text('Open Complaint Form'),
+            ),
+            const SizedBox(height: 10),
+          ],
+        ),
       ),
     );
   }

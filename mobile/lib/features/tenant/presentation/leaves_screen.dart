@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../auth/providers/auth_provider.dart';
@@ -6,13 +6,14 @@ import '../../../core/network/api_exception.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../shared/widgets/portal_widgets.dart';
 import 'home_screen.dart';
+import '../../../core/utils/user_error_message.dart';
+import '../../../core/widgets/toast.dart';
 
 class TenantLeavesScreen extends ConsumerStatefulWidget {
   const TenantLeavesScreen({super.key});
 
   @override
-  ConsumerState<TenantLeavesScreen> createState() =>
-      _TenantLeavesScreenState();
+  ConsumerState<TenantLeavesScreen> createState() => _TenantLeavesScreenState();
 }
 
 class _TenantLeavesScreenState extends ConsumerState<TenantLeavesScreen> {
@@ -20,6 +21,9 @@ class _TenantLeavesScreenState extends ConsumerState<TenantLeavesScreen> {
   bool _loading = true;
   String? _error;
   bool _featureDisabled = false;
+  String? _privacyError;
+  String _privacy = 'hidden';
+  bool _privacySaving = false;
 
   @override
   void initState() {
@@ -31,28 +35,71 @@ class _TenantLeavesScreenState extends ConsumerState<TenantLeavesScreen> {
     setState(() {
       _loading = true;
       _error = null;
+      _privacyError = null;
       _featureDisabled = false;
     });
+    final repo = ref.read(tenantRepositoryProvider);
+    String? leavesError;
+    String? privacyError;
+    var featureDisabled = false;
+    final leavesFuture = () async {
+      try {
+        return await repo.myLeaves();
+      } catch (e) {
+        leavesError = userErrorMessage(e);
+        if (e is ApiException && e.isFeatureDisabled) featureDisabled = true;
+        return <Map<String, dynamic>>[];
+      }
+    }();
+    final privacyFuture = () async {
+      try {
+        return await repo.myPrivacy();
+      } catch (e) {
+        privacyError = userErrorMessage(e);
+        return _privacy;
+      }
+    }();
+    final results = await Future.wait([leavesFuture, privacyFuture]);
+    if (!mounted) return;
+    setState(() {
+      _leaves = results[0] as List<Map<String, dynamic>>;
+      _privacy = results[1] as String;
+      _error = leavesError;
+      _privacyError = privacyError;
+      _featureDisabled = featureDisabled;
+      _loading = false;
+    });
+  }
+
+  Future<void> _updatePrivacy(String value) async {
+    if (_privacySaving || value == _privacy) return;
+    setState(() => _privacySaving = true);
     try {
-      final rows = await ref.read(tenantRepositoryProvider).myLeaves();
+      final saved =
+          await ref.read(tenantRepositoryProvider).updateMyPrivacy(value);
       if (!mounted) return;
-      setState(() {
-        _leaves = rows;
-        _loading = false;
-      });
-    } on ApiException catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _featureDisabled = e.isFeatureDisabled;
-        _error = e.message;
-        _loading = false;
-      });
+      setState(() => _privacy = saved);
+      Toast.show(
+        context,
+        'Guardian leave privacy updated',
+        type: ToastType.success,
+      );
     } catch (e) {
       if (!mounted) return;
-      setState(() {
-        _error = e.toString().replaceFirst('Exception: ', '');
-        _loading = false;
-      });
+      Toast.show(context, userErrorMessage(e), type: ToastType.error);
+    } finally {
+      if (mounted) setState(() => _privacySaving = false);
+    }
+  }
+
+  String get _privacyDescription {
+    switch (_privacy) {
+      case 'dates_status':
+        return 'Your guardian can see leave dates and status, but not your reason.';
+      case 'full':
+        return 'Your guardian can see leave dates, status and reason. Admin notes stay private.';
+      default:
+        return 'Your guardian cannot see your leave applications.';
     }
   }
 
@@ -80,14 +127,12 @@ class _TenantLeavesScreenState extends ConsumerState<TenantLeavesScreen> {
     try {
       await ref.read(tenantRepositoryProvider).cancelLeave(leaveId);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Leave cancelled')),
-      );
+      Toast.show(context, 'Leave cancelled', type: ToastType.success);
       await _load();
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString().replaceFirst('Exception: ', '');
+        _error = userErrorMessage(e);
       });
     }
   }
@@ -101,6 +146,7 @@ class _TenantLeavesScreenState extends ConsumerState<TenantLeavesScreen> {
     }
     showModalBottomSheet(
       context: context,
+      useRootNavigator: true,
       isScrollControlled: true,
       builder: (ctx) => _LeaveCreateSheet(
         tenantId: tenantId,
@@ -115,7 +161,10 @@ class _TenantLeavesScreenState extends ConsumerState<TenantLeavesScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Leave Applications')),
+      appBar: AppBar(
+        leading: const TenantBackButton(),
+        title: const Text('Leave Applications'),
+      ),
       floatingActionButton: FloatingActionButton(
         onPressed: _featureDisabled ? null : _showCreateDialog,
         child: const Icon(Icons.add),
@@ -129,18 +178,98 @@ class _TenantLeavesScreenState extends ConsumerState<TenantLeavesScreen> {
                 : ListView(
                     padding: const EdgeInsets.all(16),
                     children: [
-                      if (_error != null) ErrorBanner(message: _error!),
-                      if (_leaves.isEmpty)
-                        const EmptyState(message: 'No leave applications')
+                      if (_error != null) ...[
+                        ErrorBanner(message: _error!, onRetry: _load),
+                        const SizedBox(height: 12),
+                      ],
+                      if (_privacyError != null && _error == null) ...[
+                        const ErrorBanner(
+                          message:
+                              'Guardian privacy preference could not be loaded. Leave applications remain available.',
+                        ),
+                        const SizedBox(height: 12),
+                      ],
+                      Card(
+                        child: Padding(
+                          padding: const EdgeInsets.all(14),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Guardian leave privacy',
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .titleSmall
+                                    ?.copyWith(fontWeight: FontWeight.w800),
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                '$_privacyDescription This choice applies to adult residents. Minor ward leave visibility is controlled by the PG for guardian safety.',
+                                style: Theme.of(context).textTheme.bodySmall,
+                              ),
+                              const SizedBox(height: 10),
+                              DropdownButtonFormField<String>(
+                                initialValue: _privacy,
+                                decoration: const InputDecoration(
+                                  labelText:
+                                      'Share leave details with guardian',
+                                  border: OutlineInputBorder(),
+                                ),
+                                items: const [
+                                  DropdownMenuItem(
+                                    value: 'hidden',
+                                    child: Text('Do not share'),
+                                  ),
+                                  DropdownMenuItem(
+                                    value: 'dates_status',
+                                    child: Text('Dates and status only'),
+                                  ),
+                                  DropdownMenuItem(
+                                    value: 'full',
+                                    child: Text('Dates, status and reason'),
+                                  ),
+                                ],
+                                onChanged: _privacySaving
+                                    ? null
+                                    : (value) {
+                                        if (value != null) {
+                                          _updatePrivacy(value);
+                                        }
+                                      },
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      if (_leaves.isEmpty && _error == null)
+                        EmptyState(
+                          message: 'No leave applications',
+                          hint: 'Apply for leave and the manager will decide '
+                              'on it. You will get a notification with the '
+                              'reason.',
+                          actionLabel: 'Apply for leave',
+                          onAction: _showCreateDialog,
+                        )
                       else
                         ..._leaves.map((l) {
                           final status = l['status']?.toString() ?? '--';
                           final id = (l['_id'] ?? l['id'])?.toString() ?? '';
                           final pending = status == 'pending';
+                          final reason = (l['reason']?.toString() ?? '').trim();
+                          final adminNotes =
+                              (l['adminNotes']?.toString() ?? '').trim();
                           return ListCard(
                             title:
                                 '${formatDate(l['fromDate'] ?? l['startDate'])} - ${formatDate(l['toDate'] ?? l['endDate'])}',
-                            subtitle: l['reason']?.toString() ?? '',
+                            subtitle: reason.isEmpty ? null : reason,
+                            subtitleWidget: adminNotes.isEmpty
+                                ? null
+                                : _LeaveSubtitle(
+                                    reason: reason,
+                                    adminNotes: adminNotes,
+                                    status: status,
+                                  ),
                             trailing: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
@@ -163,6 +292,75 @@ class _TenantLeavesScreenState extends ConsumerState<TenantLeavesScreen> {
   }
 }
 
+/// The body of a leave application row: the resident's own reason and the
+/// manager's decision note.
+///
+/// The API returns `adminNotes` on the leave map. Without this the resident
+/// sees "rejected" and nothing else, which is a dead end: they cannot tell
+/// why the decision was made.
+class _LeaveSubtitle extends StatelessWidget {
+  const _LeaveSubtitle({
+    required this.reason,
+    required this.adminNotes,
+    required this.status,
+  });
+
+  final String reason;
+  final String adminNotes;
+  final String status;
+
+  @override
+  Widget build(BuildContext context) {
+    final rejected = status.toLowerCase() == 'rejected';
+    final warning = AppTheme.warningBannerColors(context);
+    final danger = AppTheme.dangerBannerColors(context);
+    final bg = rejected ? danger.bg : warning.bg;
+    final fg = rejected ? danger.text : warning.text;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (reason.isNotEmpty) Text(reason),
+        if (reason.isNotEmpty) const SizedBox(height: 8),
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(
+            color: bg,
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                children: [
+                  Icon(Icons.info_outline, size: 16, color: fg),
+                  const SizedBox(width: 6),
+                  Text(
+                    rejected ? 'Reason for rejection' : 'Manager note',
+                    style: TextStyle(
+                      color: fg,
+                      fontWeight: FontWeight.w800,
+                      fontSize: 12,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Text(
+                adminNotes,
+                style: TextStyle(color: fg, fontSize: 13, height: 1.4),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 class _LeaveCreateSheet extends ConsumerStatefulWidget {
   const _LeaveCreateSheet({required this.tenantId, required this.onCreated});
 
@@ -170,8 +368,7 @@ class _LeaveCreateSheet extends ConsumerStatefulWidget {
   final VoidCallback onCreated;
 
   @override
-  ConsumerState<_LeaveCreateSheet> createState() =>
-      _LeaveCreateSheetState();
+  ConsumerState<_LeaveCreateSheet> createState() => _LeaveCreateSheetState();
 }
 
 class _LeaveCreateSheetState extends ConsumerState<_LeaveCreateSheet> {
@@ -215,7 +412,7 @@ class _LeaveCreateSheetState extends ConsumerState<_LeaveCreateSheet> {
           );
       widget.onCreated();
     } catch (e) {
-      setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
+      setState(() => _error = userErrorMessage(e));
     } finally {
       if (mounted) setState(() => _submitting = false);
     }
@@ -223,12 +420,9 @@ class _LeaveCreateSheetState extends ConsumerState<_LeaveCreateSheet> {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: EdgeInsets.only(
-        bottom: MediaQuery.of(context).viewInsets.bottom,
-      ),
+    return PortalSheetBody(
+      top: 20,
       child: SingleChildScrollView(
-        padding: const EdgeInsets.all(20),
         child: Form(
           key: _formKey,
           child: Column(
@@ -283,8 +477,8 @@ class _LeaveCreateSheetState extends ConsumerState<_LeaveCreateSheet> {
                         ? 'End date must be on or after start date'
                         : '$days day${days == 1 ? '' : 's'} inclusive';
                   })(),
-                  style: const TextStyle(
-                    color: AppTheme.muted,
+                  style: TextStyle(
+                    color: AppTheme.mutedFor(context),
                     fontWeight: FontWeight.w600,
                     fontSize: 12,
                   ),

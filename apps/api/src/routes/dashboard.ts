@@ -10,24 +10,35 @@ import { Enquiry } from '../models/enquiry.js';
 import { MealFeedback } from '../models/mealFeedback.js';
 import { Tenant } from '../models/tenant.js';
 import { getBadgeCounts } from '../lib/broadcast-badges.js';
-import { monthStringInTZ, dateStringInTZ, PG_TIMEZONE } from '../lib/dates.js';
+import {
+  monthStringInTZ,
+  dateStringInTZ,
+  monthKeysEndingInTZ,
+  makeDateInTZ,
+  PG_TIMEZONE,
+} from '../lib/dates.js';
+import { getMonthInvoiceMoney } from '../services/monthly-invoice-money.service.js';
 
 const dashboard = new Hono();
 
 // ── Month helpers for occupancy history ─────────────────
 // A tenant counts for a YYYY-MM bucket only when their stay overlaps it:
 // moveInDate <= monthEnd AND (no moveOutDate OR moveOutDate >= monthStart).
-function monthBounds(monthStr: string): { start: Date; end: Date } {
+// F1-32: bounds are business-TZ midnights, like the month keys they feed.
+// (Exported for tests, same precedent as getPaymentsMonthSummary.)
+export function monthBounds(monthStr: string): { start: Date; end: Date } {
   const [y, m] = monthStr.split('-').map(Number);
   const year = y ?? 1970;
   const monthIdx = (m ?? 1) - 1;
-  return {
-    start: new Date(year, monthIdx, 1, 0, 0, 0, 0),
-    end: new Date(year, monthIdx + 1, 0, 23, 59, 59, 999),
-  };
+  const start = makeDateInTZ(`${monthStr}-01`, '00:00') ?? new Date(Date.UTC(year, monthIdx, 1));
+  const daysInMonth = new Date(Date.UTC(year, monthIdx + 1, 0)).getUTCDate();
+  const endBase =
+    makeDateInTZ(`${monthStr}-${String(daysInMonth).padStart(2, '0')}`, '23:59:59') ??
+    new Date(Date.UTC(year, monthIdx + 1, 0, 23, 59, 59, 999));
+  return { start, end: new Date(endBase.getTime() + 999) };
 }
 
-function isTenantActiveInMonth(
+export function isTenantActiveInMonth(
   moveIn: Date | string | null | undefined,
   moveOut: Date | string | null | undefined,
   month: string,
@@ -43,10 +54,6 @@ function isTenantActiveInMonth(
   return outDate >= start;
 }
 
-// Invoice statuses that represent real billed demand. Drafts are working
-// copies and cancelled invoices are void, so both stay out of expected.
-const BILLABLE_INVOICE_STATUSES = ['sent', 'partial', 'paid', 'overdue'];
-
 // ── GET /dashboard/badges ────────────────────────────────
 // Shape shared with SSE event `badges-update` (broadcast-badges.ts)
 dashboard.get('/badges', authGuard, adminOnly, async (c) => {
@@ -59,19 +66,16 @@ dashboard.get('/badges', authGuard, adminOnly, async (c) => {
 
 // ── GET /dashboard/occupancy-history ──────────────────────
 dashboard.get('/occupancy-history', authGuard, adminOnly, async (c) => {
-  const now = new Date();
-  const last6Months: string[] = [];
-  for (let i = 5; i >= 0; i--) {
-    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-    last6Months.push(monthStringInTZ(d));
-  }
+  const last6Months = monthKeysEndingInTZ(6);
 
   const allRooms = (await Room.find({ isActive: true }).lean()) as Array<{
     beds?: Array<{ isOccupied: boolean }>;
   }>;
   const totalBeds = allRooms.reduce((sum, r) => sum + (r.beds?.length ?? 0), 0);
 
-  const tenantsForHistory = await Tenant.find({}).select('moveInDate moveOutDate').lean();
+  const tenantsForHistory = await Tenant.find({ archivedAt: null })
+    .select('moveInDate moveOutDate')
+    .lean();
   const occupancyByMonth = new Map<string, number>();
   for (const t of tenantsForHistory) {
     for (const m of last6Months) {
@@ -170,8 +174,6 @@ dashboard.get('/stats', authGuard, adminOnly, async (c) => {
   });
 
   const [
-    paymentAgg,
-    invoiceAgg,
     complaintsByStatus,
     servicesByStatus,
     pendingEnquiries,
@@ -181,28 +183,33 @@ dashboard.get('/stats', authGuard, adminOnly, async (c) => {
     recentEnquiries,
     pendingVerifications,
   ] = await Promise.all([
-    Payment.aggregate([
-      { $match: { status: 'paid', month: currentMonth } },
-      { $group: { _id: null, total: { $sum: '$amount' } } },
+    Complaint.aggregate([
+      { $match: { archivedAt: null } },
+      { $group: { _id: '$status', count: { $sum: 1 } } },
     ]),
-    Invoice.aggregate([
-      { $match: { month: currentMonth, status: { $in: BILLABLE_INVOICE_STATUSES } } },
-      { $group: { _id: null, total: { $sum: '$totalAmount' } } },
+    ServiceStatus.aggregate([
+      { $match: { archivedAt: null } },
+      { $group: { _id: '$status', count: { $sum: 1 } } },
     ]),
-    Complaint.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }]),
-    ServiceStatus.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }]),
-    Enquiry.countDocuments({ status: 'new' } as Record<string, unknown>),
-    Enquiry.countDocuments({ status: 'contacted' } as Record<string, unknown>),
+    Enquiry.countDocuments({ status: 'new', archivedAt: null } as Record<string, unknown>),
+    Enquiry.countDocuments({ status: 'contacted', archivedAt: null } as Record<string, unknown>),
     Enquiry.countDocuments({
       status: 'new',
+      archivedAt: null,
       createdAt: { $gte: sevenDaysAgo },
     } as Record<string, unknown>),
-    Complaint.find()
+    Complaint.find({ archivedAt: null })
       .sort({ createdAt: -1 } as Record<string, 1 | -1>)
       .limit(5)
-      .populate({ path: 'tenantId', populate: { path: 'userId' } })
+      .populate({
+        path: 'tenantId',
+        // Selected, not spread: the dashboard used to ship each tenant's whole
+        // `documents` (photo and ID handles) and verification profile.
+        select: 'userId roomId bedId',
+        populate: { path: 'userId', select: 'name' },
+      })
       .lean(),
-    Enquiry.find()
+    Enquiry.find({ archivedAt: null })
       .sort({ createdAt: -1 } as Record<string, 1 | -1>)
       .limit(5)
       .lean(),
@@ -228,6 +235,7 @@ dashboard.get('/stats', authGuard, adminOnly, async (c) => {
 
   // Complaint categories distribution
   const complaintsByCategory = (await Complaint.aggregate([
+    { $match: { archivedAt: null } },
     { $group: { _id: '$category', count: { $sum: 1 } } },
     { $sort: { count: -1 } },
     { $limit: 6 },
@@ -240,7 +248,7 @@ dashboard.get('/stats', authGuard, adminOnly, async (c) => {
 
   const [activeComplaintStats, resolvedComplaintStats] = await Promise.all([
     Complaint.aggregate([
-      { $match: { status: { $in: ['open', 'in_progress'] } } },
+      { $match: { status: { $in: ['open', 'in_progress'] }, archivedAt: null } },
       {
         $facet: {
           aging: [
@@ -285,6 +293,7 @@ dashboard.get('/stats', authGuard, adminOnly, async (c) => {
       {
         $match: {
           status: 'resolved',
+          archivedAt: null,
           createdAt: { $gte: thirtyDaysAgo },
         },
       },
@@ -377,6 +386,7 @@ dashboard.get('/stats', authGuard, adminOnly, async (c) => {
 
   // Amenity health per-type breakdown
   const amenityBreakdownRaw = (await ServiceStatus.aggregate([
+    { $match: { archivedAt: null } },
     { $group: { _id: { serviceType: '$serviceType', status: '$status' }, count: { $sum: 1 } } },
     { $sort: { '_id.serviceType': 1 } },
   ])) as Array<{ _id: { serviceType: string; status: string }; count: number }>;
@@ -395,44 +405,15 @@ dashboard.get('/stats', authGuard, adminOnly, async (c) => {
     amenityHealth[type].total += entry.count;
   }
 
-  const revenueCollected = (paymentAgg as Array<{ _id: null; total: number }>)[0]?.total ?? 0;
-  const revenueExpected = (invoiceAgg as Array<{ _id: null; total: number }>)[0]?.total ?? 0;
+  const currentMonthMoney = await getMonthInvoiceMoney(currentMonth);
+  const revenueCollected = currentMonthMoney.collected;
+  const revenueExpected = currentMonthMoney.expected;
   const vacancyRate = totalBeds > 0 ? ((totalBeds - occupiedBeds) / totalBeds) * 100 : 0;
 
-  // Revenue history: last 6 months
-  const last6Months: string[] = [];
-  for (let i = 5; i >= 0; i--) {
-    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-    last6Months.push(monthStringInTZ(d));
-  }
-
-  const [revenueHistoryCollected, revenueHistoryExpected] = await Promise.all([
-    Payment.aggregate([
-      { $match: { status: 'paid', month: { $in: last6Months } } },
-      { $group: { _id: '$month', total: { $sum: '$amount' } } },
-      { $sort: { _id: 1 } },
-    ]),
-    Invoice.aggregate([
-      {
-        $match: { month: { $in: last6Months }, status: { $in: BILLABLE_INVOICE_STATUSES } },
-      },
-      { $group: { _id: '$month', total: { $sum: '$totalAmount' } } },
-      { $sort: { _id: 1 } },
-    ]),
-  ]);
-
-  const collectedMap = Object.fromEntries(
-    (revenueHistoryCollected as Array<{ _id: string; total: number }>).map((r) => [r._id, r.total]),
-  );
-  const expectedMap = Object.fromEntries(
-    (revenueHistoryExpected as Array<{ _id: string; total: number }>).map((r) => [r._id, r.total]),
-  );
-
-  const revenueHistory = last6Months.map((m) => ({
-    month: m,
-    collected: collectedMap[m] ?? 0,
-    expected: expectedMap[m] ?? 0,
-  }));
+  // Revenue history uses the same month-money definition as the cards:
+  // invoice demand and settled collection, never raw payment-row guesses.
+  const last6Months = monthKeysEndingInTZ(6);
+  const revenueHistory = await Promise.all(last6Months.map((month) => getMonthInvoiceMoney(month)));
 
   // Meal feedback trend: last 14 days
   const last14Days: string[] = [];
@@ -462,16 +443,16 @@ dashboard.get('/stats', authGuard, adminOnly, async (c) => {
     dinner: mealTrendMap[date]?.dinner ?? 0,
   }));
 
-  // Daily complaint count for current month (heatmap)
-  const currentYear = now.getFullYear();
-  const currentMonthIndex = now.getMonth();
-  const daysInCurrentMonth = new Date(currentYear, currentMonthIndex + 1, 0).getDate();
+  // Daily complaint count for current month (heatmap) — F1-32: same
+  // business-TZ bounds as occupancy, not host-local year/month.
+  const currentMonthBounds = monthBounds(monthStringInTZ(now));
   const complaintDailyCounts = (await Complaint.aggregate([
     {
       $match: {
+        archivedAt: null,
         createdAt: {
-          $gte: new Date(currentYear, currentMonthIndex, 1),
-          $lte: new Date(currentYear, currentMonthIndex, daysInCurrentMonth, 23, 59, 59, 999),
+          $gte: currentMonthBounds.start,
+          $lte: currentMonthBounds.end,
         },
       },
     },
@@ -492,7 +473,9 @@ dashboard.get('/stats', authGuard, adminOnly, async (c) => {
   // Occupancy history: last 6 months occupied vs total beds.
   // Counts only stays overlapping each month so checkouts stop contributing
   // after their moveOutDate instead of forward-filling indefinitely.
-  const tenantsForStatsHistory = await Tenant.find({}).select('moveInDate moveOutDate').lean();
+  const tenantsForStatsHistory = await Tenant.find({ archivedAt: null })
+    .select('moveInDate moveOutDate')
+    .lean();
   const occupancyByMonth = new Map<string, number>();
   for (const t of tenantsForStatsHistory) {
     for (const m of last6Months) {
@@ -511,6 +494,7 @@ dashboard.get('/stats', authGuard, adminOnly, async (c) => {
   const fourteenDaysAgo = new Date(now);
   fourteenDaysAgo.setDate(fourteenDaysAgo.getDate() - 14);
   const recentServiceChanges = await ServiceStatus.find({
+    archivedAt: null,
     lastUpdatedAt: { $gte: fourteenDaysAgo },
   })
     .sort({ lastUpdatedAt: -1 } as Record<string, 1 | -1>)
@@ -520,7 +504,7 @@ dashboard.get('/stats', authGuard, adminOnly, async (c) => {
 
   const serviceHistory = recentServiceChanges.map((s) => {
     const doc = s as unknown as Record<string, unknown>;
-    const floor = (doc.floorId ?? doc.floor) as Record<string, unknown> | undefined;
+    const floor = (doc.floor ?? doc.floorId) as Record<string, unknown> | undefined;
     const floorLabel = floor?.label ?? 'Unknown floor';
     const status = String(doc.status ?? 'unknown');
     const serviceType = String(doc.serviceType ?? 'unknown').replace(/_/g, ' ');
@@ -536,6 +520,7 @@ dashboard.get('/stats', authGuard, adminOnly, async (c) => {
   return c.json({
     success: true,
     data: {
+      today: dateStringInTZ(now),
       occupancy: {
         totalRooms,
         totalBeds,

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -6,7 +6,10 @@ import '../../../core/network/api_exception.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../shared/widgets/portal_widgets.dart';
+import 'guardian_sign_out.dart';
 import 'ward_screen.dart';
+import '../../../core/utils/user_error_message.dart';
+import '../../../core/widgets/toast.dart';
 
 class GuardianProfileScreen extends ConsumerStatefulWidget {
   const GuardianProfileScreen({super.key});
@@ -66,7 +69,7 @@ class _GuardianProfileScreenState extends ConsumerState<GuardianProfileScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString().replaceFirst('Exception: ', '');
+        _error = userErrorMessage(e);
         _loading = false;
       });
     }
@@ -89,12 +92,10 @@ class _GuardianProfileScreenState extends ConsumerState<GuardianProfileScreen> {
       _confirmPassword.clear();
       await ref.read(authProvider.notifier).logout();
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Password changed. Please sign in again with your new password.',
-          ),
-        ),
+      Toast.show(
+        context,
+        'Password changed. Please sign in again with your new password.',
+        type: ToastType.success,
       );
       context.go('/login');
     } on ApiException catch (e) {
@@ -107,42 +108,18 @@ class _GuardianProfileScreenState extends ConsumerState<GuardianProfileScreen> {
       if (!mounted) return;
       setState(() {
         _changingPassword = false;
-        _passwordError = e.toString().replaceFirst('Exception: ', '');
+        _passwordError = userErrorMessage(e);
       });
-    }
-  }
-
-  Future<void> _confirmSignOut(BuildContext context) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Sign out?'),
-        content: const Text(
-          'Are you sure you want to sign out of the guardian portal?',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Sign out'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed == true && context.mounted) {
-      await ref.read(authProvider.notifier).logout();
-      if (context.mounted) context.go('/login');
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final authUser = ref.watch(authProvider).user;
-    final guardianName = _wardData?['name']?.toString() ?? authUser?.name ?? 'Guardian';
-    final guardianEmail = _wardData?['email']?.toString() ?? authUser?.email ?? '';
+    final guardianName =
+        _wardData?['name']?.toString() ?? authUser?.name ?? 'Guardian';
+    final guardianEmail =
+        _wardData?['email']?.toString() ?? authUser?.email ?? '';
     final guardianPhone = _wardData?['phone']?.toString() ?? '';
     final relation = _wardData?['relation']?.toString() ?? '';
     final isEmergency = _wardData?['isEmergencyContact'] == true;
@@ -165,7 +142,7 @@ class _GuardianProfileScreenState extends ConsumerState<GuardianProfileScreen> {
           IconButton(
             tooltip: 'Sign out',
             icon: const Icon(Icons.logout),
-            onPressed: () => _confirmSignOut(context),
+            onPressed: () => confirmGuardianSignOut(context, ref),
           ),
         ],
       ),
@@ -177,7 +154,7 @@ class _GuardianProfileScreenState extends ConsumerState<GuardianProfileScreen> {
                 padding: const EdgeInsets.all(16),
                 children: [
                   if (_error != null) ...[
-                    ErrorBanner(message: _error!),
+                    ErrorBanner(message: _error!, onRetry: _load),
                     const SizedBox(height: 12),
                   ],
 
@@ -220,9 +197,11 @@ class _GuardianProfileScreenState extends ConsumerState<GuardianProfileScreen> {
                                     const SizedBox(height: 2),
                                     Text(
                                       guardianEmail,
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                         fontSize: 13,
-                                        color: AppTheme.muted,
+                                        color: Theme.of(context)
+                                            .colorScheme
+                                            .onSurfaceVariant,
                                       ),
                                     ),
                                   ],
@@ -236,12 +215,14 @@ class _GuardianProfileScreenState extends ConsumerState<GuardianProfileScreen> {
                           _infoRow(
                             'Relationship',
                             relation.isNotEmpty
-                                ? relation[0].toUpperCase() + relation.substring(1)
+                                ? relation[0].toUpperCase() +
+                                    relation.substring(1)
                                 : 'Guardian',
                           ),
                           if (guardianPhone.isNotEmpty)
                             _infoRow('Phone', guardianPhone),
-                          _infoRow('Linked ward', '$tenantName (Room $roomNumber)'),
+                          _infoRow(
+                              'Linked ward', '$tenantName (Room $roomNumber)'),
                         ],
                       ),
                     ),
@@ -369,7 +350,7 @@ class _GuardianProfileScreenState extends ConsumerState<GuardianProfileScreen> {
 
                   // Sign out button
                   OutlinedButton.icon(
-                    onPressed: () => _confirmSignOut(context),
+                    onPressed: () => confirmGuardianSignOut(context, ref),
                     icon: const Icon(Icons.logout, color: AppTheme.danger),
                     label: const Text(
                       'Sign out',
@@ -390,9 +371,9 @@ class _GuardianProfileScreenState extends ConsumerState<GuardianProfileScreen> {
         children: [
           Text(
             label,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 13,
-              color: AppTheme.muted,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
               fontWeight: FontWeight.w600,
             ),
           ),

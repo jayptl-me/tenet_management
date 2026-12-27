@@ -1,4 +1,4 @@
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
 import { LeaveApplication } from '../models/leaveApplication.js';
@@ -8,8 +8,20 @@ import { Guardian } from '../models/guardian.js';
 import { User } from '../models/user.js';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly, tenantOnly } from '../middleware/roles.js';
-import { parsePagination, parseId, notFound, badRequest, safeFilter } from '../lib/routeUtils.js';
-import { requireFeature } from '../middleware/featureFlags.js';
+import {
+  parsePagination,
+  parseId,
+  notFound,
+  badRequest,
+  safeFilter,
+  buildSearchRegex,
+} from '../lib/routeUtils.js';
+import { requireFeature, requireGuardianPortal } from '../middleware/featureFlags.js';
+
+import { createNotification } from '../services/notification.service.js';
+import { logger } from '../lib/logger.js';
+import { formatHumanDate } from '../lib/presentation.js';
+import { guardianLeaveLevel } from '../lib/guardian-sharing.js';
 
 /** Inclusive YYYY-MM-DD range as calendar strings (no timezone shift). */
 function eachDateInclusive(fromDate: string, toDate: string): string[] {
@@ -96,7 +108,7 @@ const createLeaveSchema = z.strictObject({
 // ── Helper: map lean doc to frontend-friendly shape ─────
 // Exposes the full host stay chain (tenant -> user + room -> floor + bedId)
 // so admin list/detail/review render occupancy without extra fetches.
-function mapLeave(doc: Record<string, unknown>) {
+export function mapLeave(doc: Record<string, unknown>) {
   const tenant = doc.tenantId as Record<string, unknown> | undefined;
   const tenantUser = tenant?.userId as Record<string, unknown> | undefined;
   const room = tenant?.roomId as Record<string, unknown> | undefined;
@@ -140,7 +152,7 @@ function mapLeave(doc: Record<string, unknown>) {
 }
 
 // Shared host-tenancy populate for list, detail, and decision refetches.
-const leaveTenantPopulate = [
+export const leaveTenantPopulate = [
   {
     path: 'tenantId',
     populate: { path: 'userId', select: 'name email phone' },
@@ -154,6 +166,69 @@ const leaveTenantPopulate = [
     },
   },
 ];
+
+// ── Helper: notify the resident of a leave decision ─────
+// The resident has no other way to learn the outcome: the API returns
+// adminNotes but no portal screen renders it, so the reason travels in the
+// notification body. The recipient is the tenant's own user, resolved from the
+// tenant record. A failed push never blocks the decision.
+
+interface LeaveDecisionNotice {
+  leaveId: string;
+  tenantId: string;
+  fromDate: string;
+  toDate: string;
+  /** The reason the resident gave when applying. */
+  leaveReason: string;
+  outcome: 'approved' | 'rejected' | 'cancelled';
+  /** The admin's reason, when there is one. */
+  decisionReason?: string;
+  /** True when the office withdrew the request, not the resident. */
+  cancelledByOffice?: boolean;
+}
+
+async function notifyLeaveDecision(notice: LeaveDecisionNotice): Promise<void> {
+  try {
+    const tenantRaw = await Tenant.findById(notice.tenantId).select('userId').lean();
+    const userId = (tenantRaw as { userId?: unknown } | null)?.userId;
+    if (!tenantRaw || !userId) {
+      logger.warn(
+        { leaveId: notice.leaveId, tenantId: notice.tenantId },
+        'Leave notification skipped: tenant has no user',
+      );
+      return;
+    }
+
+    const reason = notice.decisionReason?.trim();
+    const fromDate = formatHumanDate(notice.fromDate);
+    const toDate = formatHumanDate(notice.toDate);
+    const body =
+      notice.outcome === 'approved'
+        ? `Your leave from ${fromDate} to ${toDate} (${notice.leaveReason}) was approved.` +
+          (reason ? ` Note: ${reason}` : '')
+        : notice.outcome === 'rejected'
+          ? `Your leave from ${fromDate} to ${toDate} (${notice.leaveReason}) was rejected.` +
+            ` Reason: ${reason && reason.length > 0 ? reason : 'no reason was given'}.`
+          : `Your leave from ${fromDate} to ${toDate} (${notice.leaveReason}) was cancelled` +
+            (notice.cancelledByOffice ? ' by the PG office.' : '.');
+
+    await createNotification({
+      targetType: 'individual',
+      targetIds: [String(userId)],
+      title:
+        notice.outcome === 'approved'
+          ? 'Leave approved'
+          : notice.outcome === 'rejected'
+            ? 'Leave rejected'
+            : 'Leave cancelled',
+      body,
+      type: 'service_update',
+      data: { leaveId: notice.leaveId, status: notice.outcome },
+    });
+  } catch (err) {
+    logger.error({ err, leaveId: notice.leaveId }, 'Failed to notify tenant of leave decision');
+  }
+}
 
 // ── Router ───────────────────────────────────────────────
 // FLAG-leaves: nav couples Leaves to attendanceEnabled; gate API the same way.
@@ -199,6 +274,18 @@ leaves.post('/', authGuard, zValidator('json', createLeaveSchema), async (c) => 
     return badRequest(c, 'Tenant is not active', 'TENANT_INACTIVE');
   }
 
+  // G5: ownership BEFORE the overlap query — a tenant naming a neighbour
+  // must never learn their leave dates/status from the 409 below. The
+  // refusal mirrors the missing-tenant response exactly (G4).
+  if (authUser?.role === 'tenant') {
+    const tenantUserId = (
+      tenant as unknown as { userId: { toString: () => string } }
+    ).userId.toString();
+    if (tenantUserId !== authUser.sub) {
+      return badRequest(c, 'Tenant not found', 'TENANT_NOT_FOUND');
+    }
+  }
+
   // Check for overlapping leave applications
   const existingOverlap = await LeaveApplication.findOne(
     safeFilter({
@@ -218,25 +305,6 @@ leaves.post('/', authGuard, zValidator('json', createLeaveSchema), async (c) => 
       },
       409,
     );
-  }
-
-  // If user is a tenant, they can only create leaves for themselves
-  if (authUser?.role === 'tenant') {
-    const tenantUserId = (
-      tenant as unknown as { userId: { toString: () => string } }
-    ).userId.toString();
-    if (tenantUserId !== authUser.sub) {
-      return c.json(
-        {
-          success: false,
-          error: {
-            code: 'FORBIDDEN',
-            message: 'You can only create leave applications for yourself.',
-          },
-        },
-        403,
-      );
-    }
   }
 
   const leave = await leaveCreate({
@@ -262,16 +330,17 @@ leaves.post('/', authGuard, zValidator('json', createLeaveSchema), async (c) => 
   return c.json({ success: true, data: leave }, 201);
 });
 
-// ── GET /leaves — paginated list (admin) ────────────────
-leaves.get('/', authGuard, adminOnly, async (c) => {
-  const { page, limit } = parsePagination(c);
+export async function buildLeaveFilter(c: Context): Promise<{
+  filter: Record<string, unknown>;
+  empty?: boolean;
+}> {
   const status = c.req.query('status');
   const tenantId = c.req.query('tenantId');
   const search = c.req.query('search')?.trim();
   const fromDate = c.req.query('fromDate');
   const toDate = c.req.query('toDate');
 
-  const filter: Record<string, unknown> = {};
+  const filter: Record<string, unknown> = { archivedAt: null };
   if (status) filter.status = status;
   if (tenantId) filter.tenantId = tenantId;
   if (fromDate && toDate) {
@@ -284,18 +353,15 @@ leaves.get('/', authGuard, adminOnly, async (c) => {
   }
 
   // Resolve search by tenant name (same pattern as meals feedback / tenants)
-  if (search) {
-    const users = await User.find(safeFilter({ name: { $regex: search, $options: 'i' } }))
+  const searchRegex = buildSearchRegex(search);
+  if (searchRegex) {
+    const users = await User.find(safeFilter({ name: searchRegex }))
       .select('_id')
       .lean();
     const userIds = users.map((u) => u._id);
 
     if (userIds.length === 0) {
-      return c.json({
-        success: true,
-        data: [],
-        meta: { total: 0, page, limit, totalPages: 0 },
-      });
+      return { filter, empty: true };
     }
 
     const tenants = await Tenant.find(safeFilter({ userId: { $in: userIds } }))
@@ -304,25 +370,32 @@ leaves.get('/', authGuard, adminOnly, async (c) => {
     const tenantIds = tenants.map((t) => String(t._id));
 
     if (tenantIds.length === 0) {
-      return c.json({
-        success: true,
-        data: [],
-        meta: { total: 0, page, limit, totalPages: 0 },
-      });
+      return { filter, empty: true };
     }
 
     if (tenantId) {
       if (!tenantIds.includes(tenantId)) {
-        return c.json({
-          success: true,
-          data: [],
-          meta: { total: 0, page, limit, totalPages: 0 },
-        });
+        return { filter, empty: true };
       }
       filter.tenantId = tenantId;
     } else {
       filter.tenantId = { $in: tenantIds };
     }
+  }
+
+  return { filter };
+}
+
+// ── GET /leaves — paginated list (admin) ────────────────
+leaves.get('/', authGuard, adminOnly, async (c) => {
+  const { page, limit } = parsePagination(c);
+  const { filter, empty } = await buildLeaveFilter(c);
+  if (empty) {
+    return c.json({
+      success: true,
+      data: [],
+      meta: { total: 0, page, limit, totalPages: 0 },
+    });
   }
 
   const skip = (page - 1) * limit;
@@ -360,7 +433,7 @@ leaves.get('/my', authGuard, tenantOnly, async (c) => {
   const tenantId = (tenant as unknown as Record<string, unknown>)._id?.toString();
   const skip = (page - 1) * limit;
 
-  const filter = safeFilter({ tenantId });
+  const filter = safeFilter({ tenantId, archivedAt: null });
 
   const [data, total] = await Promise.all([
     LeaveApplication.find(filter)
@@ -383,8 +456,21 @@ leaves.get('/my', authGuard, tenantOnly, async (c) => {
   });
 });
 
+function guardianLeaveSharingLevel(
+  tenant: Record<string, unknown>,
+): 'hidden' | 'dates_status' | 'full' {
+  return guardianLeaveLevel(tenant);
+}
+
+function forbiddenLeaveAccess(message = 'You cannot view this leave application.') {
+  return {
+    success: false,
+    error: { code: 'FORBIDDEN', message },
+  };
+}
+
 // ── GET /leaves/:id — single leave application ──────────
-leaves.get('/:id', authGuard, async (c) => {
+leaves.get('/:id', authGuard, requireGuardianPortal(), async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid leave ID');
 
@@ -400,31 +486,37 @@ leaves.get('/:id', authGuard, async (c) => {
     const tenant = await Tenant.findOne(safeFilter({ userId: authUser.sub })).lean();
     const leaveTenantId = (leave.tenantId as { _id?: unknown })?._id ?? leave.tenantId;
     if (!tenant || String((tenant as { _id: unknown })._id) !== String(leaveTenantId)) {
-      return c.json(
-        {
-          success: false,
-          error: { code: 'FORBIDDEN', message: 'You can only view your own leave applications.' },
-        },
-        403,
-      );
+      // G4: a neighbour's leave answers like a missing one.
+      return notFound(c, 'Leave application');
     }
   } else if (authUser.role === 'guardian') {
     const leaveTenantId = (leave.tenantId as { _id?: unknown })?._id ?? leave.tenantId;
     const guardian = await Guardian.findOne(
-      safeFilter({ userId: authUser.sub, tenantId: leaveTenantId }),
+      safeFilter({ userId: authUser.sub, tenantId: leaveTenantId, isActive: true }),
     ).lean();
     if (!guardian) {
+      // G4: not this guardian's ward — indistinguishable from missing.
+      // (Linked-but-hidden below keeps its 403 sharing refusal.)
+      return notFound(c, 'Leave application');
+    }
+    const tenant = await Tenant.findById(leaveTenantId)
+      .select('verificationProfile privacy')
+      .lean();
+    if (!tenant) return notFound(c, 'Tenant');
+    const sharingLevel = guardianLeaveSharingLevel(tenant as unknown as Record<string, unknown>);
+    if (sharingLevel === 'hidden') {
       return c.json(
-        {
-          success: false,
-          error: {
-            code: 'FORBIDDEN',
-            message: "You can only view your ward's leave applications.",
-          },
-        },
+        forbiddenLeaveAccess('The resident has chosen not to share leave details.'),
         403,
       );
     }
+    const mapped = mapLeave(leave as unknown as Record<string, unknown>);
+    if (sharingLevel === 'dates_status') {
+      delete (mapped as Record<string, unknown>).reason;
+    }
+    return c.json({ success: true, data: mapped });
+  } else if (authUser.role !== 'admin') {
+    return c.json(forbiddenLeaveAccess('Access denied.'), 403);
   }
 
   return c.json({ success: true, data: mapLeave(leave as unknown as Record<string, unknown>) });
@@ -438,6 +530,18 @@ leaves.post('/:id/cancel', authGuard, async (c) => {
   const authUser = c.get('user');
   const leave = await LeaveApplication.findById(id);
   if (!leave) return notFound(c, 'Leave application');
+
+  // G4: ownership before the status check — a neighbour must not learn
+  // the leave exists (or its status) from a 400/403 distinction.
+  if (authUser.role === 'tenant') {
+    const tenant = await Tenant.findOne(safeFilter({ userId: authUser.sub })).lean();
+    if (!tenant || String((tenant as { _id: unknown })._id) !== String(leave.tenantId)) {
+      return notFound(c, 'Leave application');
+    }
+  } else if (authUser.role !== 'admin') {
+    return notFound(c, 'Leave application');
+  }
+
   if (leave.status !== 'pending') {
     return c.json(
       {
@@ -448,24 +552,6 @@ leaves.post('/:id/cancel', authGuard, async (c) => {
         },
       },
       400,
-    );
-  }
-
-  if (authUser.role === 'tenant') {
-    const tenant = await Tenant.findOne(safeFilter({ userId: authUser.sub })).lean();
-    if (!tenant || String((tenant as { _id: unknown })._id) !== String(leave.tenantId)) {
-      return c.json(
-        {
-          success: false,
-          error: { code: 'FORBIDDEN', message: 'You can only cancel your own leave applications.' },
-        },
-        403,
-      );
-    }
-  } else if (authUser.role !== 'admin') {
-    return c.json(
-      { success: false, error: { code: 'FORBIDDEN', message: 'Not allowed to cancel leaves.' } },
-      403,
     );
   }
 
@@ -487,6 +573,18 @@ leaves.post('/:id/cancel', authGuard, async (c) => {
     // Non-blocking audit log
   }
 
+  // Whoever asked for the leave has to learn that it is gone: when the office
+  // withdraws the request, the resident is the one still planning to leave.
+  await notifyLeaveDecision({
+    leaveId: String(leave._id),
+    tenantId: String(leave.tenantId),
+    fromDate: leave.fromDate,
+    toDate: leave.toDate,
+    leaveReason: leave.reason,
+    outcome: 'cancelled',
+    cancelledByOffice: authUser.role !== 'tenant',
+  });
+
   const updated = await LeaveApplication.findById(id)
     .populate(leaveTenantPopulate)
     .populate('approvedBy', 'name')
@@ -498,7 +596,7 @@ leaves.post('/:id/cancel', authGuard, async (c) => {
   });
 });
 
-// ── DELETE /leaves/:id — admin hard-deletes pending leave ────
+// ── DELETE /leaves/:id — admin withdraws pending leave ────
 leaves.delete('/:id', authGuard, adminOnly, async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid leave ID');
@@ -509,16 +607,25 @@ leaves.delete('/:id', authGuard, adminOnly, async (c) => {
     return badRequest(c, `Leave is already ${leave.status}`, 'LEAVE_NOT_PENDING');
   }
 
-  await LeaveApplication.findByIdAndDelete(id);
+  const previousStatus = leave.status;
+  if (leave.status !== 'cancelled') {
+    leave.status = 'cancelled';
+    await leave.save();
+  }
 
   try {
     const { writeAuditLog } = await import('../lib/write-audit-log.js');
     await writeAuditLog({
       userId: (c.get('user') as { sub?: string } | undefined)?.sub ?? 'system',
-      action: 'delete',
+      action: 'withdraw',
       resource: 'leave_application',
       resourceId: String(leave._id),
-      details: { fromDate: leave.fromDate, toDate: leave.toDate, status: leave.status },
+      details: {
+        fromDate: leave.fromDate,
+        toDate: leave.toDate,
+        previousStatus,
+        status: leave.status,
+      },
       ip: c.req.header('x-forwarded-for') || undefined,
       userAgent: c.req.header('user-agent') || undefined,
     });
@@ -526,7 +633,10 @@ leaves.delete('/:id', authGuard, adminOnly, async (c) => {
     // Non-blocking audit log
   }
 
-  return c.json({ success: true, data: { message: 'Leave application deleted' } });
+  return c.json({
+    success: true,
+    data: { message: 'Leave application withdrawn', status: leave.status },
+  });
 });
 
 // ── PUT /leaves/:id/approve — admin approves ───────────
@@ -589,6 +699,16 @@ leaves.put('/:id/approve', authGuard, adminOnly, async (c) => {
     // Non-blocking audit log
   }
 
+  await notifyLeaveDecision({
+    leaveId: String(leave._id),
+    tenantId: String(leave.tenantId),
+    fromDate: leave.fromDate,
+    toDate: leave.toDate,
+    leaveReason: leave.reason,
+    outcome: 'approved',
+    decisionReason: leave.adminNotes,
+  });
+
   const updated = await LeaveApplication.findById(id)
     .populate(leaveTenantPopulate)
     .populate('approvedBy', 'name')
@@ -645,6 +765,16 @@ leaves.put(
     } catch {
       // Non-blocking audit log
     }
+
+    await notifyLeaveDecision({
+      leaveId: String(leave._id),
+      tenantId: String(leave.tenantId),
+      fromDate: leave.fromDate,
+      toDate: leave.toDate,
+      leaveReason: leave.reason,
+      outcome: 'rejected',
+      decisionReason: body.adminNotes ?? leave.adminNotes,
+    });
 
     const updated = await LeaveApplication.findById(id)
       .populate(leaveTenantPopulate)

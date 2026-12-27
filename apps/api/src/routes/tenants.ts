@@ -4,8 +4,9 @@ import { z } from 'zod';
 import mongoose, { Schema } from 'mongoose';
 import crypto from 'node:crypto';
 import React from 'react';
-import ReactPDF from '@react-pdf/renderer';
-import { StatementPdf } from '../templates/StatementPdf.js';
+import ReactPDF, { renderToBuffer } from '@react-pdf/renderer';
+import { StatementPdf, type StatementData } from '../templates/StatementPdf.js';
+
 import { PoliceVerificationPdf } from '../templates/PoliceVerificationPdf.js';
 import {
   uploadKycDocument,
@@ -20,28 +21,75 @@ import { Complaint } from '../models/complaint.js';
 import { Invoice } from '../models/invoice.js';
 import { Notification } from '../models/notification.js';
 import { LeaveApplication } from '../models/leaveApplication.js';
-import { Visitor } from '../models/visitor.js';
 import { Guardian } from '../models/guardian.js';
-import { LaundrySlot } from '../models/laundrySlot.js';
-import { MealFeedback } from '../models/mealFeedback.js';
-import { AttendanceRecord } from '../models/attendanceRecord.js';
+import {
+  guardianLeaveLevel,
+  guardianDuesLevel,
+  guardianAttendanceLevel,
+  isMinorWard,
+} from '../lib/guardian-sharing.js';
+import { stripPaymentInternals } from '../lib/payment-internals.js';
+
 import { Enquiry } from '../models/enquiry.js';
+import { AuditLog } from '../models/auditLog.js';
 import { broadcastBadgesUpdate } from '../lib/broadcast-badges.js';
+import { logger } from '../lib/logger.js';
 import { authGuard } from '../middleware/auth.js';
-import { adminOnly } from '../middleware/roles.js';
+import { adminOnly, tenantOnly } from '../middleware/roles.js';
+import { statementDownloadLimiter } from '../middleware/rateLimiter.js';
+import { verifyStatementToken } from '../lib/jwt.js';
 import {
   parsePagination,
   parseId,
   notFound,
   badRequest,
-  AppError,
   safeFilter,
+  buildSearchRegex,
 } from '../lib/routeUtils.js';
 import { isServiceAvailable } from '../lib/serviceAvailability.js';
+import {
+  IDENTITY_CONSENT_TEXT,
+  IDENTITY_CONSENT_VERSION,
+  hasCurrentIdentityConsent,
+  recordIdentityConsent,
+} from '../lib/identity-consent.js';
+import {
+  PRIVATE_PHOTO_TTL_SECONDS,
+  photoAccess,
+  publicIdFromUrl,
+  redactTenantPhoto,
+} from '../lib/tenant-documents.js';
+import { isOwnImageUrl } from '../lib/evidence-url.js';
 import { getPgUpiConfig } from '../lib/upi.js';
-import { logger } from '../lib/logger.js';
-import { ServiceUnavailableError, ValidationError } from '../lib/errors.js';
-import { getInvoiceBalance } from '../services/payment-status.service.js';
+import { AppConfig } from '../models/appConfig.js';
+import {
+  getActiveRegionalProfile,
+  validateRegionalPhone,
+  validateRegionalPostalCode,
+} from '../lib/regional.js';
+import {
+  ALL_IDENTITY_DOC_TYPES,
+  formatRegionalDate,
+  resolveRegionalProfile,
+  type IdentityDocType,
+} from '@pg/types';
+import { AppError, ServiceUnavailableError, ValidationError } from '../lib/errors.js';
+import {
+  MAX_SETTLEMENT_IDS,
+  getInvoiceSettlement,
+  getInvoiceSettlements,
+  withInvoiceMoneyFields,
+  roundMoney,
+  type InvoiceSettlement,
+} from '../services/payment-status.service.js';
+import { statementInvoiceRow, statementTotals } from '../services/statement.service.js';
+import {
+  dispatchCheckoutAlert,
+  dispatchReinstatementAlert,
+  dispatchStatementLinkResend,
+  dispatchStayUpdatedAlert,
+  resolveRequestOrigin,
+} from '../services/tenant-lifecycle-alerts.service.js';
 
 // ── Cast helpers for Mongoose 9 ─────────────────────────
 type CreateArrFn = (
@@ -56,10 +104,7 @@ const tenantCreate = Tenant.create.bind(Tenant) as unknown as CreateArrFn;
 
 const emergencyContactSchema = z.strictObject({
   name: z.string().trim().min(1).max(100),
-  phone: z
-    .string()
-    .trim()
-    .regex(/^\+91[6-9]\d{9}$/, 'Must be +91 format Indian mobile number'),
+  phone: z.string().trim().min(7, 'Invalid phone number').max(20, 'Invalid phone number'),
   relation: z.string().trim().min(1).max(50),
 });
 
@@ -68,23 +113,13 @@ const addressSchema = z.strictObject({
   city: z.string().trim().max(100).optional(),
   district: z.string().trim().max(100).optional(),
   state: z.string().trim().max(100).optional(),
-  pincode: z
-    .string()
-    .trim()
-    .regex(/^\d{6}$/, 'Must be a 6-digit Indian PIN code')
-    .optional()
-    .or(z.literal('')),
+  pincode: z.string().trim().max(20).optional().or(z.literal('')),
   policeStation: z.string().trim().max(100).optional(),
 });
 
 const localReferenceSchema = z.strictObject({
   name: z.string().trim().max(100).optional(),
-  phone: z
-    .string()
-    .trim()
-    .regex(/^\+91[6-9]\d{9}$/, 'Must be +91XXXXXXXXXX format')
-    .optional()
-    .or(z.literal('')),
+  phone: z.string().trim().max(20).optional().or(z.literal('')),
   relation: z.string().trim().max(50).optional(),
   address: z.string().trim().max(250).optional(),
 });
@@ -111,25 +146,25 @@ const verificationProfileSchema = z.strictObject({
 
 const createTenantSchema = z.strictObject({
   name: z.string().trim().min(2).max(100),
-  email: z.string().email().max(255).toLowerCase().trim(),
-  phone: z
-    .string()
-    .trim()
-    .regex(/^\+91[6-9]\d{9}$/, 'Must be +91XXXXXXXXXX format'),
+  email: z.email().max(255).toLowerCase().trim(),
+  phone: z.string().trim().min(7, 'Invalid phone number').max(20, 'Invalid phone number'),
   roomId: z.string().min(1, 'Room ID is required'),
   bedId: z.string().min(1, 'Bed ID is required'),
-  moveInDate: z.string().datetime('Must be ISO 8601 date string'),
-  monthlyRent: z.number().min(1000).max(50000),
+  moveInDate: z.iso.datetime('Must be ISO 8601 date string'),
+  monthlyRent: z.number().min(1).max(500000),
   depositPaid: z.number().min(0).optional(),
   emergencyContact: emergencyContactSchema.optional(),
-  aadhaarUrl: z.string().url().optional(),
-  photoUrl: z.string().url().optional(),
+  // No `aadhaarUrl` or `photoUrl` here on purpose. A tenant created with an
+  // arbitrary external "Aadhaar" or photo URL had no storage review and no consent
+  // record, and the read routes then served that raw URL. Both enter through
+  // POST /:id/documents (admin) or /me/documents (resident), which store them
+  // privately and serve only a signed link.
   enquiryId: z.string().optional(),
   verificationProfile: verificationProfileSchema.optional(),
 });
 
 const updateTenantSchema = z.strictObject({
-  monthlyRent: z.number().min(1000).max(50000).optional(),
+  monthlyRent: z.number().min(1).max(500000).optional(),
   depositPaid: z.number().min(0).optional(),
   bedId: z.enum(['A', 'B', 'C', 'D']).optional(),
   roomId: z.string().min(1).optional(),
@@ -139,11 +174,12 @@ const updateTenantSchema = z.strictObject({
   user: z
     .strictObject({
       name: z.string().trim().min(2).max(100).optional(),
-      email: z.string().email().max(255).toLowerCase().trim().optional(),
+      email: z.email().max(255).toLowerCase().trim().optional(),
       phone: z
         .string()
         .trim()
-        .regex(/^\+91[6-9]\d{9}$/, 'Must be +91XXXXXXXXXX format')
+        .min(7, 'Invalid phone number')
+        .max(20, 'Invalid phone number')
         .optional(),
     })
     .optional(),
@@ -153,24 +189,80 @@ const updateTenantSchema = z.strictObject({
 
 const router = new Hono();
 
-/** Admin any tenant; tenant only own profile; all other roles 403. */
-async function assertAdminOrTenantOwner(c: Context, tenantId: string) {
+/**
+ * Admin any tenant; tenant only own profile; optionally active linked guardian
+ * (used for ward statement PDF access); all other roles 403.
+ */
+async function assertAdminOrTenantOwner(
+  c: Context,
+  tenantId: string,
+  options?: { allowLinkedGuardian?: boolean },
+) {
   const user = c.get('user');
   if (user?.role === 'admin') return null;
-  if (user?.role !== 'tenant') {
-    return c.json({ success: false, error: { code: 'FORBIDDEN', message: 'Access denied.' } }, 403);
+  if (user?.role === 'tenant') {
+    const tenant = await Tenant.findById(tenantId).select('userId').lean();
+    if (!tenant) return notFound(c, 'Tenant');
+    if (String(tenant.userId) !== user.sub) {
+      // G4: a neighbour's tenant id answers exactly like a missing one.
+      return notFound(c, 'Tenant');
+    }
+    return null;
   }
-  const tenant = await Tenant.findById(tenantId).select('userId').lean();
-  if (!tenant) return notFound(c, 'Tenant');
-  if (String(tenant.userId) !== user.sub) {
-    return c.json({ success: false, error: { code: 'FORBIDDEN', message: 'Access denied.' } }, 403);
+  if (user?.role === 'guardian' && options?.allowLinkedGuardian) {
+    const [linkedGuardian, activeUser] = await Promise.all([
+      Guardian.findOne(
+        safeFilter({
+          userId: user.sub,
+          tenantId,
+          isActive: true,
+          archivedAt: null,
+        }),
+      )
+        .select('_id')
+        .lean(),
+      User.findOne(safeFilter({ _id: user.sub, isActive: true }))
+        .select('_id')
+        .lean(),
+    ]);
+    if (!linkedGuardian || !activeUser) {
+      return c.json(
+        { success: false, error: { code: 'FORBIDDEN', message: 'Access denied.' } },
+        403,
+      );
+    }
+    return null;
   }
-  return null;
+  return c.json({ success: false, error: { code: 'FORBIDDEN', message: 'Access denied.' } }, 403);
 }
 
 // ── POST / — create tenant with full transaction (admin only)
 router.post('/', authGuard, adminOnly, zValidator('json', createTenantSchema), async (c) => {
   const body = c.req.valid('json');
+  const regional = await getActiveRegionalProfile();
+
+  body.phone = validateRegionalPhone(body.phone, regional, 'phone');
+  if (body.emergencyContact?.phone) {
+    body.emergencyContact.phone = validateRegionalPhone(
+      body.emergencyContact.phone,
+      regional,
+      'emergencyContact.phone',
+    );
+  }
+  if (body.verificationProfile?.permanentAddress?.pincode) {
+    validateRegionalPostalCode(
+      body.verificationProfile.permanentAddress.pincode,
+      regional,
+      'permanentAddress.pincode',
+    );
+  }
+  if (body.verificationProfile?.localReferences) {
+    for (const ref of body.verificationProfile.localReferences) {
+      if (ref.phone && ref.phone.trim()) {
+        ref.phone = validateRegionalPhone(ref.phone, regional, 'localReferences.phone');
+      }
+    }
+  }
 
   // Pre-check duplicate email/phone for friendly errors
   const [emailExists, phoneExists] = await Promise.all([
@@ -223,7 +315,6 @@ router.post('/', authGuard, adminOnly, zValidator('json', createTenantSchema), a
             passwordHash: temporaryPassword,
             role: 'tenant',
             isActive: true,
-            profilePhoto: body.photoUrl,
           },
         ],
         { session },
@@ -242,10 +333,6 @@ router.post('/', authGuard, adminOnly, zValidator('json', createTenantSchema), a
             monthlyRent: body.monthlyRent,
             depositPaid: body.depositPaid ?? 0,
             emergencyContact: body.emergencyContact,
-            documents: {
-              aadhaarUrl: body.aadhaarUrl,
-              photoUrl: body.photoUrl,
-            },
             verificationProfile: body.verificationProfile
               ? {
                   ...body.verificationProfile,
@@ -352,99 +439,133 @@ router.post('/', authGuard, adminOnly, zValidator('json', createTenantSchema), a
   }
 });
 
-// ── GET / — paginated list with filters (admin only)
-router.get('/', authGuard, adminOnly, async (c) => {
-  const { page, limit } = parsePagination(c);
+export async function buildTenantFilter(c: Context): Promise<{
+  filter: Record<string, unknown>;
+  empty?: boolean;
+}> {
   const isActive = c.req.query('isActive');
   const roomId = c.req.query('roomId');
   const floorId = c.req.query('floorId');
-  const search = c.req.query('search');
+  const searchRegex = buildSearchRegex(c.req.query('search'));
 
-  const sortParam = c.req.query('sort') ?? '-createdAt';
-  const order = sortParam.startsWith('-') ? -1 : 1;
-  const sortField = sortParam.startsWith('-') ? sortParam.slice(1) : sortParam;
-  const sortObj: Record<string, 1 | -1> = { [sortField]: order };
-
-  const skip = (page - 1) * limit;
-
-  let data: unknown[];
-  let total: number;
+  const filter: Record<string, unknown> = { archivedAt: null };
+  if (isActive !== undefined) filter.isActive = isActive === 'true';
 
   if (floorId) {
     const floorRooms = await Room.find(safeFilter({ floorId, isActive: true }))
       .select('_id')
       .lean();
     const roomIds = floorRooms.map((r) => r._id.toString());
-
     if (roomIds.length === 0) {
-      return c.json({ success: true, data: [], meta: { total: 0, page, limit, totalPages: 0 } });
+      return { filter, empty: true };
     }
-
-    const f: Record<string, unknown> = { roomId: { $in: roomIds } };
-    if (isActive !== undefined) f.isActive = isActive === 'true';
-    if (search) {
-      const users = await User.find({ name: { $regex: search, $options: 'i' } })
-        .select('_id')
-        .lean();
-      f.userId = { $in: users.map((u) => u._id) };
-    }
-
-    [data, total] = await Promise.all([
-      Tenant.find(safeFilter(f))
-        .sort(sortObj)
-        .skip(skip)
-        .limit(limit)
-        .populate('user')
-        .populate({ path: 'room', populate: { path: 'floor', select: 'label floorNumber' } })
-        .lean(),
-      Tenant.countDocuments(safeFilter(f)),
-    ]);
-  } else if (search) {
-    const users = await User.find({ name: { $regex: search, $options: 'i' } })
-      .select('_id')
-      .lean();
-    const userIds = users.map((u) => u._id);
-
-    if (userIds.length === 0) {
-      return c.json({ success: true, data: [], meta: { total: 0, page, limit, totalPages: 0 } });
-    }
-
-    const f: Record<string, unknown> = { userId: { $in: userIds } };
-    if (isActive !== undefined) f.isActive = isActive === 'true';
-    if (roomId) f.roomId = roomId;
-
-    [data, total] = await Promise.all([
-      Tenant.find(safeFilter(f))
-        .sort(sortObj)
-        .skip(skip)
-        .limit(limit)
-        .populate('user')
-        .populate({ path: 'room', populate: { path: 'floor', select: 'label floorNumber' } })
-        .lean(),
-      Tenant.countDocuments(safeFilter(f)),
-    ]);
-  } else {
-    const f: Record<string, unknown> = {};
-    if (isActive !== undefined) f.isActive = isActive === 'true';
-    if (roomId) f.roomId = roomId;
-
-    [data, total] = await Promise.all([
-      Tenant.find(safeFilter(f))
-        .sort(sortObj)
-        .skip(skip)
-        .limit(limit)
-        .populate('user')
-        .populate({ path: 'room', populate: { path: 'floor', select: 'label floorNumber' } })
-        .lean(),
-      Tenant.countDocuments(safeFilter(f)),
-    ]);
+    filter.roomId = { $in: roomIds };
+  } else if (roomId) {
+    filter.roomId = roomId;
   }
 
+  if (searchRegex) {
+    const users = await User.find({ name: searchRegex }).select('_id').lean();
+    const userIds = users.map((u) => u._id);
+    if (userIds.length === 0) {
+      return { filter, empty: true };
+    }
+    filter.userId = { $in: userIds };
+  }
+
+  return { filter };
+}
+
+// ── GET / — paginated list with filters (admin only)
+router.get('/', authGuard, adminOnly, async (c) => {
+  const { page, limit } = parsePagination(c);
+  const sortParam = c.req.query('sort') ?? '-createdAt';
+  const order = sortParam.startsWith('-') ? -1 : 1;
+  const sortField = sortParam.startsWith('-') ? sortParam.slice(1) : sortParam;
+  const sortObj: Record<string, 1 | -1> = { [sortField]: order };
+  const skip = (page - 1) * limit;
+
+  const { filter, empty } = await buildTenantFilter(c);
+  const includeDues = (c.req.query('include') ?? '')
+    .split(',')
+    .map((part) => part.trim())
+    .includes('dues');
+  if (empty) {
+    return c.json({ success: true, data: [], meta: { total: 0, page, limit, totalPages: 0 } });
+  }
+
+  const [data, total] = await Promise.all([
+    Tenant.find(safeFilter(filter))
+      .sort(sortObj)
+      .skip(skip)
+      .limit(limit)
+      .populate('user')
+      .populate({ path: 'room', populate: { path: 'floor', select: 'label floorNumber' } })
+      .lean(),
+    Tenant.countDocuments(safeFilter(filter)),
+  ]);
+
+  // Every row carries a signed photo link (private photos) or no photo URL at
+  // all (legacy public assets awaiting re-upload), never the stored URL.
+  const rows = data
+    .map((row) => redactTenantPhoto(row as unknown as Record<string, unknown>))
+    .filter((row): row is Record<string, unknown> => row != null);
+  if (includeDues && rows.length > 0) {
+    const duesById = await buildDuesSummariesForTenants(rows);
+    const enrichedRows = rows.map((row) =>
+      row.isActive ? { ...row, dues: duesById.get(String(row._id)) } : row,
+    );
+    return c.json({
+      success: true,
+      data: enrichedRows,
+      meta: { total, page, limit, totalPages: Math.ceil(total / limit) },
+    });
+  }
   return c.json({
     success: true,
-    data,
+    data: rows,
     meta: { total, page, limit, totalPages: Math.ceil(total / limit) },
   });
+});
+
+// ── GET /statement.pdf — Public signed Statement of Account download (no Bearer token) ──
+router.get('/statement.pdf', statementDownloadLimiter, async (c) => {
+  const token = c.req.query('token')?.trim();
+  if (!token) {
+    return c.json(
+      {
+        success: false,
+        error: {
+          code: 'INVALID_STATEMENT_TOKEN',
+          message: 'Missing or invalid statement download token.',
+        },
+      },
+      401,
+    );
+  }
+
+  let tenantId: string | null = null;
+  try {
+    const payload = await verifyStatementToken(token);
+    tenantId = parseId(payload.tenantId);
+  } catch {
+    tenantId = null;
+  }
+
+  if (!tenantId) {
+    return c.json(
+      {
+        success: false,
+        error: {
+          code: 'INVALID_STATEMENT_TOKEN',
+          message: 'Invalid or expired statement download token.',
+        },
+      },
+      401,
+    );
+  }
+
+  return renderTenantStatementPdf(c, tenantId, { includeDrafts: false });
 });
 
 // ── GET /:id — single tenant (admin or self)
@@ -461,7 +582,12 @@ router.get('/:id', authGuard, async (c) => {
     .lean();
   if (!tenant) return notFound(c, 'Tenant');
 
-  return c.json({ success: true, data: tenant });
+  // Replace the stored photo URL with a fresh signed link, or nothing when the
+  // photo is a legacy public asset. The stored URL never leaves the server.
+  return c.json({
+    success: true,
+    data: redactTenantPhoto(tenant as unknown as Record<string, unknown>),
+  });
 });
 
 // ── PUT /:id — update (admin only) — atomic room/bed transfer
@@ -470,6 +596,31 @@ router.put('/:id', authGuard, adminOnly, zValidator('json', updateTenantSchema),
   if (!id) return badRequest(c, 'Invalid tenant ID');
 
   const body = c.req.valid('json');
+  const regional = await getActiveRegionalProfile();
+  if (body.user?.phone) {
+    body.user.phone = validateRegionalPhone(body.user.phone, regional, 'user.phone');
+  }
+  if (body.emergencyContact?.phone) {
+    body.emergencyContact.phone = validateRegionalPhone(
+      body.emergencyContact.phone,
+      regional,
+      'emergencyContact.phone',
+    );
+  }
+  if (body.verificationProfile?.permanentAddress?.pincode) {
+    validateRegionalPostalCode(
+      body.verificationProfile.permanentAddress.pincode,
+      regional,
+      'permanentAddress.pincode',
+    );
+  }
+  if (body.verificationProfile?.localReferences) {
+    for (const ref of body.verificationProfile.localReferences) {
+      if (ref.phone && ref.phone.trim()) {
+        ref.phone = validateRegionalPhone(ref.phone, regional, 'localReferences.phone');
+      }
+    }
+  }
   const adminId = c.get('user').sub;
 
   const tenant = await Tenant.findById(id);
@@ -477,8 +628,17 @@ router.put('/:id', authGuard, adminOnly, zValidator('json', updateTenantSchema),
 
   const oldRoomId = String(tenant.roomId);
   const oldBedId = tenant.bedId;
-  const changingRoom = body.roomId && body.roomId !== String(tenant.roomId);
-  const changingBed = body.bedId && body.bedId !== tenant.bedId;
+  const oldMonthlyRent = tenant.monthlyRent;
+  const residentUserId = String(tenant.userId);
+  const changingRoom = Boolean(body.roomId && body.roomId !== String(tenant.roomId));
+  const changingBed = Boolean(body.bedId && body.bedId !== tenant.bedId);
+  const changingRent = body.monthlyRent !== undefined && body.monthlyRent !== oldMonthlyRent;
+  const oldRoomDoc =
+    changingRoom || changingBed
+      ? ((await Room.findById(oldRoomId).select('roomNumber').lean()) as {
+          roomNumber?: string;
+        } | null)
+      : null;
 
   // Inactive tenants must not occupy beds via transfer. Use reinstate (and optional
   // reassignment) instead of PUT room/bed mutations.
@@ -643,8 +803,8 @@ router.put('/:id', authGuard, adminOnly, zValidator('json', updateTenantSchema),
       await sessionTenant.save({ session });
     });
 
-    // Write audit log for room/bed transfers (outside transaction — best-effort)
-    if (oldRoomId !== (body.roomId ?? oldRoomId) || oldBedId !== (body.bedId ?? oldBedId)) {
+    // Write audit log for room/bed transfers and monthly rent edits (outside transaction — best-effort)
+    if (changingRoom || changingBed) {
       try {
         const { writeAuditLog } = await import('../lib/write-audit-log.js');
         await writeAuditLog({
@@ -653,8 +813,8 @@ router.put('/:id', authGuard, adminOnly, zValidator('json', updateTenantSchema),
           resource: 'tenant',
           resourceId: id,
           details: {
-            roomTransfer: oldRoomId !== (body.roomId ?? oldRoomId),
-            bedSwap: oldBedId !== (body.bedId ?? oldBedId),
+            roomTransfer: changingRoom,
+            bedSwap: changingBed,
             fromRoomId: oldRoomId,
             toRoomId: body.roomId ?? oldRoomId,
             fromBedId: oldBedId,
@@ -666,8 +826,48 @@ router.put('/:id', authGuard, adminOnly, zValidator('json', updateTenantSchema),
       }
     }
 
+    if (changingRent) {
+      try {
+        const { writeAuditLog } = await import('../lib/write-audit-log.js');
+        await writeAuditLog({
+          userId: adminId,
+          action: 'update',
+          resource: 'tenant',
+          resourceId: id,
+          details: {
+            rentChange: true,
+            fromMonthlyRent: oldMonthlyRent,
+            toMonthlyRent: body.monthlyRent,
+          },
+        });
+      } catch {
+        // Non-fatal
+      }
+    }
+
     const populatedTenant = await Tenant.findById(id).populate('user').populate('room').lean();
-    return c.json({ success: true, data: populatedTenant });
+
+    if (changingRoom || changingBed || changingRent) {
+      const updatedRoom = (populatedTenant as { room?: { roomNumber?: string } } | null)?.room;
+      await dispatchStayUpdatedAlert({
+        tenantId: id,
+        residentUserId,
+        roomChanged: changingRoom,
+        bedChanged: changingBed,
+        rentChanged: changingRent,
+        fromRoomLabel: oldRoomDoc?.roomNumber,
+        toRoomLabel: updatedRoom?.roomNumber,
+        fromBedId: oldBedId,
+        toBedId: body.bedId ?? oldBedId,
+        fromMonthlyRent: oldMonthlyRent,
+        toMonthlyRent: body.monthlyRent,
+      });
+    }
+
+    // Every tenant payload goes through the same redaction as GET /:id: this handler
+    // used to return the stored `documents.photoUrl` (the legacy public URL) and the
+    // document URLs verbatim.
+    return c.json({ success: true, data: redactTenantPhoto(populatedTenant) });
   } catch (err: unknown) {
     if (err instanceof AppError) {
       return c.json(
@@ -709,10 +909,22 @@ router.post('/:id/checkout', authGuard, adminOnly, async (c) => {
     .select('_id totalAmount')
     .lean();
 
+  // One query for every open invoice, not one per invoice.
+  const openRows = openInvoices as unknown as Array<Record<string, unknown>>;
+  const openIds = openRows.map((inv) => String(inv._id));
+  const openTotals: Record<string, number | undefined> = {};
+  for (const inv of openRows) {
+    const rawTotal = inv.totalAmount;
+    openTotals[String(inv._id)] =
+      typeof rawTotal === 'number' && Number.isFinite(rawTotal) ? rawTotal : undefined;
+  }
+  const openSettlements = await getInvoiceSettlements(openIds, openTotals);
   let unpaidWithBalance = 0;
-  for (const inv of openInvoices) {
-    const remaining = await getInvoiceBalance(String(inv._id), inv.totalAmount || 0);
-    if (remaining > 0.001) unpaidWithBalance += 1;
+  for (const invoiceId of openIds) {
+    const balance = openSettlements.get(invoiceId)?.balance;
+    // An unknown balance means the amount is still outstanding, never zero:
+    // the tenant still owes it, so the checkout stays blocked.
+    if (balance == null || balance > 0.001) unpaidWithBalance += 1;
   }
   if (unpaidWithBalance > 0) {
     return c.json(
@@ -748,6 +960,10 @@ router.post('/:id/checkout', authGuard, adminOnly, async (c) => {
   }
 
   const session = await mongoose.startSession();
+  let checkoutResidentUserId = '';
+  let checkoutRoomNumber: string | undefined;
+  let checkoutDate: Date = new Date();
+  let activeGuardianUserIds: string[] = [];
 
   try {
     await session.withTransaction(async () => {
@@ -755,12 +971,15 @@ router.post('/:id/checkout', authGuard, adminOnly, async (c) => {
       if (!tenant) throw new AppError('Tenant not found', 404, 'TENANT_NOT_FOUND');
       if (!tenant.isActive) throw new AppError('Already checked out', 400, 'ALREADY_CHECKED_OUT');
 
-      tenant.moveOutDate = new Date();
+      checkoutResidentUserId = String(tenant.userId);
+      checkoutDate = new Date();
+      tenant.moveOutDate = checkoutDate;
       tenant.isActive = false;
       await tenant.save({ session });
 
       const room = await Room.findById(tenant.roomId).session(session);
       if (room) {
+        checkoutRoomNumber = room.roomNumber;
         const bed = room.beds.find((b) => b.bedId === tenant.bedId);
         if (bed) {
           bed.isOccupied = false;
@@ -782,13 +1001,19 @@ router.post('/:id/checkout', authGuard, adminOnly, async (c) => {
       const guardians = await Guardian.find(safeFilter({ tenantId: id }))
         .session(session)
         .lean();
+      activeGuardianUserIds = [];
       for (const g of guardians) {
-        const gUserId = (g as { userId?: unknown }).userId;
-        await Guardian.findByIdAndUpdate(
-          (g as { _id?: unknown })._id as string,
-          { isActive: false },
-          { session },
-        );
+        const gDoc = g as {
+          _id?: unknown;
+          userId?: unknown;
+          isActive?: boolean;
+          archivedAt?: unknown;
+        };
+        const gUserId = gDoc.userId;
+        if (gDoc.isActive !== false && !gDoc.archivedAt && gUserId) {
+          activeGuardianUserIds.push(String(gUserId));
+        }
+        await Guardian.findByIdAndUpdate(gDoc._id as string, { isActive: false }, { session });
         if (gUserId) {
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           await (User as any).findByIdAndUpdate(String(gUserId), { isActive: false }, { session });
@@ -806,15 +1031,27 @@ router.post('/:id/checkout', authGuard, adminOnly, async (c) => {
         resource: 'tenant',
         resourceId: id,
         details: {
-          checkoutDate: new Date(),
+          checkoutDate,
         },
       });
     } catch {
       // Non-fatal
     }
 
+    if (checkoutResidentUserId) {
+      const origin = resolveRequestOrigin(c.req.url);
+      await dispatchCheckoutAlert({
+        tenantId: id,
+        residentUserId: checkoutResidentUserId,
+        activeGuardianUserIds,
+        roomLabel: checkoutRoomNumber ? `Room ${checkoutRoomNumber}` : undefined,
+        moveOutDate: checkoutDate,
+        origin,
+      });
+    }
+
     const updatedTenant = await Tenant.findById(id).populate('user').populate('room').lean();
-    return c.json({ success: true, data: updatedTenant });
+    return c.json({ success: true, data: redactTenantPhoto(updatedTenant) });
   } catch (err: unknown) {
     if (err instanceof AppError) {
       return c.json(
@@ -936,7 +1173,26 @@ router.post(
         // Non-fatal
       }
 
-      return c.json({ success: true, data: updatedTenant });
+      if (updatedTenant) {
+        const reinstated = updatedTenant as unknown as {
+          userId?: unknown;
+          bedId?: string;
+          room?: { roomNumber?: string } | null;
+        };
+        const residentUserId = reinstated.userId ? String(reinstated.userId) : '';
+        if (residentUserId) {
+          await dispatchReinstatementAlert({
+            tenantId: id,
+            residentUserId,
+            roomLabel: reinstated.room?.roomNumber
+              ? `Room ${reinstated.room.roomNumber}`
+              : 'Assigned room',
+            bedId: reinstated.bedId ?? 'A',
+          });
+        }
+      }
+
+      return c.json({ success: true, data: redactTenantPhoto(updatedTenant) });
     } catch (err: unknown) {
       console.error('REINSTATE_ERROR:', err);
       if (err instanceof AppError) {
@@ -955,6 +1211,19 @@ router.post(
 // ── Shared KYC document upload pipeline (admin + tenant self-service) ──
 // Validates multipart fields, uploads private authenticated documents to Cloudinary,
 // overwrites previous assets without leaks, and writes an audit entry.
+//
+// The consent gate, its notice and its re-consent record live in
+// `lib/identity-consent.ts`. A stamp counts only when it names the current notice
+// version, so the old body-flag stamps no longer open an identity upload.
+
+/** Documents sub-document, created lazily the same way for every write below. */
+function ensureDocuments(tenant: ITenantDocument): NonNullable<ITenantDocument['documents']> {
+  if (!tenant.documents) {
+    (tenant as unknown as Record<string, unknown>).documents = {};
+  }
+  return tenant.documents;
+}
+
 async function handleKycUpload(
   c: Context,
   tenant: ITenantDocument,
@@ -964,14 +1233,14 @@ async function handleKycUpload(
   const tenantId = String(tenant._id);
 
   try {
+    const regional = await getActiveRegionalProfile();
     const body = await c.req.parseBody();
-    const docType = (body?.docType as string) || 'aadhaar';
+    const docType = (body?.docType as string) || regional.defaultIdentityDocType;
 
-    const ALLOWED_DOC_TYPES = ['aadhaar', 'passport', 'voter_id', 'driving_license', 'photo'];
-    if (!ALLOWED_DOC_TYPES.includes(docType)) {
-      throw new ValidationError(
-        'docType must be "aadhaar", "passport", "voter_id", "driving_license", or "photo"',
-      );
+    const allowedDocTypes: string[] = [...regional.allowedIdentityDocTypes, 'photo'];
+    if (!allowedDocTypes.includes(docType)) {
+      const formattedList = allowedDocTypes.map((t) => `"${t}"`).join(', ');
+      throw new ValidationError(`docType must be one of: ${formattedList}`);
     }
 
     const file = body?.file as File | undefined;
@@ -985,7 +1254,6 @@ async function handleKycUpload(
       typeof body?.idNumberMasked === 'string' && body.idNumberMasked.trim()
         ? body.idNumberMasked.trim()
         : undefined;
-    const consentGiven = body?.consentGiven === 'true';
 
     // Validate file type and size
     const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
@@ -999,12 +1267,45 @@ async function handleKycUpload(
       throw new ValidationError('File size must be under 5MB.');
     }
 
-    const isPrivate = docType !== 'photo';
+    // The record is the resident's stored consent, never a client body flag.
+    // Identity documents need it; a profile photo is not an identity document.
+    // A stamp counts only under the current notice, so a resident re-consents
+    // once after the notice version changes. This runs before any previous asset
+    // is deleted, so a refusal writes nothing.
+    if (docType !== 'photo' && !hasCurrentIdentityConsent(tenant.documents)) {
+      throw new AppError(
+        'Identity verification consent has not been recorded for this resident under the current notice.',
+        409,
+        'IDENTITY_CONSENT_REQUIRED',
+        { docType, consentVersionRequired: IDENTITY_CONSENT_VERSION },
+        'Identity verification consent must be recorded again under the current notice before uploading an identity document.',
+      );
+    }
 
-    // Delete previous asset if overwriting to prevent storage leaks
+    // Every KYC asset is private: an identity document or a profile photo is
+    // served only through a short-lived signed link, never a public URL.
+    const isPrivate = true;
+
+    // Delete previous asset if overwriting to prevent storage leaks.
     if (docType === 'photo') {
-      if (tenant.documents?.photoPublicId) {
-        await deleteKycDocument(tenant.documents.photoPublicId, false, false);
+      const previousPublicId = tenant.documents?.photoPublicId;
+      if (previousPublicId) {
+        // A photo uploaded before private storage lives under type: 'upload'.
+        // Deleting it as authenticated would leave the public asset in place.
+        await deleteKycDocument(previousPublicId, false, tenant.documents?.photoPrivate === true);
+      } else if (tenant.documents?.photoUrl) {
+        // The normal legacy shape is a public URL with no private id. Deleting
+        // nothing would leave the public image live at the very URL this unit stops
+        // serving, so the id is derived from the URL and the asset destroyed.
+        const legacyPublicId = publicIdFromUrl(tenant.documents.photoUrl);
+        if (legacyPublicId) {
+          await deleteKycDocument(legacyPublicId, false, false);
+        } else {
+          logger.warn(
+            { tenantId },
+            'Legacy photo URL was not a Cloudinary upload; the public asset was not deleted',
+          );
+        }
       }
     } else {
       if (tenant.documents?.idPublicId) {
@@ -1021,31 +1322,49 @@ async function handleKycUpload(
     const result = await uploadKycDocument(tenantId, docType, file, isPrivate);
 
     // Update tenant with document metadata
-    if (!tenant.documents) {
-      (tenant as unknown as Record<string, unknown>).documents = {};
-    }
+    const docs = ensureDocuments(tenant);
 
     if (docType === 'photo') {
-      tenant.documents.photoUrl = result.secure_url;
-      tenant.documents.photoPublicId = result.public_id;
+      docs.photoPublicId = result.public_id;
+      docs.photoFormat = result.format;
+      docs.photoPrivate = true;
+      // No URL is stored: the asset is private and every client gets a fresh
+      // signed link at read time. A stored URL would be either the public leak
+      // this unit removes or a raw private URL that does not open.
+      docs.photoUrl = undefined;
     } else {
-      tenant.documents.idType = docType as 'aadhaar' | 'passport' | 'voter_id' | 'driving_license';
-      tenant.documents.idUrl = result.secure_url;
-      tenant.documents.idPublicId = result.public_id;
+      docs.idType = docType as IdentityDocType;
+      docs.idUrl = result.secure_url;
+      docs.idPublicId = result.public_id;
       if (idNumberMasked) {
-        tenant.documents.idNumberMasked = idNumberMasked;
-      }
-      if (consentGiven) {
-        tenant.documents.consentGiven = true;
-        tenant.documents.consentTimestamp = new Date();
+        docs.idNumberMasked = idNumberMasked;
       }
       // Backward compatibility for aadhaar
       if (docType === 'aadhaar') {
-        tenant.documents.aadhaarUrl = result.secure_url;
-        tenant.documents.aadhaarPublicId = result.public_id;
+        docs.aadhaarUrl = result.secure_url;
+        docs.aadhaarPublicId = result.public_id;
       }
     }
+    // A successful fresh upload needs the office to review it again. Set here,
+    // with the rest of the document mutation, so a refused upload writes nothing.
+    if (isSelfService) {
+      docs.isVerified = false;
+      docs.verifiedAt = undefined;
+    }
     await tenant.save();
+
+    // `docs.photoUrl = undefined` relies on Mongoose turning the assignment into an
+    // `$unset`, which is easy to lose. A stale public URL left in the record is the
+    // exact leak this unit closes, so the removal is explicit and atomic.
+    if (docType === 'photo') {
+      await Tenant.updateOne({ _id: tenant._id }, { $unset: { 'documents.photoUrl': '' } });
+    }
+
+    // The signed link is the only thing a client may be given; `secure_url` for a
+    // private asset does not open, so a notification must carry the signed one.
+    const viewUrl = isPrivate
+      ? generatePrivateDocumentUrl(result.public_id, result.format, 600)
+      : result.secure_url;
 
     // Notify all active admins so uploaded KYC documents get reviewed
     if (isSelfService) {
@@ -1073,7 +1392,8 @@ async function handleKycUpload(
             data: {
               tenantId,
               docType,
-              url: result.secure_url,
+              // A signed, expiring link; never the raw stored URL.
+              url: viewUrl,
             },
             sendPush: true,
           });
@@ -1104,10 +1424,6 @@ async function handleKycUpload(
 
     logger.info({ tenantId, docType, isPrivate }, 'Tenant document uploaded');
 
-    const viewUrl = isPrivate
-      ? generatePrivateDocumentUrl(result.public_id, result.format, 600)
-      : result.secure_url;
-
     return c.json({
       success: true,
       data: {
@@ -1127,6 +1443,135 @@ async function handleKycUpload(
     throw err;
   }
 }
+
+// ── Identity-verification consent: notice, state and recording ──
+const CONSENT_NOTICE = { version: IDENTITY_CONSENT_VERSION, text: IDENTITY_CONSENT_TEXT } as const;
+
+/** What a client shows and what it needs to do before an identity upload. */
+function consentState(docs: ITenantDocument['documents'] | undefined) {
+  const current = hasCurrentIdentityConsent(docs);
+  return {
+    notice: CONSENT_NOTICE,
+    consentGiven: current,
+    consentTimestamp: docs?.consentTimestamp ?? null,
+    consentVersion: docs?.consentVersion ?? null,
+    needsConsent: !current,
+  };
+}
+
+/**
+ * Record consent under the current notice and audit it. A repeat under the same
+ * version is a no-op (the first timestamp stands); a version change re-records.
+ */
+async function recordConsentForTenant(
+  tenant: ITenantDocument,
+  recordedBy: string,
+  recordedVia: 'resident' | 'office',
+) {
+  const docs = ensureDocuments(tenant);
+  const result = recordIdentityConsent(docs, { recordedBy, recordedVia });
+  if (result.changed) {
+    await tenant.save();
+    try {
+      const { writeAuditLog } = await import('../lib/write-audit-log.js');
+      await writeAuditLog({
+        userId: recordedBy,
+        action: 'update',
+        resource: 'tenant_identity_consent',
+        resourceId: String(tenant._id),
+        details: {
+          version: result.consentVersion,
+          via: recordedVia,
+          reconsented: result.reconsented,
+        },
+      });
+    } catch (err) {
+      // The consent record is saved; the audit trail for it is not allowed to
+      // fail silently, because it is the evidence that the consent happened.
+      logger.warn(
+        { err, tenantId: String(tenant._id) },
+        'identity consent recorded but its audit entry failed',
+      );
+    }
+  }
+  return {
+    notice: CONSENT_NOTICE,
+    consentGiven: true,
+    consentTimestamp: result.consentTimestamp,
+    consentVersion: result.consentVersion,
+    needsConsent: false,
+    reconsented: result.reconsented,
+  };
+}
+
+// ── POST /me/documents/consent — resident re-consents under the current notice ──
+router.post('/me/documents/consent', authGuard, async (c) => {
+  const user = c.get('user');
+  if (user?.role !== 'tenant') {
+    return c.json(
+      {
+        success: false,
+        error: { code: 'FORBIDDEN', message: 'Only tenants can record document consent.' },
+      },
+      403,
+    );
+  }
+
+  // A checked-out resident keeps a live access token for its lifetime, so the
+  // record itself has to be active: re-consenting on a closed tenancy would stamp
+  // a notice against someone who no longer lives there.
+  const tenant = await Tenant.findOne(safeFilter({ userId: String(user.sub), isActive: true }));
+  if (!tenant) return notFound(c, 'Tenant profile');
+
+  const data = await recordConsentForTenant(tenant, String(user.sub), 'resident');
+  return c.json({ success: true, data });
+});
+
+// ── GET /me/documents/consent — the notice and this resident's consent state ──
+router.get('/me/documents/consent', authGuard, async (c) => {
+  const user = c.get('user');
+  if (user?.role !== 'tenant') {
+    return c.json(
+      {
+        success: false,
+        error: { code: 'FORBIDDEN', message: 'Only tenants can read document consent.' },
+      },
+      403,
+    );
+  }
+
+  const tenant = await Tenant.findOne(safeFilter({ userId: String(user.sub) }));
+  if (!tenant) return notFound(c, 'Tenant profile');
+
+  return c.json({ success: true, data: consentState(tenant.documents) });
+});
+
+// ── POST /:id/documents/consent — office records the resident's consent ──
+// The office attests on the resident's behalf at the desk; the server still owns
+// the timestamp and version, and a version change re-records rather than
+// silently upgrading an old stamp.
+router.post('/:id/documents/consent', authGuard, adminOnly, async (c) => {
+  const id = parseId(c.req.param('id'));
+  if (!id) throw new ValidationError('Invalid tenant ID');
+
+  const tenant = await Tenant.findById(id);
+  if (!tenant) throw new AppError('Tenant not found', 404, 'TENANT_NOT_FOUND');
+
+  const recordedBy = (c.get('user') as { sub?: string } | undefined)?.sub ?? 'system';
+  const data = await recordConsentForTenant(tenant, recordedBy, 'office');
+  return c.json({ success: true, data });
+});
+
+// ── GET /:id/documents/consent — the notice and this resident's consent state ──
+router.get('/:id/documents/consent', authGuard, adminOnly, async (c) => {
+  const id = parseId(c.req.param('id'));
+  if (!id) throw new ValidationError('Invalid tenant ID');
+
+  const tenant = await Tenant.findById(id);
+  if (!tenant) return notFound(c, 'Tenant');
+
+  return c.json({ success: true, data: consentState(tenant.documents) });
+});
 
 // ── POST /me/documents — tenant self-service KYC upload ──
 // Tenants can upload/replace their own Aadhaar and photo. A fresh upload flips
@@ -1151,14 +1596,8 @@ router.post('/me/documents', authGuard, async (c) => {
     );
   }
 
-  const tenant = await Tenant.findOne(safeFilter({ userId: String(user.sub) }));
+  const tenant = await Tenant.findOne(safeFilter({ userId: String(user.sub), isActive: true }));
   if (!tenant) return notFound(c, 'Tenant profile');
-
-  if (tenant.documents?.isVerified) {
-    tenant.documents.isVerified = false;
-    tenant.documents.verifiedAt = undefined;
-    await tenant.save();
-  }
 
   return handleKycUpload(c, tenant, String(user.sub), true);
 });
@@ -1211,6 +1650,23 @@ router.post('/:id/verify-kyc', authGuard, adminOnly, async (c) => {
     logger.warn({ auditErr }, 'Failed to write audit log for KYC verification');
   }
 
+  // The resident uploaded documents and is waiting for the verdict. The
+  // recipient is the tenant's own user, not the admin who verified it.
+  try {
+    const { createNotification } = await import('../services/notification.service.js');
+    await createNotification({
+      targetType: 'individual',
+      targetIds: [String(tenant.userId)],
+      title: 'KYC documents verified',
+      body: 'Your identity documents have been verified by the PG office.',
+      type: 'kyc_uploaded',
+      data: { tenantId: String(tenant._id) },
+      sendPush: true,
+    });
+  } catch (notifyErr) {
+    logger.warn({ notifyErr }, 'Failed to notify tenant of KYC verification');
+  }
+
   return c.json({
     success: true,
     data: {
@@ -1230,22 +1686,61 @@ router.get('/:id/documents/:docType', authGuard, async (c) => {
   if (denied) return denied;
 
   const docType = c.req.param('docType');
+  // Only the named slots exist. Without this, any unknown segment fell through to
+  // the identity-document branch and returned a working signed link.
+  const DOC_TYPES: string[] = [...ALL_IDENTITY_DOC_TYPES, 'id', 'photo'];
+  if (!DOC_TYPES.includes(docType)) return notFound(c, 'Identity document');
+
   const tenant = await Tenant.findById(id);
   if (!tenant) return notFound(c, 'Tenant');
 
   if (docType === 'photo') {
-    const photoUrl = tenant.documents?.photoUrl;
-    if (!photoUrl) {
+    const access = photoAccess(tenant.documents);
+    if (access.state === 'none') {
       return notFound(c, 'Profile photo');
     }
+    // A photo uploaded before private storage is a public asset. It is never
+    // served and its stored URL is never returned; the resident re-uploads it into
+    // the private pipeline instead.
+    if (access.state === 'legacy-public') {
+      return c.json(
+        {
+          success: false,
+          error: {
+            code: 'PHOTO_REUPLOAD_REQUIRED',
+            message:
+              'This photo was stored before private photo storage. Upload it again to view it here; the old public link is no longer served.',
+          },
+        },
+        409,
+      );
+    }
+    // The photo is private but this server cannot mint a link (storage not
+    // configured). That is a temporary outage, not a reason to re-upload.
+    if (access.state === 'signing-unavailable' || !access.signedUrl) {
+      return c.json(
+        {
+          success: false,
+          error: {
+            code: 'STORAGE_UNAVAILABLE',
+            message: 'The private photo link is temporarily unavailable. Please try again later.',
+          },
+        },
+        503,
+      );
+    }
     if (c.req.query('redirect') === 'true') {
-      return c.redirect(photoUrl);
+      // A live signed link is not cacheable material: an intermediary that stores
+      // the 302 would keep handing out a link that should have died in 600 s.
+      c.header('Cache-Control', 'no-store');
+      return c.redirect(access.signedUrl);
     }
     return c.json({
       success: true,
       data: {
         docType: 'photo',
-        url: photoUrl,
+        url: access.signedUrl,
+        expiresInSeconds: PRIVATE_PHOTO_TTL_SECONDS,
         isVerified: tenant.documents?.isVerified ?? false,
       },
     });
@@ -1258,15 +1753,29 @@ router.get('/:id/documents/:docType', authGuard, async (c) => {
     return notFound(c, 'Identity document');
   }
 
+  // An identity document stored before private storage has only a public
+  // `idUrl`/`aadhaarUrl` and no public id. That URL is permanent and unsigned, so
+  // it is never served and never redirected to: the caller is asked to re-upload,
+  // the same answer the legacy photo gets. Only a public id can mint a signed,
+  // short-lived link.
+  if (!publicId) {
+    return c.json(
+      {
+        success: false,
+        error: {
+          code: 'DOCUMENT_REUPLOAD_REQUIRED',
+          message:
+            'This identity document was stored before private document storage. Upload it again to view it here; the old public link is no longer served.',
+        },
+      },
+      409,
+    );
+  }
+
   const isPdf = rawUrl ? rawUrl.toLowerCase().endsWith('.pdf') : false;
   const format = isPdf ? 'pdf' : 'jpg';
 
-  let signedUrl = '';
-  if (publicId) {
-    signedUrl = generatePrivateDocumentUrl(publicId, format, 600);
-  } else if (rawUrl) {
-    signedUrl = rawUrl;
-  }
+  const signedUrl = generatePrivateDocumentUrl(publicId, format, 600);
 
   if (!signedUrl) {
     return c.json(
@@ -1282,18 +1791,23 @@ router.get('/:id/documents/:docType', authGuard, async (c) => {
   }
 
   if (c.req.query('redirect') === 'true') {
+    c.header('Cache-Control', 'no-store');
     return c.redirect(signedUrl);
   }
 
+  const regionalForDoc = await getActiveRegionalProfile();
   return c.json({
     success: true,
     data: {
-      docType: tenant.documents?.idType || 'aadhaar',
+      docType: tenant.documents?.idType || regionalForDoc.defaultIdentityDocType,
       url: signedUrl,
       expiresInSeconds: 600,
       idNumberMasked: tenant.documents?.idNumberMasked,
       isVerified: tenant.documents?.isVerified ?? false,
-      consentGiven: tenant.documents?.consentGiven ?? false,
+      // The route must not report an old stamp as today's consent: the same rule
+      // the upload gate uses, so an admin reads "consent recorded" only when the
+      // resident agreed to the current notice.
+      consentGiven: hasCurrentIdentityConsent(tenant.documents),
       consentTimestamp: tenant.documents?.consentTimestamp,
     },
   });
@@ -1336,15 +1850,35 @@ router.get('/:id/police-verification.pdf', authGuard, async (c) => {
   const tenantUser = t.userId;
   const tenantRoom = t.roomId;
 
-  const upiConfig = await getPgUpiConfig();
+  const appConfigDoc = await AppConfig.findOne().lean();
+  const regional = resolveRegionalProfile(appConfigDoc?.regional);
+  const pgAddress = appConfigDoc?.address
+    ? [
+        appConfigDoc.address.line1,
+        appConfigDoc.address.line2,
+        appConfigDoc.address.city,
+        appConfigDoc.address.state,
+        appConfigDoc.address.pincode,
+      ]
+        .filter(Boolean)
+        .join(', ')
+    : '';
+  const pgName = appConfigDoc?.pgName || 'PG Management';
 
-  // If photo is stored in authenticated mode, generate a temporary signed URL
-  let photoUrl = t.documents?.photoUrl;
-  if (t.documents?.photoPublicId && !photoUrl) {
-    photoUrl = generatePrivateDocumentUrl(t.documents.photoPublicId, 'jpg', 3600);
-  }
+  // A private photo is signed for this one-hour document; a legacy public photo
+  // is left out rather than embedding a public URL in a generated PDF.
+  const photoUrl =
+    t.documents?.photoPrivate === true && t.documents?.photoPublicId
+      ? generatePrivateDocumentUrl(
+          t.documents.photoPublicId,
+          t.documents.photoFormat || 'jpg',
+          3600,
+        )
+      : undefined;
 
   const pdfProps = {
+    generatedOnLabel: formatRegionalDate(new Date(), regional),
+    regional,
     tenant: {
       name: tenantUser?.name || 'Resident',
       phone: tenantUser?.phone || '',
@@ -1358,15 +1892,15 @@ router.get('/:id/police-verification.pdf', authGuard, async (c) => {
       moveInDate: t.moveInDate ? new Date(t.moveInDate).toISOString() : new Date().toISOString(),
       monthlyRent: t.monthlyRent || 0,
       depositPaid: t.depositPaid || 0,
-      photoUrl: photoUrl || undefined,
+      photoUrl: photoUrl && isOwnImageUrl(photoUrl) ? photoUrl : undefined,
     },
     pg: {
-      name: upiConfig.upiPayeeName || 'Tenet PG Living',
-      address: '12th Main Road, Indiranagar, Bengaluru, Karnataka - 560038',
-      phone: '+919876543210',
-      email: 'admin@tenetpg.com',
-      ownerName: upiConfig.upiPayeeName || 'Property Manager',
-      policeStation: 'Indiranagar Police Station',
+      name: pgName,
+      address: pgAddress,
+      phone: appConfigDoc?.phone || '',
+      email: appConfigDoc?.email || '',
+      ownerName: appConfigDoc?.upiPayeeName || pgName,
+      policeStation: regional.localAuthority.authorityName || undefined,
     },
     profile: t.verificationProfile
       ? {
@@ -1436,6 +1970,12 @@ router.get('/:id/payments', authGuard, async (c) => {
   if (denied) return denied;
 
   const payments = await Payment.find(safeFilter({ tenantId: id })).lean();
+  // Fix-back 2: same internals strip as payments/invoices surfaces —
+  // tenant-self never receives idempotencyKey/voidReason/verifiedBy.
+  const callerRole = c.get('user').role;
+  for (const row of payments as unknown as Array<Record<string, unknown>>) {
+    stripPaymentInternals(callerRole, row);
+  }
   return c.json({ success: true, data: payments });
 });
 
@@ -1447,161 +1987,124 @@ router.get('/:id/complaints', authGuard, async (c) => {
   const denied = await assertAdminOrTenantOwner(c, id);
   if (denied) return denied;
 
-  const complaints = await Complaint.find(safeFilter({ tenantId: id })).lean();
+  const complaints = await Complaint.find(safeFilter({ tenantId: id, archivedAt: null })).lean();
   return c.json({ success: true, data: complaints });
 });
 
-// ── DELETE /:id — delete tenant with full cascade (admin only)
+// ── DELETE /:id — archive tenant and close access (admin only)
 router.delete('/:id', authGuard, adminOnly, async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid tenant ID');
 
   const session = await mongoose.startSession();
   try {
-    const deletedCounts: Record<string, number> = {};
+    const archivedCounts: Record<string, number> = {};
+    const archiveReason = c.req.query('reason')?.trim().slice(0, 500) || 'Archived by admin';
+    const actorObjectId = new mongoose.Types.ObjectId(
+      (c.get('user') as { sub?: string } | undefined)?.sub ?? undefined,
+    );
 
     await session.withTransaction(async () => {
       const tenant = await Tenant.findById(id).session(session);
       if (!tenant) throw new AppError('Tenant not found', 404, 'TENANT_NOT_FOUND');
 
       const tenantIdStr = String(tenant._id);
-
-      // Clean up Cloudinary documents to prevent storage leakage
-      if (tenant.documents?.idPublicId) {
-        await deleteKycDocument(
-          tenant.documents.idPublicId,
-          tenant.documents.idUrl?.endsWith('.pdf') ?? false,
-          true,
-        );
-      } else if (tenant.documents?.aadhaarPublicId) {
-        await deleteKycDocument(tenant.documents.aadhaarPublicId, false, false);
-      }
-      if (tenant.documents?.photoPublicId) {
-        await deleteKycDocument(tenant.documents.photoPublicId, false, false);
+      if (!tenant.isActive) {
+        archivedCounts.tenant = 0;
+        return;
       }
 
-      // Cascade-delete all child entities
-      const paymentResult = await Payment.deleteMany(safeFilter({ tenantId: tenantIdStr })).session(
-        session,
-      );
-      deletedCounts.payments = paymentResult.deletedCount;
+      // Records with financial or operational history stay readable. Archival
+      // closes current access and occupancy only; it never cascades into the
+      // money ledger, attendance, leaves, visitors or complaints.
+      if (tenant.roomId) {
+        const room = await Room.findById(tenant.roomId).session(session);
+        if (room) {
+          const bed = room.beds.find((b) => b.bedId === tenant.bedId);
+          if (bed) {
+            bed.isOccupied = false;
+            bed.tenantId = null;
+          }
+          room.occupancyCount = room.beds.filter((b) => b.isOccupied).length;
+          await room.save({ session });
+        }
+      }
 
-      const complaintResult = await Complaint.deleteMany(
-        safeFilter({ tenantId: tenantIdStr }),
-      ).session(session);
-      deletedCounts.complaints = complaintResult.deletedCount;
-
-      const invoiceResult = await Invoice.deleteMany(safeFilter({ tenantId: tenantIdStr })).session(
-        session,
-      );
-      deletedCounts.invoices = invoiceResult.deletedCount;
-
-      const visitorResult = await Visitor.deleteMany(safeFilter({ tenantId: tenantIdStr })).session(
-        session,
-      );
-      deletedCounts.visitors = visitorResult.deletedCount;
-
-      // P1-T2 / P1-G1: collect guardian user accounts before deleting guardian docs
       const linkedGuardians = await Guardian.find(safeFilter({ tenantId: tenantIdStr }))
-        .select('userId')
-        .session(session)
-        .lean();
+        .select('userId isActive')
+        .session(session);
       const guardianUserIds = linkedGuardians
         .map((g) => g.userId)
-        .filter((id): id is NonNullable<typeof id> => Boolean(id));
+        .filter((guardianUserId): guardianUserId is NonNullable<typeof guardianUserId> =>
+          Boolean(guardianUserId),
+        );
 
-      const guardianResult = await Guardian.deleteMany(
-        safeFilter({ tenantId: tenantIdStr }),
-      ).session(session);
-      deletedCounts.guardians = guardianResult.deletedCount;
-
-      // Deactivate linked guardian User accounts (clear unique email/phone for re-add)
-      if (guardianUserIds.length > 0) {
-        const stamp = Date.now();
-        let guardianUsersDeactivated = 0;
-        for (let i = 0; i < guardianUserIds.length; i++) {
-          const gUid = guardianUserIds[i];
-          const res = await User.findByIdAndUpdate(
-            gUid,
-            {
-              isActive: false,
-              email: `deleted-guardian:${stamp}:${i}:${String(gUid)}`,
-              phone: `deleted-g:${stamp}${i}${String(gUid).slice(-6)}`,
-            },
-            { session },
-          );
-          if (res) guardianUsersDeactivated += 1;
+      let guardiansArchived = 0;
+      for (const guardian of linkedGuardians) {
+        if (guardian.isActive !== false) {
+          guardian.isActive = false;
+          guardian.archivedAt = new Date();
+          (guardian as unknown as { archivedBy?: mongoose.Types.ObjectId }).archivedBy =
+            actorObjectId;
+          guardian.archiveReason = archiveReason;
+          await guardian.save({ session });
+          guardiansArchived += 1;
         }
-        deletedCounts.guardianUsers = guardianUsersDeactivated;
       }
+      archivedCounts.guardians = guardiansArchived;
 
-      const laundryResult = await LaundrySlot.deleteMany(
-        safeFilter({ tenantId: tenantIdStr }),
-      ).session(session);
-      deletedCounts.laundrySlots = laundryResult.deletedCount;
-
-      const mealFeedbackResult = await MealFeedback.deleteMany(
-        safeFilter({ tenantId: tenantIdStr }),
-      ).session(session);
-      deletedCounts.mealFeedbacks = mealFeedbackResult.deletedCount;
-
-      const attendanceResult = await AttendanceRecord.deleteMany(
-        safeFilter({ tenantId: tenantIdStr }),
-      ).session(session);
-      deletedCounts.attendanceRecords = attendanceResult.deletedCount;
-
-      const leaveResult = await LeaveApplication.deleteMany(
-        safeFilter({ tenantId: tenantIdStr }),
-      ).session(session);
-      deletedCounts.leaveApplications = leaveResult.deletedCount;
-
-      // Free the bed
-      const room = await Room.findById(tenant.roomId).session(session);
-      if (room) {
-        const bed = room.beds.find((b) => b.bedId === tenant.bedId);
-        if (bed) {
-          bed.isOccupied = false;
-          bed.tenantId = null;
-        }
-        room.occupancyCount = room.beds.filter((b) => b.isOccupied).length;
-        await room.save({ session });
+      let guardianUsersDeactivated = 0;
+      for (const guardianUserId of guardianUserIds) {
+        const res = await User.findByIdAndUpdate(guardianUserId, { isActive: false }, { session });
+        if (res) guardianUsersDeactivated += 1;
       }
+      archivedCounts.guardianUsers = guardianUsersDeactivated;
 
-      // Clear user's uniqueness fields so they can be re-added later
       const userResult = await User.findByIdAndUpdate(
         tenant.userId,
-        {
-          isActive: false,
-          email: `deleted:${Date.now()}:${Date.now()}`,
-          phone: `deleted:${Date.now()}:${Date.now()}`,
-        },
+        { isActive: false },
         { session },
       );
-      if (userResult) deletedCounts.user = 1;
+      archivedCounts.user = userResult ? 1 : 0;
 
-      // Remove tenant record
-      await Tenant.findByIdAndDelete(id, { session });
-      deletedCounts.tenant = 1;
+      tenant.isActive = false;
+      tenant.moveOutDate = tenant.moveOutDate ?? new Date();
+      tenant.archivedAt = new Date();
+      (tenant as unknown as { archivedBy?: mongoose.Types.ObjectId }).archivedBy = actorObjectId;
+      tenant.archiveReason = archiveReason;
+      await tenant.save({ session });
+      archivedCounts.tenant = 1;
+      archivedCounts.preservedHistory = 1;
 
-      logger.info({ tenantId: id, deletedCounts }, 'Tenant and children cascade-deleted');
+      const auditCreate = AuditLog.create.bind(AuditLog) as unknown as (
+        docs: Record<string, unknown>[],
+        opts?: Record<string, unknown>,
+      ) => Promise<unknown>;
+      await auditCreate(
+        [
+          {
+            userId: new mongoose.Types.ObjectId(
+              (c.get('user') as { sub?: string } | undefined)?.sub ?? undefined,
+            ),
+            action: 'archive',
+            resource: 'tenant',
+            resourceId: id,
+            details: { archivedCounts, reason: archiveReason },
+            timestamp: new Date(),
+          },
+        ],
+        { session },
+      );
+
+      logger.info({ tenantId: id, archivedCounts }, 'Tenant archived with history preserved');
     });
-
-    try {
-      const { writeAuditLog } = await import('../lib/write-audit-log.js');
-      await writeAuditLog({
-        userId: (c.get('user') as { sub?: string } | undefined)?.sub ?? 'system',
-        action: 'delete',
-        resource: 'tenant',
-        resourceId: id,
-        details: { deletedCounts },
-      });
-    } catch {
-      // Non-fatal
-    }
 
     return c.json({
       success: true,
-      data: { message: 'Tenant and associated records deleted', deletedCounts },
+      data: {
+        message: 'Tenant archived and access closed; historical records preserved',
+        archivedCounts,
+      },
     });
   } catch (err: unknown) {
     if (err instanceof AppError) {
@@ -1616,6 +2119,235 @@ router.delete('/:id', authGuard, adminOnly, async (c) => {
   }
 });
 
+// ── POST /me/attendance-location-consent — privacy acknowledgement for strict attendance ──
+router.post('/me/attendance-location-consent', authGuard, async (c) => {
+  const user = c.get('user');
+  if (user?.role !== 'tenant') {
+    return c.json(
+      {
+        success: false,
+        error: {
+          code: 'FORBIDDEN',
+          message: 'Only tenants can record attendance privacy consent.',
+        },
+      },
+      403,
+    );
+  }
+  const tenant = await Tenant.findOne(safeFilter({ userId: String(user.sub) }));
+  if (!tenant) return notFound(c, 'Tenant profile');
+  tenant.attendanceLocationConsent = {
+    version: 'attendance-geofence-v1',
+    givenAt: new Date(),
+  };
+  await tenant.save();
+
+  try {
+    const { writeAuditLog } = await import('../lib/write-audit-log.js');
+    await writeAuditLog({
+      userId: user.sub,
+      action: 'update',
+      resource: 'tenant_attendance_location_consent',
+      resourceId: String(tenant._id),
+      details: { version: 'attendance-geofence-v1' },
+    });
+  } catch {
+    // Non-fatal
+  }
+
+  return c.json({
+    success: true,
+    data: {
+      version: 'attendance-geofence-v1',
+      givenAt: tenant.attendanceLocationConsent.givenAt,
+    },
+  });
+});
+
+// ── GET/PATCH /me/privacy — tenant-controlled guardian sharing (U3) ───────
+// Partial PATCH by design: every field optional, only supplied fields are
+// written. Old mobile sends the leave field alone and must keep working
+// without resetting dues/attendance to defaults.
+const privacySchema = z.strictObject({
+  guardianLeaveSharing: z.enum(['hidden', 'dates_status', 'full']).optional(),
+  guardianDuesSharing: z.enum(['hidden', 'summary', 'full']).optional(),
+  guardianAttendanceSharing: z.enum(['hidden', 'dates_status', 'full']).optional(),
+});
+
+function privacyResponseData(tenant: Record<string, unknown>) {
+  const privacy = (tenant.privacy as Record<string, unknown> | undefined) ?? {};
+  return {
+    guardianLeaveSharing: (privacy.guardianLeaveSharing as string | undefined) ?? 'hidden',
+    guardianDuesSharing: (privacy.guardianDuesSharing as string | undefined) ?? 'hidden',
+    guardianAttendanceSharing:
+      (privacy.guardianAttendanceSharing as string | undefined) ?? 'hidden',
+    legacySharingReviewNeeded: privacy.legacySharingReviewNeeded === true,
+    isMinor: isMinorWard(tenant),
+  };
+}
+
+router.get('/me/privacy', authGuard, async (c) => {
+  const user = c.get('user');
+  if (user?.role !== 'tenant') {
+    return c.json(
+      {
+        success: false,
+        error: { code: 'FORBIDDEN', message: 'Only tenants can view privacy settings.' },
+      },
+      403,
+    );
+  }
+  const tenant = await Tenant.findOne(safeFilter({ userId: String(user.sub) }))
+    .select('privacy verificationProfile')
+    .lean();
+  if (!tenant) return notFound(c, 'Tenant profile');
+  return c.json({
+    success: true,
+    data: privacyResponseData(tenant as unknown as Record<string, unknown>),
+  });
+});
+
+router.patch('/me/privacy', authGuard, zValidator('json', privacySchema), async (c) => {
+  const user = c.get('user');
+  if (user?.role !== 'tenant') {
+    return c.json(
+      {
+        success: false,
+        error: { code: 'FORBIDDEN', message: 'Only tenants can update privacy settings.' },
+      },
+      403,
+    );
+  }
+  const tenant = await Tenant.findOne(safeFilter({ userId: String(user.sub) }));
+  if (!tenant) return notFound(c, 'Tenant profile');
+  const body = c.req.valid('json');
+  const changed: Record<string, string> = {};
+  const nextPrivacy = { ...tenant.privacy } as Record<string, unknown>;
+  if (body.guardianLeaveSharing !== undefined) {
+    nextPrivacy.guardianLeaveSharing = body.guardianLeaveSharing;
+    changed.guardianLeaveSharing = body.guardianLeaveSharing;
+  }
+  if (body.guardianDuesSharing !== undefined) {
+    nextPrivacy.guardianDuesSharing = body.guardianDuesSharing;
+    changed.guardianDuesSharing = body.guardianDuesSharing;
+  }
+  if (body.guardianAttendanceSharing !== undefined) {
+    nextPrivacy.guardianAttendanceSharing = body.guardianAttendanceSharing;
+    changed.guardianAttendanceSharing = body.guardianAttendanceSharing;
+  }
+  // Any sharing save answers the grandfathering review prompt (A-028 A).
+  if (Object.keys(changed).length > 0) {
+    nextPrivacy.legacySharingReviewNeeded = false;
+  }
+  tenant.privacy = nextPrivacy as typeof tenant.privacy;
+  await tenant.save();
+
+  try {
+    const { writeAuditLog } = await import('../lib/write-audit-log.js');
+    await writeAuditLog({
+      userId: user.sub,
+      action: 'update',
+      resource: 'tenant_privacy',
+      resourceId: String(tenant._id),
+      details: changed,
+    });
+  } catch {
+    // Non-fatal
+  }
+
+  return c.json({
+    success: true,
+    data: privacyResponseData(tenant as unknown as Record<string, unknown>),
+  });
+});
+
+// ── GET/DELETE /me/guardians — resident-visible link lifecycle (U3 S2) ────
+router.get('/me/guardians', authGuard, async (c) => {
+  const user = c.get('user');
+  if (user?.role !== 'tenant') {
+    return c.json(
+      {
+        success: false,
+        error: { code: 'FORBIDDEN', message: 'Only tenants can view linked guardians.' },
+      },
+      403,
+    );
+  }
+  const tenant = await Tenant.findOne(safeFilter({ userId: String(user.sub) }))
+    .select('_id privacy verificationProfile')
+    .lean();
+  if (!tenant) return notFound(c, 'Tenant profile');
+  const tenantRecord = tenant as unknown as Record<string, unknown>;
+  const guardians = await Guardian.find(safeFilter({ tenantId: tenant._id }))
+    .sort({ createdAt: 1 } as Record<string, 1 | -1>)
+    .lean();
+  return c.json({
+    success: true,
+    data: {
+      guardians: (guardians as unknown as Array<Record<string, unknown>>).map((g) => ({
+        _id: String(g._id ?? ''),
+        name: g.name,
+        relation: g.relation,
+        isActive: g.isActive === true,
+        linkedSince: g.createdAt ?? null,
+      })),
+      sharing: {
+        leave: guardianLeaveLevel(tenantRecord),
+        dues: guardianDuesLevel(tenantRecord),
+        attendance: guardianAttendanceLevel(tenantRecord),
+        isMinor: isMinorWard(tenantRecord),
+      },
+    },
+  });
+});
+
+router.delete('/me/guardians/:guardianId', authGuard, async (c) => {
+  const user = c.get('user');
+  if (user?.role !== 'tenant') {
+    return c.json(
+      {
+        success: false,
+        error: { code: 'FORBIDDEN', message: 'Only tenants can remove a linked guardian.' },
+      },
+      403,
+    );
+  }
+  const guardianId = parseId(c.req.param('guardianId'));
+  if (!guardianId) return badRequest(c, 'Invalid guardian ID');
+  const tenant = await Tenant.findOne(safeFilter({ userId: String(user.sub) }))
+    .select('_id')
+    .lean();
+  if (!tenant) return notFound(c, 'Tenant profile');
+  const guardian = await Guardian.findOne(
+    safeFilter({
+      _id: new mongoose.Types.ObjectId(guardianId),
+      tenantId: tenant._id,
+      isActive: true,
+    }),
+  ).lean();
+  if (!guardian) return notFound(c, 'Guardian record');
+
+  await Guardian.findByIdAndUpdate(guardian._id, { isActive: false });
+  await User.findByIdAndUpdate((guardian as unknown as Record<string, unknown>).userId, {
+    isActive: false,
+  });
+
+  try {
+    const { writeAuditLog } = await import('../lib/write-audit-log.js');
+    await writeAuditLog({
+      userId: user.sub,
+      action: 'delete',
+      resource: 'guardian',
+      resourceId: String(guardian._id),
+      details: { by: 'resident', tenantId: String(tenant._id) },
+    });
+  } catch {
+    // Non-fatal
+  }
+
+  return c.json({ success: true, data: { _id: String(guardian._id), isActive: false } });
+});
+
 // ── PATCH /me/profile — tenant self-service profile update ──
 // Allows an authenticated tenant to update their own emergency contact and
 // phone. Name/email/room/rent stay admin-controlled. Static path registered
@@ -1624,7 +2356,8 @@ const selfProfileSchema = z.strictObject({
   phone: z
     .string()
     .trim()
-    .regex(/^\+91[6-9]\d{9}$/, 'Must be +91XXXXXXXXXX format')
+    .min(7, 'Invalid phone number')
+    .max(20, 'Invalid phone number')
     .optional(),
   emergencyContact: emergencyContactSchema.optional(),
 });
@@ -1642,6 +2375,17 @@ router.patch('/me/profile', authGuard, zValidator('json', selfProfileSchema), as
   }
 
   const body = c.req.valid('json');
+  const regional = await getActiveRegionalProfile();
+  if (body.phone) {
+    body.phone = validateRegionalPhone(body.phone, regional, 'phone');
+  }
+  if (body.emergencyContact?.phone) {
+    body.emergencyContact.phone = validateRegionalPhone(
+      body.emergencyContact.phone,
+      regional,
+      'emergencyContact.phone',
+    );
+  }
   const tenant = await Tenant.findOne(safeFilter({ userId: String(user.sub) }));
   if (!tenant) return notFound(c, 'Tenant profile');
 
@@ -1704,7 +2448,7 @@ router.patch('/me/profile', authGuard, zValidator('json', selfProfileSchema), as
     .populate({ path: 'room', populate: { path: 'floor', select: 'label floorNumber' } })
     .lean();
 
-  return c.json({ success: true, data: populated });
+  return c.json({ success: true, data: redactTenantPhoto(populated) });
 });
 
 // ── GET /:id/invoices
@@ -1715,8 +2459,286 @@ router.get('/:id/invoices', authGuard, async (c) => {
   const denied = await assertAdminOrTenantOwner(c, id);
   if (denied) return denied;
 
-  const invoices = await Invoice.find(safeFilter({ tenantId: id })).lean();
-  return c.json({ success: true, data: invoices });
+  const user = c.get('user');
+  const invoiceFilter =
+    user?.role === 'admin' ? { tenantId: id } : { tenantId: id, status: { $ne: 'draft' } };
+  const invoices = await Invoice.find(safeFilter(invoiceFilter)).lean();
+  const invoiceRows = invoices as unknown as Array<Record<string, unknown>>;
+  const ids = invoiceRows
+    .map((inv) => (inv._id ? String(inv._id) : ''))
+    .filter((value) => value.length > 0);
+  const totals: Record<string, number | undefined> = {};
+  for (const inv of invoiceRows) {
+    const key = inv._id ? String(inv._id) : '';
+    if (!key) continue;
+    const rawTotal = inv.totalAmount;
+    totals[key] = typeof rawTotal === 'number' && Number.isFinite(rawTotal) ? rawTotal : undefined;
+  }
+  const settlements = await getInvoiceSettlements(ids, totals);
+  return c.json({ success: true, data: withInvoiceMoneyFields(invoiceRows, settlements) });
+});
+
+// ── Dues summary ─────────────────────────────────────────
+/**
+ * Builds the dues summary of one tenant.
+ *
+ * The admin view (GET /tenants/:id/dues) and the resident view
+ * (GET /tenants/me/dues) call this one function, so the resident and the
+ * office can never disagree about what is owed. The remaining balance and
+ * the settled sum per invoice come from the shared money helper, the same
+ * helper the invoice list, the payment routes and the checkout guard use.
+ */
+export interface DuesSummary {
+  totalDue: number;
+  unknownBalanceInvoices: number;
+  unpaidInvoices: Array<{
+    _id: unknown;
+    invoiceNumber: unknown;
+    month: unknown;
+    // D5: an unknown invoice total reaches the client as null, never 0.
+    totalAmount: number | null;
+    paidAmount: number;
+    remaining: number | null;
+    status: unknown;
+    dueDate: unknown;
+  }>;
+  electricityDues: number;
+  depositHeld: number;
+  pendingPayments: number;
+  checkedOut: boolean;
+}
+
+function summarizeTenantDues(
+  tenant: Record<string, unknown>,
+  unpaidRows: Array<Record<string, unknown>>,
+  unpaidSettlements: Map<string, InvoiceSettlement>,
+  pendingPaymentsCount: number,
+): DuesSummary {
+  const depositHeld = (tenant.depositPaid as number) ?? 0;
+  // D9: the checkedOut label stays in the response, but the money is
+  // computed for inactive tenants too. Archival deactivates without the
+  // checkout balance gate, so zeroing here would hide real dues from the
+  // office while every other surface still shows them. A tenant who
+  // checked out through the gate genuinely owes nothing, and the computed
+  // summary says so on its own.
+  const checkedOut = !tenant.isActive;
+
+  const invoiceRows = unpaidRows.map((inv) => {
+    const invId = String(inv._id);
+    const settlement = unpaidSettlements.get(invId);
+    const rawTotal = inv.totalAmount;
+    // D5: an unknown total stays null all the way to the client. Printing 0
+    // would read as a settled bill next to its null remaining balance.
+    const totalAmount = typeof rawTotal === 'number' && Number.isFinite(rawTotal) ? rawTotal : null;
+    // A null balance means the invoice total is unknown: the amount is still
+    // outstanding, never zero, so the invoice stays in the dues list.
+    const remaining = settlement?.balance ?? null;
+    const invDoc = inv as unknown as {
+      electricityAmount?: number;
+      lineItems?: Array<{ description: string; amount: number; type?: string }>;
+    };
+    const lineElec = (invDoc.lineItems || [])
+      .filter((li) => li.type === 'electricity')
+      .reduce((s, li) => s + (li.amount || 0), 0);
+    // F1-31: the stored field defaults to 0, so `??` never fell through to
+    // the line-item sum on legacy electricity-only-in-lines invoices.
+    const electricityAmount = invDoc.electricityAmount || lineElec;
+    // Pro-rate electricity portion of remaining balance
+    const electricityRemaining =
+      remaining != null && totalAmount != null && totalAmount > 0
+        ? roundMoney(remaining * (electricityAmount / totalAmount))
+        : 0;
+    return {
+      _id: inv._id,
+      invoiceNumber: inv.invoiceNumber,
+      month: inv.month,
+      totalAmount,
+      // The REAL settled sum of the paid rows, never capped at the total.
+      paidAmount: settlement?.paidAmount ?? 0,
+      remaining,
+      electricityAmount,
+      electricityRemaining,
+      status: inv.status,
+      dueDate: inv.dueDate ?? null,
+    };
+  });
+
+  // Only open invoices that still have balance matter for checkout. An
+  // unknown balance counts as open: the tenant still owes it.
+  const openWithBalance = invoiceRows.filter((r) => r.remaining == null || r.remaining > 0.001);
+  const totalDue = openWithBalance.reduce((sum, r) => sum + (r.remaining ?? 0), 0);
+  // A null balance is an unknown total, never zero. It is excluded from the
+  // money total and reported as a count, so a client can say the amount is
+  // unavailable instead of reading the invoice as settled.
+  const unknownBalanceInvoices = openWithBalance.filter((r) => r.remaining == null).length;
+  const electricityDues = openWithBalance.reduce((sum, r) => sum + r.electricityRemaining, 0);
+
+  return {
+    totalDue: roundMoney(totalDue),
+    // Open invoices whose total (and therefore balance) is not known. They
+    // are not part of totalDue; the amount is outstanding, not zero.
+    unknownBalanceInvoices,
+    unpaidInvoices: openWithBalance.map((inv) => ({
+      _id: inv._id,
+      invoiceNumber: inv.invoiceNumber,
+      month: inv.month,
+      totalAmount: inv.totalAmount,
+      paidAmount: inv.paidAmount,
+      remaining: inv.remaining,
+      status: inv.status,
+      dueDate: inv.dueDate,
+    })),
+    electricityDues: roundMoney(electricityDues),
+    depositHeld,
+    pendingPayments: pendingPaymentsCount,
+    checkedOut,
+  };
+}
+
+export async function buildDuesSummary(tenant: Record<string, unknown>): Promise<DuesSummary> {
+  const tenantId = String(tenant._id ?? '');
+
+  // Find unpaid/partial/overdue invoices (include electricity for breakdown).
+  // D9: query inactive tenants too — summarizeTenantDues labels them
+  // checkedOut but still reports the money owed.
+  const unpaidInvoices: unknown[] = await Invoice.find(
+    safeFilter({ tenantId, status: { $in: ['sent', 'partial', 'overdue'] } }),
+  )
+    .select('invoiceNumber month totalAmount status electricityAmount lineItems dueDate')
+    .lean();
+
+  // Remaining balance per invoice (after paid payments), not gross totals.
+  // One query for the whole set, not one per invoice.
+  const unpaidRows = unpaidInvoices as unknown as Array<Record<string, unknown>>;
+  const unpaidIds = unpaidRows.map((inv) => String(inv._id));
+  const unpaidTotals: Record<string, number | undefined> = {};
+  for (const inv of unpaidRows) {
+    const rawTotal = inv.totalAmount;
+    unpaidTotals[String(inv._id)] =
+      typeof rawTotal === 'number' && Number.isFinite(rawTotal) ? rawTotal : undefined;
+  }
+  const unpaidSettlements = await getInvoiceSettlements(unpaidIds, unpaidTotals);
+
+  const pendingPayments: unknown[] = await Payment.find(
+    safeFilter({ tenantId, status: { $in: ['pending', 'pending_verification', 'overdue'] } }),
+  )
+    .select('amount type status month')
+    .lean();
+
+  return summarizeTenantDues(tenant, unpaidRows, unpaidSettlements, pendingPayments.length);
+}
+
+/**
+ * Batch form of buildDuesSummary for list endpoints (?include=dues and
+ * ?include=wardDues). Runs one Invoice.find for all tenants (D9: inactive
+ * included and labelled checkedOut by the summarizer), chunks
+ * getInvoiceSettlements in groups of MAX_SETTLEMENT_IDS (500) so invoices past
+ * 500 are never silently reported as unknown, and runs one Payment.aggregate
+ * to count pending payments per tenant.
+ */
+export async function buildDuesSummariesForTenants(
+  tenants: Array<Record<string, unknown>>,
+): Promise<Map<string, DuesSummary>> {
+  const summaries = new Map<string, DuesSummary>();
+  if (tenants.length === 0) return summaries;
+
+  const queriedTenants: Array<Record<string, unknown>> = [];
+  for (const tenant of tenants) {
+    const tenantId = String(tenant._id ?? '');
+    if (!tenantId) continue;
+    queriedTenants.push(tenant);
+  }
+
+  if (queriedTenants.length === 0) return summaries;
+
+  const queriedTenantIds = Array.from(
+    new Set(queriedTenants.map((tenant) => String(tenant._id ?? '')).filter(Boolean)),
+  );
+  const queriedTenantObjectIds = queriedTenantIds
+    .filter((id) => mongoose.isValidObjectId(id))
+    .map((id) => new mongoose.Types.ObjectId(id));
+
+  const [unpaidInvoices, pendingAggRows] = await Promise.all([
+    Invoice.find(
+      safeFilter({
+        tenantId: { $in: queriedTenantIds },
+        status: { $in: ['sent', 'partial', 'overdue'] },
+      }),
+    )
+      .select('tenantId invoiceNumber month totalAmount status electricityAmount lineItems dueDate')
+      .lean(),
+    queriedTenantObjectIds.length > 0
+      ? Payment.aggregate([
+          {
+            $match: {
+              tenantId: { $in: queriedTenantObjectIds },
+              status: { $in: ['pending', 'pending_verification', 'overdue'] },
+            },
+          },
+          { $group: { _id: '$tenantId', count: { $sum: 1 } } },
+        ])
+      : Promise.resolve([]),
+  ]);
+
+  const unpaidRows = unpaidInvoices as unknown as Array<Record<string, unknown>>;
+  const unpaidByTenant = new Map<string, Array<Record<string, unknown>>>();
+  const unpaidIds: string[] = [];
+  const unpaidTotals: Record<string, number | undefined> = {};
+
+  for (const inv of unpaidRows) {
+    const tid = String(inv.tenantId ?? '');
+    const invId = String(inv._id);
+    unpaidIds.push(invId);
+    const rawTotal = inv.totalAmount;
+    unpaidTotals[invId] =
+      typeof rawTotal === 'number' && Number.isFinite(rawTotal) ? rawTotal : undefined;
+    const list = unpaidByTenant.get(tid);
+    if (list) list.push(inv);
+    else unpaidByTenant.set(tid, [inv]);
+  }
+
+  // Never silently hit the MAX_SETTLEMENT_IDS cap: chunk into groups of 500.
+  const unpaidSettlements = new Map<string, InvoiceSettlement>();
+  for (let i = 0; i < unpaidIds.length; i += MAX_SETTLEMENT_IDS) {
+    const chunk = unpaidIds.slice(i, i + MAX_SETTLEMENT_IDS);
+    const chunkSettlements = await getInvoiceSettlements(chunk, unpaidTotals);
+    for (const [id, settlement] of chunkSettlements) {
+      unpaidSettlements.set(id, settlement);
+    }
+  }
+
+  const pendingCountByTenant = new Map<string, number>();
+  for (const row of pendingAggRows as Array<{ _id: unknown; count?: number }>) {
+    pendingCountByTenant.set(String(row._id), row.count ?? 0);
+  }
+
+  for (const tenant of queriedTenants) {
+    const tenantId = String(tenant._id ?? '');
+    summaries.set(
+      tenantId,
+      summarizeTenantDues(
+        tenant,
+        unpaidByTenant.get(tenantId) ?? [],
+        unpaidSettlements,
+        pendingCountByTenant.get(tenantId) ?? 0,
+      ),
+    );
+  }
+
+  return summaries;
+}
+
+// ── GET /me/dues — the resident's own dues (tenant only) ──
+// The tenant is resolved from the signed-in user, never from the URL, so a
+// resident can only ever read their own dues. The numbers come from the same
+// helper as the admin view, so the two can never disagree.
+router.get('/me/dues', authGuard, tenantOnly, async (c) => {
+  const user = c.get('user');
+  const tenant = await Tenant.findOne(safeFilter({ userId: user.sub })).lean();
+  if (!tenant) return notFound(c, 'Tenant profile');
+
+  const data = await buildDuesSummary(tenant as unknown as Record<string, unknown>);
+  return c.json({ success: true, data });
 });
 
 // ── GET /:id/dues — checkout dues summary (admin only)
@@ -1726,95 +2748,17 @@ router.get('/:id/dues', authGuard, adminOnly, async (c) => {
 
   const tenant = await Tenant.findById(id).lean();
   if (!tenant) return notFound(c, 'Tenant');
-  if (!tenant.isActive) {
-    return c.json({
-      success: true,
-      data: {
-        totalDue: 0,
-        unpaidInvoices: [],
-        electricityDues: 0,
-        depositHeld: tenant.depositPaid,
-        checkedOut: true,
-      },
-    });
-  }
 
-  // Find unpaid/partial/overdue invoices (include electricity for breakdown)
-  const unpaidInvoices = await Invoice.find(
-    safeFilter({ tenantId: id, status: { $in: ['sent', 'partial', 'overdue'] } }),
-  )
-    .select('invoiceNumber month totalAmount status electricityAmount lineItems')
-    .lean();
-
-  // Remaining balance per invoice (after paid payments), not gross totals
-  const invoiceRows = await Promise.all(
-    unpaidInvoices.map(async (inv) => {
-      const invId = String(inv._id);
-      const totalAmount = inv.totalAmount || 0;
-      const remaining = await getInvoiceBalance(invId, totalAmount);
-      const invDoc = inv as unknown as {
-        electricityAmount?: number;
-        lineItems?: Array<{ description: string; amount: number }>;
-      };
-      const lineElec = (invDoc.lineItems || [])
-        .filter((li) => /electricity/i.test(li.description))
-        .reduce((s, li) => s + (li.amount || 0), 0);
-      const electricityAmount = invDoc.electricityAmount ?? lineElec;
-      // Pro-rate electricity portion of remaining balance
-      const electricityRemaining =
-        totalAmount > 0 ? Math.round(remaining * (electricityAmount / totalAmount) * 100) / 100 : 0;
-      return {
-        _id: inv._id,
-        invoiceNumber: inv.invoiceNumber,
-        month: inv.month,
-        totalAmount,
-        remaining,
-        electricityAmount,
-        electricityRemaining,
-        status: inv.status,
-      };
-    }),
-  );
-
-  // Only open invoices that still have balance matter for checkout
-  const openWithBalance = invoiceRows.filter((r) => r.remaining > 0.001);
-  const totalDue = openWithBalance.reduce((sum, r) => sum + r.remaining, 0);
-  const electricityDues = openWithBalance.reduce((sum, r) => sum + r.electricityRemaining, 0);
-
-  const pendingPayments = await Payment.find(
-    safeFilter({ tenantId: id, status: { $in: ['pending', 'pending_verification', 'overdue'] } }),
-  )
-    .select('amount type status month')
-    .lean();
-
-  return c.json({
-    success: true,
-    data: {
-      totalDue: Math.round(totalDue * 100) / 100,
-      unpaidInvoices: openWithBalance.map((inv) => ({
-        _id: inv._id,
-        invoiceNumber: inv.invoiceNumber,
-        month: inv.month,
-        totalAmount: inv.totalAmount,
-        remaining: inv.remaining,
-        status: inv.status,
-      })),
-      electricityDues: Math.round(electricityDues * 100) / 100,
-      depositHeld: tenant.depositPaid || 0,
-      pendingPayments: pendingPayments.length,
-      checkedOut: false,
-    },
-  });
+  const data = await buildDuesSummary(tenant as unknown as Record<string, unknown>);
+  return c.json({ success: true, data });
 });
 
-// ── GET /:id/statement.pdf — Statement of Account (admin or tenant self) ──
-router.get('/:id/statement.pdf', authGuard, async (c) => {
-  const id = parseId(c.req.param('id'));
-  if (!id) return badRequest(c, 'Invalid tenant ID');
-
-  const denied = await assertAdminOrTenantOwner(c, id);
-  if (denied) return denied;
-
+// ── Shared Statement of Account PDF renderer ──
+async function renderTenantStatementPdf(
+  c: Context,
+  id: string,
+  options: { includeDrafts: boolean },
+) {
   const tenant = await Tenant.findById(id)
     .populate({ path: 'userId', select: 'name email phone' })
     .populate({
@@ -1827,31 +2771,45 @@ router.get('/:id/statement.pdf', authGuard, async (c) => {
 
   const tenantIdStr = String((tenant as { _id: unknown })._id);
 
+  const invoiceFilter = options.includeDrafts
+    ? { tenantId: id }
+    : { tenantId: id, status: { $ne: 'draft' } };
+  const visibleInvoices = await Invoice.find(safeFilter(invoiceFilter)).select('_id').lean();
+  const visibleInvoiceIds = visibleInvoices.map((invoice) => invoice._id);
+  const paymentFilter = options.includeDrafts
+    ? { tenantId: id }
+    : { tenantId: id, invoiceId: { $in: visibleInvoiceIds } };
+
   const [invoices, payments, upiConfig] = await Promise.all([
-    Invoice.find(safeFilter({ tenantId: id }))
-      .select('invoiceNumber month totalAmount paidAmount status')
+    Invoice.find(safeFilter(invoiceFilter))
+      .select('invoiceNumber month totalAmount status')
       .sort({ month: 1 })
       .lean(),
-    Payment.find(safeFilter({ tenantId: id }))
+    Payment.find(safeFilter(paymentFilter))
       .select('amount method status paidAt month createdAt')
       .sort({ createdAt: 1 })
       .lean(),
     getPgUpiConfig().catch(() => ({})),
   ]);
 
-  // Remaining balance per invoice via the shared payment-status service
+  // Money per invoice from the shared money helper: the settled sum and the
+  // balance are the same numbers the ledger, the invoice row and the dues
+  // summary report, so the statement can never disagree with them. An
+  // unknown balance stays null here; the PDF marks the row instead of
+  // printing a zero that would read as "nothing due".
   const invoiceRows = await Promise.all(
     (invoices as unknown as Array<Record<string, unknown>>).map(async (inv) => {
-      const totalAmount = (inv.totalAmount as number) || 0;
-      const remaining = await getInvoiceBalance(String(inv._id), totalAmount);
-      return {
-        invoiceNumber: (inv.invoiceNumber as string) ?? '--',
-        month: (inv.month as string) ?? '',
-        totalAmount,
-        paidAmount: Math.max(0, totalAmount - remaining),
-        remaining,
-        status: (inv.status as string) ?? 'draft',
-      };
+      const rawTotal = inv.totalAmount;
+      const invoiceTotal =
+        typeof rawTotal === 'number' && Number.isFinite(rawTotal) ? rawTotal : undefined;
+      const settlement = await getInvoiceSettlement(String(inv._id), invoiceTotal);
+      if (settlement.balance == null) {
+        logger.warn(
+          { invoiceId: String(inv._id) },
+          'Statement: the invoice total is unknown, the outstanding amount cannot be printed',
+        );
+      }
+      return statementInvoiceRow(inv, invoiceTotal, settlement);
     }),
   );
 
@@ -1871,15 +2829,10 @@ router.get('/:id/statement.pdf', authGuard, async (c) => {
     isActive?: boolean;
   };
 
-  const totals = {
-    invoiced: invoiceRows.reduce((s, r) => s + r.totalAmount, 0),
-    paid: invoiceRows.reduce((s, r) => s + r.paidAmount, 0),
-    outstanding: invoiceRows.reduce((s, r) => s + r.remaining, 0),
-    depositHeld: t.depositPaid || 0,
-  };
+  const totals = statementTotals(invoiceRows, t.depositPaid || 0);
 
-  const statement = {
-    tenant,
+  const statement: StatementData = {
+    tenant: tenant as unknown as Record<string, unknown>,
     stay: {
       moveInDate: t.moveInDate ?? null,
       moveOutDate: t.moveOutDate ?? null,
@@ -1890,20 +2843,18 @@ router.get('/:id/statement.pdf', authGuard, async (c) => {
     invoices: invoiceRows,
     payments: paymentRows,
     totals: {
-      invoiced: Math.round(totals.invoiced * 100) / 100,
-      paid: Math.round(totals.paid * 100) / 100,
-      outstanding: Math.round(totals.outstanding * 100) / 100,
+      invoiced: roundMoney(totals.invoiced),
+      paid: roundMoney(totals.paid),
+      outstanding: roundMoney(totals.outstanding),
+      unknownInvoices: totals.unknownInvoices,
+      draftInvoices: totals.draftInvoices,
       depositHeld: totals.depositHeld,
     },
     generatedAt: new Date(),
   };
 
   try {
-    const pdfBuffer = await (
-      ReactPDF as never as {
-        renderToBuffer: (el: unknown) => Promise<Buffer>;
-      }
-    ).renderToBuffer(
+    const pdfBuffer = await (renderToBuffer as unknown as (el: unknown) => Promise<Buffer>)(
       React.createElement(StatementPdf as never, { statement, appConfig: upiConfig }),
     );
 
@@ -1925,6 +2876,59 @@ router.get('/:id/statement.pdf', authGuard, async (c) => {
       500,
     );
   }
+}
+
+// ── GET /:id/statement.pdf — Statement of Account (admin, tenant self, or active linked guardian) ──
+router.get('/:id/statement.pdf', authGuard, async (c) => {
+  const id = parseId(c.req.param('id'));
+  if (!id) return badRequest(c, 'Invalid tenant ID');
+
+  const denied = await assertAdminOrTenantOwner(c, id, { allowLinkedGuardian: true });
+  if (denied) return denied;
+
+  const user = c.get('user');
+  return renderTenantStatementPdf(c, id, { includeDrafts: user?.role === 'admin' });
+});
+
+// ── POST /:id/statement-link — Regenerate and email a 30-day signed statement link (admin only) ──
+router.post('/:id/statement-link', authGuard, adminOnly, async (c) => {
+  const id = parseId(c.req.param('id'));
+  if (!id) return badRequest(c, 'Invalid tenant ID');
+
+  const tenant = (await Tenant.findById(id).select('userId isActive').lean()) as {
+    userId?: unknown;
+    isActive?: boolean;
+  } | null;
+  if (!tenant) return notFound(c, 'Tenant');
+
+  const origin = resolveRequestOrigin(c.req.url);
+
+  const result = await dispatchStatementLinkResend({
+    tenantId: id,
+    residentUserId: String(tenant.userId ?? ''),
+    tenantIsActive: tenant.isActive === true,
+    origin,
+  });
+
+  try {
+    const { writeAuditLog } = await import('../lib/write-audit-log.js');
+    await writeAuditLog({
+      userId: c.get('user').sub,
+      action: 'export',
+      resource: 'tenant',
+      resourceId: id,
+      details: {
+        statementLinkIssued: true,
+        expiresInDays: result.expiresInDays,
+        recipientsSent: result.recipientsSent,
+        recipientsFallback: result.recipientsFallback,
+      },
+    });
+  } catch {
+    // Non-fatal
+  }
+
+  return c.json({ success: true, data: result });
 });
 
 // ── GET /:id/activity — aggregated tenant activity timeline
@@ -1978,7 +2982,7 @@ router.get('/:id/activity', authGuard, async (c) => {
   }
 
   // 3. Complaints filed
-  const complaints = await Complaint.find(safeFilter({ tenantId: id }))
+  const complaints = await Complaint.find(safeFilter({ tenantId: id, archivedAt: null }))
     .select('title status createdAt')
     .sort({ createdAt: -1 })
     .lean();

@@ -1,7 +1,9 @@
 'use client';
 
+import { getActiveRegionalProfile } from '@/lib/regional';
 import { useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   Bell,
   Calendar,
@@ -9,7 +11,7 @@ import {
   Info,
   MessageCircle,
   Pencil,
-  Trash2,
+  Archive,
   Users,
   CheckCircle2,
   Clock,
@@ -18,6 +20,8 @@ import {
   FileSearch,
 } from 'lucide-react';
 import { api } from '@/lib/api';
+import { humanizeMonthText } from '@/lib/format';
+import { archiveReasonQuery } from '@/lib/archive';
 import { errorMessage } from '@/lib/query';
 import { useApiQuery } from '@/hooks/useApiQuery';
 import { parseApiError } from '@/lib/errorParser';
@@ -27,14 +31,14 @@ import { StatusBadge } from '@/components/ui/StatusBadge';
 import { FormPage } from '@/components/ui/FormPage';
 import { DetailCard, DetailList, DetailRow } from '@/components/ui/DetailCard';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
-import { toast } from 'sonner';
+import { toast } from '@/components/ui/Toast';
 import { generateWhatsAppUrl, copyToClipboard } from '@/lib/whatsapp';
 import type { INotification } from '@pg/types';
 
 function formatDateTime(dateStr: string | null | undefined): string {
   if (!dateStr) return '—';
   try {
-    return new Date(dateStr).toLocaleDateString('en-IN', {
+    return new Date(dateStr).toLocaleDateString(getActiveRegionalProfile().locale, {
       day: '2-digit',
       month: 'short',
       year: 'numeric',
@@ -47,10 +51,14 @@ function formatDateTime(dateStr: string | null | undefined): string {
 }
 
 const NOTIFICATION_KEY = ['notifications', 'detail'] as const;
+// The notification history list and this record live under the same
+// `['notifications']` prefix, so one invalidation re-reads every notification view.
+const NOTIFICATIONS_PREFIX = ['notifications'] as const;
 
 export default function NotificationDetailPage() {
   const router = useRouter();
   const params = useParams();
+  const queryClient = useQueryClient();
   const id = params.id as string;
 
   const [showDeleteModal, setShowDeleteModal] = useState(false);
@@ -66,11 +74,13 @@ export default function NotificationDetailPage() {
 
   const error = errorMessage(queryError);
 
-  const handleDelete = async () => {
+  const handleDelete = async (reason?: string) => {
     setIsDeleting(true);
     try {
-      await api.delete(`notifications/${id}`).json();
-      toast.success('Notification deleted successfully');
+      await api.delete(`notifications/${id}${archiveReasonQuery(reason)}`).json();
+      // Invalidate before the navigation: the destination history must show
+      // the office's list, and a navigation unmounts this page.
+      await queryClient.invalidateQueries({ queryKey: NOTIFICATIONS_PREFIX });
       router.push('/notifications?tab=history');
     } catch (err) {
       toast.error((await parseApiError(err)).message);
@@ -87,7 +97,7 @@ export default function NotificationDetailPage() {
         description="View notification information"
         backHref="/notifications?tab=history"
         error={error || 'Notification not found'}
-        maxWidth="4xl"
+        maxWidth="full"
       />
     );
   }
@@ -104,10 +114,10 @@ export default function NotificationDetailPage() {
   return (
     <FormPage
       title={notification?.title ?? 'Notification Details'}
-      description={notification ? `Broadcast ID: ${notifId}` : undefined}
+      description={notification ? 'Broadcast record' : undefined}
       backHref="/notifications?tab=history"
       isLoading={isLoading}
-      maxWidth="4xl"
+      maxWidth="full"
       actions={
         notification ? (
           <div className="flex items-center gap-2">
@@ -125,8 +135,8 @@ export default function NotificationDetailPage() {
               Edit Notification
             </Button>
             <Button variant="danger" onClick={() => setShowDeleteModal(true)}>
-              <Trash2 className="h-4 w-4" />
-              Delete
+              <Archive className="h-4 w-4" />
+              Archive
             </Button>
           </div>
         ) : undefined
@@ -169,18 +179,6 @@ export default function NotificationDetailPage() {
                     </span>
                   )}
                 </div>
-                {notification.targetIds?.length > 0 && (
-                  <div className="flex flex-wrap gap-1.5 pt-1">
-                    {notification.targetIds.map((tid) => (
-                      <span
-                        key={tid}
-                        className="text-2xs rounded-md border border-(--border-color) bg-(--color-field-bg) px-2 py-0.5 font-mono text-(--color-text-secondary)"
-                      >
-                        {tid}
-                      </span>
-                    ))}
-                  </div>
-                )}
               </div>
             </DetailCard>
           </div>
@@ -315,7 +313,9 @@ export default function NotificationDetailPage() {
                           {value}
                         </a>
                       ) : (
-                        <span className="font-mono text-xs break-all">{String(value)}</span>
+                        <span className="font-mono text-xs break-all">
+                          {humanizeMonthText(value)}
+                        </span>
                       )
                     }
                   />
@@ -329,9 +329,10 @@ export default function NotificationDetailPage() {
       {notification && (
         <ConfirmModal
           open={showDeleteModal}
-          title="Delete Notification"
-          message={`Are you sure you want to delete "${notification.title}"? This will remove the notification from all tenant inboxes.`}
-          confirmLabel="Delete"
+          title="Archive notification"
+          message={`Archive "${notification.title}"? It leaves tenant inboxes and the active notice list. The office keeps the archived notice and its audit entry.`}
+          confirmLabel="Archive"
+          requireReason
           variant="danger"
           loading={isDeleting}
           onConfirm={handleDelete}

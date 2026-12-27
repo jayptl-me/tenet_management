@@ -1,4 +1,4 @@
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
 import mongoose from 'mongoose';
@@ -18,6 +18,7 @@ import { Tenant } from '../models/tenant.js';
 import { Room } from '../models/room.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
 import { requireFeature } from '../middleware/featureFlags.js';
+import { archiveOrDelete } from '../lib/archive-or-delete.js';
 
 const washingMachines = new Hono();
 washingMachines.use('*', requireFeature('laundryEnabled'));
@@ -46,7 +47,7 @@ const claimSchema = z.strictObject({
 });
 
 /** Map a lean washing machine doc with floor + currentUser populated. */
-function mapMachine(doc: Record<string, unknown>) {
+export function mapMachine(doc: Record<string, unknown>) {
   const floorRaw = doc.floor;
   const floor =
     floorRaw && typeof floorRaw === 'object' ? (floorRaw as Record<string, unknown>) : undefined;
@@ -87,26 +88,42 @@ async function resolveTenantFloorId(userSub: string): Promise<string | null> {
   return String(room.floorId);
 }
 
-// ── GET /washing-machines ──────────────────────────────
-washingMachines.get('/', authGuard, async (c) => {
-  const filter: Record<string, unknown> = {};
+export function buildWashingMachineFilter(c: Context): {
+  filter: Record<string, unknown>;
+  empty?: boolean;
+} {
+  const filter: Record<string, unknown> = { archivedAt: null };
 
   const floorIdQ = c.req.query('floorId');
   if (floorIdQ) {
     const parsed = parseId(floorIdQ);
-    if (!parsed) return badRequest(c, 'Invalid floorId');
+    if (!parsed) badRequest(c, 'Invalid floorId');
     filter.floorId = parsed;
   }
 
   const statusQ = c.req.query('status');
   if (statusQ) {
     if (!['available', 'in_use', 'under_maintenance', 'down'].includes(statusQ)) {
-      return badRequest(c, 'Invalid status');
+      badRequest(c, 'Invalid status');
     }
     filter.status = statusQ;
   }
 
+  return { filter };
+}
+
+// ── GET /washing-machines ──────────────────────────────
+washingMachines.get('/', authGuard, async (c) => {
+  const { filter } = buildWashingMachineFilter(c);
+
   const user = c.get('user');
+
+  // A3 (L-91): allow-list before any query — tenant own-floor (below),
+  // admin full, every other role refused (collection role gate, no id
+  // oracle: guardians previously fell through to the unfiltered dump).
+  if (user.role !== 'tenant' && user.role !== 'admin') {
+    return c.json({ success: false, error: { code: 'FORBIDDEN', message: 'Access denied.' } }, 403);
+  }
 
   // Tenants see only machines on their own floor
   if (user.role === 'tenant') {
@@ -155,6 +172,22 @@ washingMachines.get('/floor/:floorId', authGuard, async (c) => {
 
   const user = c.get('user');
 
+  // A3 (L-91): non-tenant non-admin roles are refused before the floor
+  // lookup (same 403 shape as the tenant-floor mismatch below, so probing
+  // any floor id answers identically).
+  if (user.role !== 'tenant' && user.role !== 'admin') {
+    return c.json(
+      {
+        success: false,
+        error: {
+          code: 'FORBIDDEN',
+          message: 'You can only view washing machines on your floor.',
+        },
+      },
+      403,
+    );
+  }
+
   // WM-1: Tenant-floor ownership check — tenants may only view their own floor
   if (user.role === 'tenant') {
     const tenantFloorId = await resolveTenantFloorId(user.sub);
@@ -175,7 +208,7 @@ washingMachines.get('/floor/:floorId', authGuard, async (c) => {
   const floor = await Floor.findById(floorId).lean();
   if (!floor) return notFound(c, 'Floor');
 
-  const data = await WashingMachine.find(safeFilter({ floorId }))
+  const data = await WashingMachine.find(safeFilter({ floorId, archivedAt: null }))
     .sort({ machineNumber: 1 })
     .populate({
       path: 'currentUser',
@@ -211,6 +244,17 @@ washingMachines.get('/:id', authGuard, async (c) => {
     })
     .lean();
   if (!machine) return notFound(c, 'Washing machine');
+
+  const user = c.get('user');
+  if (user.role === 'tenant') {
+    const tenantFloorId = await resolveTenantFloorId(user.sub);
+    if (!tenantFloorId || tenantFloorId !== String(machine.floorId)) {
+      // G4: another floor's machine answers like a missing one.
+      return notFound(c, 'Washing machine');
+    }
+  } else if (user.role !== 'admin') {
+    return notFound(c, 'Washing machine');
+  }
 
   return c.json({ success: true, data: mapMachine(machine as unknown as Record<string, unknown>) });
 });
@@ -357,7 +401,9 @@ washingMachines.post('/:id/claim', authGuard, zValidator('json', claimSchema), a
     !room ||
     String(room.floorId) !== String((targetMachine as unknown as Record<string, unknown>).floorId)
   ) {
-    return badRequest(c, 'This washing machine is not on your floor', 'WRONG_FLOOR');
+    // G4 (fix-back 3): the tenant list is floor-scoped, so an off-floor
+    // machine id must answer exactly like a missing one (detail precedent).
+    return notFound(c, 'Washing machine');
   }
 
   // WM-2: Atomic claim — findOneAndUpdate with conditional to prevent double-booking
@@ -443,18 +489,21 @@ washingMachines.post('/:id/release', authGuard, async (c) => {
   const machine = await WashingMachine.findById(id);
   if (!machine) return notFound(c, 'Washing machine');
 
-  if (machine.status !== 'in_use') {
-    return badRequest(c, 'Machine is not currently in use', 'NOT_IN_USE');
-  }
-
-  // Ownership check: tenant can only release their own claim
+  // G4: ownership before the state check (laundry-cancel precedent) — a
+  // neighbour must not learn the machine exists, let alone its status.
+  // Tenant: only the current claimant passes. Every other non-admin role
+  // never had release rights, so it answers exactly like a missing machine.
   if (user.role === 'tenant') {
     const tenant = await Tenant.findOne(safeFilter({ userId: user.sub })).lean();
     if (!tenant || String(machine.currentUserId) !== String(tenant._id)) {
-      return badRequest(c, 'You can only release your own claim', 'NOT_YOUR_CLAIM');
+      return notFound(c, 'Washing machine');
     }
   } else if (user.role !== 'admin') {
-    return badRequest(c, 'Not allowed', 'FORBIDDEN');
+    return notFound(c, 'Washing machine');
+  }
+
+  if (machine.status !== 'in_use') {
+    return badRequest(c, 'Machine is not currently in use', 'NOT_IN_USE');
   }
 
   machine.status = 'available';
@@ -508,17 +557,15 @@ washingMachines.delete('/:id', authGuard, adminOnly, async (c) => {
     );
   }
 
-  await WashingMachine.findByIdAndDelete(id);
-
-  await writeAuditLog({
+  await archiveOrDelete(machine, {
+    everPublished: true,
+    reason: c.req.query('reason'),
     userId: c.get('user').sub,
-    action: 'delete',
     resource: 'washing_machine',
-    resourceId: id,
     details: { machineNumber: machine.machineNumber },
   });
 
-  return c.json({ success: true, data: { message: 'Washing machine deleted' } });
+  return c.json({ success: true, data: { message: 'Washing machine archived' } });
 });
 
 export default washingMachines;

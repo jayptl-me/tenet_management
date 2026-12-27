@@ -2,6 +2,7 @@
 
 import { forwardRef } from 'react';
 import { clsx } from 'clsx';
+import { composeDescribedBy, useFieldA11y } from '@/lib/field-a11y';
 import {
   fieldControlBase,
   fieldControlBorderError,
@@ -25,8 +26,31 @@ export interface TextareaProps extends React.TextareaHTMLAttributes<HTMLTextArea
 // ── Component ──────────────────────────────────────────
 
 export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(
-  ({ label, error, helperText, hint, leftIcon, className, id, rows = 3, ...props }, ref) => {
-    const textareaId = id ?? label?.toLowerCase().replace(/\s+/g, '-');
+  (
+    {
+      label,
+      error,
+      helperText,
+      hint,
+      leftIcon,
+      className,
+      id,
+      rows = 3,
+      'aria-describedby': ariaDescribedBy,
+      ...props
+    },
+    ref,
+  ) => {
+    const {
+      fieldId: textareaId,
+      errorId,
+      helperId,
+    } = useFieldA11y({ id, label, fallback: 'textarea' });
+    const describedBy = composeDescribedBy(
+      error && errorId,
+      !error && helperText && helperId,
+      ariaDescribedBy,
+    );
 
     return (
       <div className="flex flex-col gap-1.5">
@@ -41,7 +65,7 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(
 
         <div className="relative">
           {leftIcon && (
-            <span className="pointer-events-none absolute top-5 left-3 text-[color:var(--color-text-muted)] [&_svg]:h-4 [&_svg]:w-4">
+            <span className="pointer-events-none absolute top-5 left-3 text-(--color-text-muted) [&_svg]:h-4 [&_svg]:w-4">
               {leftIcon}
             </span>
           )}
@@ -51,22 +75,27 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(
             rows={rows}
             className={clsx(
               fieldControlBase,
-              'min-h-[5.5rem] resize-y py-2.5',
+              'min-h-22 resize-y py-2.5',
               leftIcon && 'pl-9',
               error ? fieldControlBorderError : fieldControlBorderOk,
               className,
             )}
             aria-invalid={error ? true : undefined}
+            aria-describedby={describedBy}
             {...props}
           />
         </div>
 
         {error && (
-          <p className={fieldErrorClass} role="alert">
+          <p id={errorId} className={fieldErrorClass} role="alert">
             {error}
           </p>
         )}
-        {helperText && !error && <p className={fieldHelperClass}>{helperText}</p>}
+        {helperText && !error && (
+          <p id={helperId} className={fieldHelperClass}>
+            {helperText}
+          </p>
+        )}
       </div>
     );
   },

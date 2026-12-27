@@ -46,8 +46,22 @@ export type SettingsFormLike = {
   gstNumber: string;
   panNumber: string;
   termsAndConditions: string;
+  attendanceGeofence?: unknown;
   features: unknown;
   theme?: unknown;
+  regional?: unknown;
+  paymentRail?: {
+    type?: string;
+    upiEnabled?: boolean;
+    bankAccountName?: string;
+    bankName?: string;
+    bankAccountNumber?: string;
+    bankRoutingCode?: string;
+    bankRoutingLabel?: string;
+    bankIban?: string;
+    paymentLinkUrl?: string;
+    paymentInstructions?: string;
+  };
   amenityDefinitions: unknown[];
 };
 
@@ -104,8 +118,24 @@ export function sanitizeSettingsPayload(config: SettingsFormLike): Record<string
     gstNumber: emptyToUndef(config.gstNumber)?.slice(0, 20),
     panNumber: emptyToUndef(config.panNumber)?.slice(0, 20),
     termsAndConditions: emptyToUndef(config.termsAndConditions)?.slice(0, 10000),
+    attendanceGeofence: config.attendanceGeofence,
     features: config.features,
     theme: config.theme,
+    regional: config.regional,
+    paymentRail: config.paymentRail
+      ? {
+          type: config.paymentRail.type,
+          upiEnabled: config.paymentRail.upiEnabled,
+          bankAccountName: emptyToUndef(config.paymentRail.bankAccountName),
+          bankName: emptyToUndef(config.paymentRail.bankName),
+          bankAccountNumber: emptyToUndef(config.paymentRail.bankAccountNumber),
+          bankRoutingCode: emptyToUndef(config.paymentRail.bankRoutingCode),
+          bankRoutingLabel: emptyToUndef(config.paymentRail.bankRoutingLabel),
+          bankIban: emptyToUndef(config.paymentRail.bankIban),
+          paymentLinkUrl: emptyToUndef(config.paymentRail.paymentLinkUrl) ?? '',
+          paymentInstructions: emptyToUndef(config.paymentRail.paymentInstructions),
+        }
+      : undefined,
     amenityDefinitions: config.amenityDefinitions ?? [],
   };
 

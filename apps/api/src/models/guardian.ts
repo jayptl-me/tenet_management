@@ -1,4 +1,5 @@
 import { Schema, model, type Document, type Model } from 'mongoose';
+import { standardToJson } from './toJsonTransform.js';
 
 export interface IGuardianDocument extends Document {
   id: string;
@@ -9,6 +10,9 @@ export interface IGuardianDocument extends Document {
   email?: string;
   relation: string;
   isActive: boolean;
+  archivedAt?: Date | null;
+  archivedBy?: Schema.Types.ObjectId | null;
+  archiveReason?: string;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -35,7 +39,7 @@ const guardianSchema = new Schema<IGuardianDocument>(
     phone: {
       type: String,
       required: [true, 'Phone is required'],
-      match: [/^\+91[6-9]\d{9}$/, 'Invalid Indian phone number'],
+      match: [/^\+[1-9]\d{6,14}$/, 'Invalid phone number (must be E.164 format)'],
     },
     email: {
       type: String,
@@ -51,18 +55,13 @@ const guardianSchema = new Schema<IGuardianDocument>(
       type: Boolean,
       default: true,
     },
+    archivedAt: { type: Date, default: null },
+    archivedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+    archiveReason: { type: String, trim: true, maxlength: 500, default: '' },
   },
   {
     timestamps: true,
-    toJSON: {
-      virtuals: true,
-      transform(_doc, ret: Record<string, unknown>) {
-        ret.id = String(ret._id ?? '');
-        delete ret._id;
-        delete ret.__v;
-        return ret;
-      },
-    },
+    toJSON: standardToJson,
     toObject: { virtuals: true },
   },
 );

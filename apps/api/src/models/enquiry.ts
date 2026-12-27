@@ -1,4 +1,5 @@
 import { Schema, model, type Document, type Model } from 'mongoose';
+import { standardToJson } from './toJsonTransform.js';
 
 export interface IEnquiryDocument extends Document {
   id: string;
@@ -11,6 +12,9 @@ export interface IEnquiryDocument extends Document {
   source: string;
   notes?: string;
   convertedTenantId?: Schema.Types.ObjectId | string;
+  archivedAt: Date | null;
+  archivedBy: Schema.Types.ObjectId | null;
+  archiveReason?: string;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -26,7 +30,7 @@ const enquirySchema = new Schema<IEnquiryDocument>(
     phone: {
       type: String,
       required: [true, 'Phone is required'],
-      match: [/^\+91[6-9]\d{9}$/, 'Invalid Indian phone number'],
+      match: [/^\+[1-9]\d{6,14}$/, 'Invalid phone number (must be E.164 format)'],
     },
     email: {
       type: String,
@@ -65,18 +69,25 @@ const enquirySchema = new Schema<IEnquiryDocument>(
       ref: 'Tenant',
       default: null,
     },
+    archivedAt: {
+      type: Date,
+      default: null,
+    },
+    archivedBy: {
+      type: Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+    },
+    archiveReason: {
+      type: String,
+      trim: true,
+      maxlength: 500,
+      default: '',
+    },
   },
   {
     timestamps: { createdAt: true, updatedAt: true },
-    toJSON: {
-      virtuals: true,
-      transform(_doc, ret: Record<string, unknown>) {
-        ret.id = String(ret._id ?? '');
-        delete ret._id;
-        delete ret.__v;
-        return ret;
-      },
-    },
+    toJSON: standardToJson,
     toObject: { virtuals: true },
   },
 );

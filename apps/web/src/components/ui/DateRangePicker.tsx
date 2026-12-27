@@ -29,9 +29,7 @@ export function DateRangePicker({
   return (
     <div className={clsx('flex flex-col gap-1.5', className)}>
       {label && !compact && (
-        <span className="text-[13px] font-semibold text-[color:var(--color-text-primary)]">
-          {label}
-        </span>
+        <span className="text-13 font-semibold text-(--color-text-primary)">{label}</span>
       )}
       <div className={clsx('flex gap-2', compact ? 'items-center' : 'items-end gap-3')}>
         <div className="flex-1">
@@ -41,11 +39,12 @@ export function DateRangePicker({
             label={compact ? undefined : 'From'}
             aria-label="From date"
             placeholder="From"
+            max={toDate || undefined}
           />
         </div>
         <span
           className={clsx(
-            'shrink-0 text-[13px] font-medium text-[color:var(--color-text-muted)]',
+            'text-13 shrink-0 font-medium text-(--color-text-muted)',
             !compact && 'pb-2',
           )}
         >
@@ -58,9 +57,15 @@ export function DateRangePicker({
             label={compact ? undefined : 'To'}
             aria-label="To date"
             placeholder="To"
+            min={fromDate || undefined}
           />
         </div>
       </div>
+      {fromDate && toDate && fromDate > toDate ? (
+        <span role="alert" className="text-2xs font-semibold text-(--color-danger-700)">
+          From date must be on or before To date.
+        </span>
+      ) : null}
     </div>
   );
 }

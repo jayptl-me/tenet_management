@@ -6,7 +6,7 @@ import { applyColorScaleToDOM, removeCustomStylesFromDOM } from '@/lib/colorScal
 import type { ThemeSettings, ThemePreset, ThemeMode } from '@pg/types';
 
 const DEFAULT_THEME: ThemeSettings = {
-  preset: 'saas',
+  preset: 'clay',
   mode: 'light',
 };
 
@@ -33,7 +33,7 @@ function storeTheme(theme: ThemeSettings) {
 
 function readThemeFromDOM(): ThemeSettings {
   const root = document.documentElement;
-  const preset = (root.getAttribute('data-theme') as ThemePreset) ?? 'saas';
+  const preset = (root.getAttribute('data-theme') as ThemePreset) ?? 'clay';
   const mode = (root.getAttribute('data-mode') as ThemeMode) ?? 'light';
   return { preset, mode };
 }
@@ -78,7 +78,7 @@ export function useTheme() {
   const toggleMode = useCallback(() => {
     const root = document.documentElement;
     const currentMode = (root.getAttribute('data-mode') as ThemeMode) ?? 'light';
-    const currentPreset = (root.getAttribute('data-theme') as ThemePreset) ?? 'saas';
+    const currentPreset = (root.getAttribute('data-theme') as ThemePreset) ?? 'clay';
     // Preserve any stored brandColor and fonts from localStorage
     const stored = loadStoredTheme();
     const updated: ThemeSettings = {
@@ -118,8 +118,23 @@ export function useTheme() {
 
 const MONO_FONT_FAMILIES: readonly string[] = ['JetBrains Mono', 'Fira Code', 'IBM Plex Mono'];
 
+const FONT_FAMILY_VARIABLES: Readonly<Record<string, string>> = {
+  Syne: 'var(--font-syne)',
+  'DM Sans': 'var(--font-dm-sans)',
+  'JetBrains Mono': 'var(--font-jetbrains-mono)',
+  Poppins: 'var(--font-poppins)',
+  Inter: 'var(--font-inter)',
+  'Fira Code': 'var(--font-fira-code)',
+  'Plus Jakarta Sans': 'var(--font-plus-jakarta-sans)',
+  'IBM Plex Mono': 'var(--font-ibm-plex-mono)',
+};
+
 function getFontFallback(family: string): 'monospace' | 'sans-serif' {
   return MONO_FONT_FAMILIES.includes(family) ? 'monospace' : 'sans-serif';
+}
+
+function getFontFamilyValue(family: string): string {
+  return FONT_FAMILY_VARIABLES[family] ?? `'${family}'`;
 }
 
 export function applyThemeToDOM(settings: ThemeSettings) {
@@ -139,19 +154,19 @@ export function applyThemeToDOM(settings: ThemeSettings) {
   if (settings.fonts?.display) {
     root.style.setProperty(
       '--font-display',
-      `'${settings.fonts.display}', ${getFontFallback(settings.fonts.display)}`,
+      `${getFontFamilyValue(settings.fonts.display)}, ${getFontFallback(settings.fonts.display)}`,
     );
   }
   if (settings.fonts?.body) {
     root.style.setProperty(
       '--font-body',
-      `'${settings.fonts.body}', ${getFontFallback(settings.fonts.body)}`,
+      `${getFontFamilyValue(settings.fonts.body)}, ${getFontFallback(settings.fonts.body)}`,
     );
   }
   if (settings.fonts?.mono) {
     root.style.setProperty(
       '--font-mono',
-      `'${settings.fonts.mono}', ${getFontFallback(settings.fonts.mono)}`,
+      `${getFontFamilyValue(settings.fonts.mono)}, ${getFontFallback(settings.fonts.mono)}`,
     );
   }
 }

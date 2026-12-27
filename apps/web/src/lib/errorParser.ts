@@ -51,6 +51,12 @@ const CODE_MESSAGES: Record<string, string> = {
   DUPLICATE_FLOOR: 'A floor with this number already exists.',
   DUPLICATE_ROOM: 'A room with this number already exists.',
   BED_OCCUPIED: 'This bed is already occupied by another tenant.',
+  SLOT_FULL: 'That laundry time is full. Choose another time.',
+  DUPLICATE_SLOT: 'This resident already has a laundry booking at that date and time.',
+  FUTURE_DATE_INVALID:
+    'Meal feedback can only be recorded for today or a day that has already happened.',
+  PAST_DATE: 'A menu for a past day cannot be created or changed.',
+  DUPLICATE_MENU: 'A menu for this date already exists.',
   BEDS_OCCUPIED_ON_DOWNSIZE:
     'Cannot reduce sharing type while beds are occupied. Move or check out tenants first, then try again.',
   UNPAID_INVOICES:
@@ -79,6 +85,23 @@ const CODE_MESSAGES: Record<string, string> = {
     'A bill for this month already exists. Each month can only have one electricity bill.',
   UPLOAD_FAILED: 'The upload could not be completed. Please try again.',
 };
+
+function isSafeUserMessage(message: string): boolean {
+  if (message.length > 180) return false;
+  return !/(mongoose|mongodb|objectid|cast to|validation failed|ECONN|ENOTFOUND|undefined|null pointer|stack trace|TypeError|ReferenceError|Path `)/i.test(
+    message,
+  );
+}
+
+function backendMessageOrFallback(
+  backendMessage: string | undefined,
+  code: string,
+  status: number,
+): string {
+  if (CODE_MESSAGES[code]) return CODE_MESSAGES[code];
+  if (backendMessage && isSafeUserMessage(backendMessage)) return backendMessage;
+  return STATUS_MESSAGES[status] ?? 'An unexpected error occurred. Please try again.';
+}
 
 /**
  * Parse any error thrown during an API call and return a structured ParsedError.
@@ -114,14 +137,10 @@ export async function parseApiError(error: unknown): Promise<ParsedError> {
       };
 
       if (body?.error) {
-        const code = body.error.code ?? `HTTP_${status}`;
+        const code = body.error.code ?? (status === 403 ? 'FORBIDDEN' : `HTTP_${status}`);
         const backendMessage = body.error.message;
         // Use context-aware message: specific code translation → backend message → status default
-        const message =
-          CODE_MESSAGES[code] ??
-          backendMessage ??
-          STATUS_MESSAGES[status] ??
-          'An unexpected error occurred. Please try again.';
+        const message = backendMessageOrFallback(backendMessage, code, status);
 
         return {
           code,
@@ -145,7 +164,7 @@ export async function parseApiError(error: unknown): Promise<ParsedError> {
     return {
       code: 'NETWORK_ERROR',
       message:
-        'Unable to connect to the server. Please check your internet connection and try again.',
+        'Unable to connect to the office. Please check your internet connection and try again.',
     };
   }
 
@@ -154,14 +173,22 @@ export async function parseApiError(error: unknown): Promise<ParsedError> {
     return {
       code: 'TIMEOUT',
       message:
-        'The request timed out. The server may be waking up from sleep mode. Please wait a moment and try again.',
+        'The request timed out. The office may be waking up from sleep mode. Please wait a moment and try again.',
+    };
+  }
+
+  // A page can translate a server failure into one human message and throw it
+  // as a plain Error; keep that message instead of hiding it behind the generic.
+  if (error instanceof Error && error.message) {
+    return {
+      code: 'ERROR',
+      message: error.message,
     };
   }
 
   // Generic fallback
   return {
     code: 'UNKNOWN_ERROR',
-    message:
-      error instanceof Error ? error.message : 'An unexpected error occurred. Please try again.',
+    message: 'An unexpected error occurred. Please try again.',
   };
 }

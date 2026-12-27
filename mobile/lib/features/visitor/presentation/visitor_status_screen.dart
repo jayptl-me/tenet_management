@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -6,6 +6,8 @@ import 'package:go_router/go_router.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../shared/widgets/portal_widgets.dart';
 import 'visitor_home_screen.dart';
+import '../../../core/utils/user_error_message.dart';
+import '../../../core/widgets/toast.dart';
 
 class VisitorStatusScreen extends ConsumerStatefulWidget {
   const VisitorStatusScreen({super.key, this.visitorId});
@@ -69,7 +71,7 @@ class _VisitorStatusScreenState extends ConsumerState<VisitorStatusScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString().replaceFirst('Exception: ', '');
+        _error = userErrorMessage(e);
         _loading = false;
         _visitor = null;
       });
@@ -94,21 +96,19 @@ class _VisitorStatusScreenState extends ConsumerState<VisitorStatusScreen> {
       }
       await _load(id);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              action == 'arrive'
-                  ? 'Visitor marked as arrived'
-                  : action == 'depart'
-                      ? 'Visitor marked as departed'
-                      : 'Visitor pass cancelled',
-            ),
-          ),
+        Toast.show(
+          context,
+          action == 'arrive'
+              ? 'Visitor marked as arrived'
+              : action == 'depart'
+                  ? 'Visitor marked as departed'
+                  : 'Visitor pass cancelled',
+          type: ToastType.success,
         );
       }
     } catch (e) {
       if (!mounted) return;
-      setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
+      setState(() => _error = userErrorMessage(e));
     } finally {
       if (mounted) setState(() => _actionLoading = false);
     }
@@ -122,10 +122,17 @@ class _VisitorStatusScreenState extends ConsumerState<VisitorStatusScreen> {
         _visitor?['name']?.toString() ??
         'Visitor';
     final id = _visitor?['_id']?.toString() ?? widget.visitorId ?? '';
-    final passCode = id.length > 6 ? id.substring(id.length - 6).toUpperCase() : id.toUpperCase();
-    final tenant = _visitor?['tenantId'] is Map ? _visitor!['tenantId'] as Map : null;
-    final hostName = tenant?['user'] is Map ? tenant!['user']['name']?.toString() : null;
-    final hostRoom = tenant?['room'] is Map ? tenant!['room']['roomNumber']?.toString() : null;
+    final passCode = id.length > 6
+        ? id.substring(id.length - 6).toUpperCase()
+        : id.toUpperCase();
+    final tenant = _visitor?['tenant'] is Map
+        ? _visitor!['tenant'] as Map
+        : (_visitor?['tenantId'] is Map ? _visitor!['tenantId'] as Map : null);
+    final hostName =
+        tenant?['user'] is Map ? tenant!['user']['name']?.toString() : null;
+    final hostRoom = tenant?['room'] is Map
+        ? tenant!['room']['roomNumber']?.toString()
+        : null;
 
     return ListView(
       padding: const EdgeInsets.all(16),
@@ -141,42 +148,53 @@ class _VisitorStatusScreenState extends ConsumerState<VisitorStatusScreen> {
                   ?.copyWith(fontWeight: FontWeight.w800),
             ),
             OutlinedButton.icon(
-              onPressed: () => context.go('/tenant/visitors'),
+              onPressed: () => context.go('/visitor'),
               icon: const Icon(Icons.people_outline, size: 16),
               label: const Text('All visitors'),
             ),
           ],
         ),
         const SizedBox(height: 12),
-        Row(
-          children: [
-            Expanded(
-              child: TextField(
-                controller: _idController,
-                decoration: const InputDecoration(
-                  labelText: 'Visitor ID',
-                  hintText: 'Paste visitor record ID',
-                  prefixIcon: Icon(Icons.tag, size: 18),
-                ),
-              ),
+        TextField(
+          controller: _idController,
+          decoration: const InputDecoration(
+            labelText: 'Visitor ID',
+            hintText: 'Paste visitor record ID',
+            prefixIcon: Icon(Icons.tag, size: 18),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Align(
+          alignment: Alignment.centerRight,
+          child: FilledButton(
+            style: FilledButton.styleFrom(
+              minimumSize: const Size(112, 38),
+              padding: const EdgeInsets.symmetric(horizontal: 18),
             ),
-            const SizedBox(width: 8),
-            FilledButton(
-              onPressed: _loading
-                  ? null
-                  : () {
-                      final inputId = _idController.text.trim();
-                      if (inputId.isEmpty) return;
+            onPressed: _loading
+                ? null
+                : () {
+                    final inputId = _idController.text.trim();
+                    if (inputId.isEmpty) return;
+                    if (inputId != widget.visitorId) {
                       context.go('/visitor/status?id=$inputId');
+                    } else {
                       _load(inputId);
-                    },
-              child: const Text('Load'),
-            ),
-          ],
+                    }
+                  },
+            child: const Text('Load'),
+          ),
         ),
         const SizedBox(height: 16),
         if (_error != null) ...[
-          ErrorBanner(message: _error!),
+          ErrorBanner(
+            message: _error!,
+            onRetry: () {
+              final id = _idController.text.trim();
+              if (id.isEmpty) return;
+              _load(id);
+            },
+          ),
           const SizedBox(height: 12),
         ],
         if (_loading) const SkeletonBlock(height: 240),
@@ -204,13 +222,13 @@ class _VisitorStatusScreenState extends ConsumerState<VisitorStatusScreen> {
                           Icon(Icons.badge_outlined,
                               color: cs.primary, size: 20),
                           const SizedBox(width: 6),
-                          const Text(
+                          Text(
                             'DIGITAL VISITOR PASS',
                             style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w900,
                               letterSpacing: 1.1,
-                              color: AppTheme.muted,
+                              color: AppTheme.tokensOf(context).muted,
                             ),
                           ),
                         ],
@@ -245,11 +263,10 @@ class _VisitorStatusScreenState extends ConsumerState<VisitorStatusScreen> {
                               final text =
                                   'TENET VISITOR PASS\nPass Code: #$passCode\nVisitor: $name\nPhone: ${_visitor?['visitorPhone'] ?? _visitor?['phone'] ?? '--'}\nPurpose: ${_visitor?['purpose'] ?? 'Visit'}\nHost: ${hostName ?? 'Tenant'}${hostRoom != null ? ' (Room $hostRoom)' : ''}\nStatus: ${status.toUpperCase()}';
                               Clipboard.setData(ClipboardData(text: text));
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content:
-                                      Text('Visitor pass copied to clipboard'),
-                                ),
+                              Toast.show(
+                                context,
+                                'Visitor pass copied to clipboard',
+                                type: ToastType.success,
                               );
                             },
                           ),
@@ -310,12 +327,16 @@ class _VisitorStatusScreenState extends ConsumerState<VisitorStatusScreen> {
                     ),
                     child: Column(
                       children: [
-                        _passRow('Purpose', _visitor?['purpose']?.toString() ?? 'Visit'),
-                        _passRow('Expected Arrival', formatDate(_visitor?['expectedArrival'])),
+                        _passRow('Purpose',
+                            _visitor?['purpose']?.toString() ?? 'Visit'),
+                        _passRow('Expected Arrival',
+                            formatDate(_visitor?['expectedArrival'])),
                         if (_visitor?['actualArrival'] != null)
-                          _passRow('Checked In', formatDate(_visitor?['actualArrival'])),
+                          _passRow('Checked In',
+                              formatDate(_visitor?['actualArrival'])),
                         if (_visitor?['actualDeparture'] != null)
-                          _passRow('Checked Out', formatDate(_visitor?['actualDeparture'])),
+                          _passRow('Checked Out',
+                              formatDate(_visitor?['actualDeparture'])),
                         if (hostName != null || hostRoom != null)
                           _passRow(
                             'Host Resident',
@@ -327,29 +348,67 @@ class _VisitorStatusScreenState extends ConsumerState<VisitorStatusScreen> {
                   const SizedBox(height: 16),
                   // Lifecycle actions
                   if (status == 'expected') ...[
-                    Row(
-                      children: [
-                        Expanded(
-                          child: FilledButton.icon(
-                            onPressed: _actionLoading ? null : () => _action('arrive'),
-                            icon: const Icon(Icons.login),
-                            label: Text(_actionLoading ? 'Updating...' : 'Mark arrived'),
-                          ),
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: Theme.of(context)
+                            .colorScheme
+                            .surfaceContainerHighest
+                            .withValues(alpha: 0.45),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: const Text(
+                        'The front desk or PG manager will mark arrival and departure after verifying this pass.',
+                        style: TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(156, 38),
+                          padding: const EdgeInsets.symmetric(horizontal: 14),
                         ),
-                        const SizedBox(width: 10),
-                        OutlinedButton.icon(
-                          onPressed: _actionLoading ? null : () => _action('cancel'),
-                          icon: const Icon(Icons.cancel_outlined),
-                          label: const Text('Cancel pass'),
-                        ),
-                      ],
+                        onPressed:
+                            _actionLoading ? null : () => _action('cancel'),
+                        icon: const Icon(Icons.cancel_outlined),
+                        label: Text(
+                            _actionLoading ? 'Cancelling...' : 'Cancel pass'),
+                      ),
                     ),
                   ],
                   if (status == 'arrived')
-                    FilledButton.icon(
-                      onPressed: _actionLoading ? null : () => _action('depart'),
-                      icon: const Icon(Icons.logout),
-                      label: Text(_actionLoading ? 'Updating...' : 'Mark departed'),
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: Theme.of(context)
+                            .colorScheme
+                            .surfaceContainerHighest
+                            .withValues(alpha: 0.45),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: const Text(
+                        'This visitor is on premises. The front desk or PG manager will mark departure.',
+                        style: TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                  if (status == 'departed' || status == 'cancelled')
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: Theme.of(context)
+                            .colorScheme
+                            .surfaceContainerHighest
+                            .withValues(alpha: 0.45),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text(
+                        status == 'departed'
+                            ? 'This visit is complete. Arrival and departure were verified by the front desk or PG manager.'
+                            : 'This visitor pass is cancelled. Contact the PG manager if this was a mistake.',
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
                     ),
                 ],
               ),
@@ -376,9 +435,9 @@ class _VisitorStatusScreenState extends ConsumerState<VisitorStatusScreen> {
         children: [
           Text(
             label,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 13,
-              color: AppTheme.muted,
+              color: AppTheme.tokensOf(context).muted,
               fontWeight: FontWeight.w600,
             ),
           ),

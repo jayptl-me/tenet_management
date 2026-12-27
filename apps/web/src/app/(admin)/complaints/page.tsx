@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useCallback, useMemo, Suspense } from 'react';
+import { useState, useCallback, useMemo, useRef, Suspense } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   Plus,
@@ -8,7 +8,6 @@ import {
   Columns3,
   Loader2,
   MessageSquareWarning,
-  Download,
   Search,
   AlertCircle,
   Clock,
@@ -16,12 +15,18 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import { api } from '@/lib/api';
+import {
+  downloadCsvExport,
+  formatExportResultMessage,
+  isExportAbortError,
+} from '@/lib/exportDownload';
 import { parseApiError } from '@/lib/errorParser';
 import { errorMessage } from '@/lib/query';
 import { useApiBodyQuery, useApiQuery } from '@/hooks/useApiQuery';
 import { DataTable } from '@/components/ui/DataTable';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
 import { Button } from '@/components/ui/Button';
+import { ExportCsvButton } from '@/components/ui/ExportCsvButton';
 import { DateRangePicker } from '@/components/ui/DateRangePicker';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
@@ -33,6 +38,12 @@ import { ErrorBanner } from '@/components/ui/ErrorBanner';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { HeatmapCalendar } from '@/components/ui/HeatmapCalendar';
 import { useSSE } from '@/hooks/useSSE';
+import {
+  useUrlSearch,
+  useUrlState,
+  useUrlStateWriter,
+  readUrlDateRange,
+} from '@/hooks/useUrlState';
 import type { DataTableColumn } from '@/components/ui/DataTable';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
@@ -46,7 +57,7 @@ import {
 } from '@dnd-kit/core';
 import { useDraggable, useDroppable } from '@dnd-kit/core';
 import { QuickResolveModal, type QuickResolveTarget } from '@/components/admin/QuickResolveModal';
-import { toast } from 'sonner';
+import { toast } from '@/components/ui/Toast';
 
 // ── Types ──────────────────────────────────────────────
 
@@ -86,28 +97,6 @@ interface ComplaintsListBody {
   meta: { total: number };
 }
 
-/**
- * Deep-linked date filters: `?date=` pins both ends, otherwise `fromDate` /
- * `toDate` are read independently (invalid values are ignored).
- */
-function readUrlDates(params: URLSearchParams): { fromDate: string; toDate: string } {
-  const isDate = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v);
-  const dateParam = params.get('date') ?? '';
-  const fromParam = params.get('fromDate') ?? '';
-  const toParam = params.get('toDate') ?? '';
-
-  if (isDate(dateParam)) {
-    return { fromDate: dateParam, toDate: dateParam };
-  }
-  if (isDate(fromParam)) {
-    return { fromDate: fromParam, toDate: isDate(toParam) ? toParam : fromParam };
-  }
-  if (isDate(toParam)) {
-    return { fromDate: '', toDate: toParam };
-  }
-  return { fromDate: '', toDate: '' };
-}
-
 const KANBAN_STATUSES = ['open', 'in_progress', 'resolved', 'dismissed'] as const;
 
 const kanbanMeta: Record<string, { label: string; color: string }> = {
@@ -133,6 +122,7 @@ const CATEGORY_OPTIONS = [
   { value: '', label: 'All Categories' },
   { value: 'wifi', label: 'Wi-Fi' },
   { value: 'water', label: 'Water' },
+  { value: 'geyser', label: 'Geyser' },
   { value: 'electricity', label: 'Electricity' },
   { value: 'food_quality', label: 'Food Quality' },
   { value: 'cleaning_room', label: 'Cleaning (Room)' },
@@ -152,14 +142,22 @@ const PRIORITY_OPTIONS = [
   { value: 'urgent', label: 'Urgent' },
 ];
 
-function sanitizeCSVValue(val: unknown): string {
-  if (val === null || val === undefined) return '""';
-  let str = String(val);
-  if (/^[=+\-@\t\r]/.test(str)) {
-    str = `'${str}`;
-  }
-  return `"${str.replace(/"/g, '""')}"`;
-}
+const STATUS_OPTIONS = [
+  { value: '', label: 'All Statuses' },
+  { value: 'open', label: 'Open' },
+  { value: 'in_progress', label: 'In Progress' },
+  { value: 'resolved', label: 'Resolved' },
+  { value: 'dismissed', label: 'Dismissed' },
+];
+
+/**
+ * The values each filter may take in the address bar. A parameter outside the
+ * list is ignored, so a broken link leaves the list unfiltered instead of
+ * filtering it down to nothing.
+ */
+const STATUS_FILTERS = STATUS_OPTIONS.map((option) => option.value).filter((v) => v !== '');
+const CATEGORY_FILTERS = CATEGORY_OPTIONS.map((option) => option.value).filter((v) => v !== '');
+const PRIORITY_FILTERS = PRIORITY_OPTIONS.map((option) => option.value).filter((v) => v !== '');
 
 // ── Kanban Sub-Components ───────────────────────────────
 
@@ -183,7 +181,7 @@ function KanbanColumn({
   return (
     <div
       ref={setNodeRef}
-      className={`min-h-[200px] rounded-(--radius-xl) border border-(--border-color) bg-(--color-card-bg) shadow-(--shadow-card) transition-all duration-(--transition-duration) ${isOver ? 'scale-[1.01] ring-2 ring-(--color-brand-500) ring-offset-2 ring-offset-(--focus-ring-offset-bg)' : ''}`}
+      className={`min-h-50 rounded-(--radius-xl) border border-(--border-color) bg-(--color-card-bg) shadow-(--shadow-card) transition-all duration-(--transition-duration) ${isOver ? 'scale-[1.01] ring-2 ring-(--color-brand-500) ring-offset-2 ring-offset-(--focus-ring-offset-bg)' : ''}`}
     >
       <div
         className={`border-b-[length:var(--bw-strong)] border-b-(--border-color) px-4 py-3 ${meta.color} rounded-t-md`}
@@ -197,7 +195,7 @@ function KanbanColumn({
           </span>
         </div>
       </div>
-      <div className="max-h-[500px] space-y-2 overflow-y-auto p-3">
+      <div className="max-h-125 space-y-2 overflow-y-auto p-3">
         {complaints.length === 0 ? (
           <p className="py-6 text-center text-xs text-(--color-text-muted)">No complaints</p>
         ) : (
@@ -242,7 +240,7 @@ function KanbanCard({
       }`}
     >
       <div className="flex items-start justify-between gap-2">
-        <p className="font-display line-clamp-2 text-xs font-bold text-(--color-text-primary) group-hover:text-(--color-brand-500)">
+        <p className="font-display line-clamp-2 text-xs font-bold text-(--color-text-primary) group-hover:text-(--color-brand-600)">
           {complaint.title}
         </p>
         <StatusBadge
@@ -285,19 +283,40 @@ function ComplaintsContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const queryClient = useQueryClient();
-  const urlDates = readUrlDates(searchParams);
+
+  // The filters live in the address bar: a triage link lands filtered, and the
+  // view can be shared, bookmarked and cited.
+  const statusState = useUrlState<string>('status', { defaultValue: '', allowed: STATUS_FILTERS });
+  const categoryState = useUrlState<string>('category', {
+    defaultValue: '',
+    allowed: CATEGORY_FILTERS,
+  });
+  const priorityState = useUrlState<string>('priority', {
+    defaultValue: '',
+    allowed: PRIORITY_FILTERS,
+  });
+  const searchState = useUrlSearch('search');
+  const { write: writeUrl } = useUrlStateWriter();
+
+  const searchFilter = searchState.value;
+  const statusFilter = statusState.value;
+  const categoryFilter = categoryState.value;
+  const priorityFilter = priorityState.value;
+
+  const urlDates = readUrlDateRange(searchParams);
+  const fromDate = urlDates.fromDate;
+  const toDate = urlDates.toDate;
+
   const [page, setPage] = useState(1);
-  const [perPage, setPerPage] = useState(20);
-  const [searchFilter, setSearchFilter] = useState('');
-  const [statusFilter, setStatusFilter] = useState('');
-  const [categoryFilter, setCategoryFilter] = useState('');
-  const [priorityFilter, setPriorityFilter] = useState('');
-  const [fromDate, setFromDate] = useState(urlDates.fromDate);
-  const [toDate, setToDate] = useState(urlDates.toDate);
+  const [perPage, setPerPage] = useState(25);
   const [viewMode, setViewMode] = useState<ViewMode>('table');
+  const [densityOpen, setDensityOpen] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
+  const exportAbortRef = useRef<AbortController | null>(null);
   // Mutation (delete/export/quick-resolve) failures; list failures come from the queries.
   const [error, setError] = useState('');
+  // Outcome of the last write, as reported by the office.
+  const [writeResult, setWriteResult] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<ComplaintRow | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [activeDragId, setActiveDragId] = useState<string | null>(null);
@@ -322,7 +341,10 @@ function ComplaintsContent() {
   if (fromDate) kanbanParams.set('fromDate', fromDate);
   if (toDate) kanbanParams.set('toDate', toDate);
 
-  const { data: statsBody } = useApiQuery<ComplaintStats>(COMPLAINTS_STATS_KEY, 'complaints/stats');
+  const { data: statsBody, error: statsError } = useApiQuery<ComplaintStats>(
+    COMPLAINTS_STATS_KEY,
+    'complaints/stats',
+  );
 
   const tableQuery = useApiBodyQuery<ComplaintsListBody>(
     [
@@ -362,6 +384,9 @@ function ComplaintsContent() {
   const total = activeQuery.data?.meta.total ?? 0;
   const isLoading = activeQuery.isPending;
   const fetchErrorMessage = errorMessage(activeQuery.error);
+  const listReadFailed = fetchErrorMessage !== '';
+  const statsErrorMessage = errorMessage(statsError);
+  const statsUnavailable = statsErrorMessage !== '';
   const stats = statsBody ?? null;
 
   const handleQuickResolve = async (
@@ -370,15 +395,20 @@ function ComplaintsContent() {
     adminNotes: string,
   ) => {
     try {
-      await api
+      const res = await api
         .put(`complaints/${id}/status`, {
           json: { status, adminNotes },
         })
-        .json();
-      toast.success(`Complaint marked as ${status.replace(/_/g, ' ')}`);
+        .json<{ success: boolean; data?: { status?: string } }>();
       setQuickResolveTarget(null);
       setError('');
-      void queryClient.invalidateQueries({ queryKey: COMPLAINTS_KEY });
+      // Re-read the office: the list, the stat cards and the status badges
+      // below then show the office's own state.
+      await queryClient.invalidateQueries({ queryKey: COMPLAINTS_KEY });
+      const serverStatus = res.data?.status ?? status;
+      setWriteResult(
+        `Status saved. The office now reports this complaint as "${serverStatus.replace(/_/g, ' ')}".`,
+      );
     } catch (err) {
       toast.error((await parseApiError(err)).message);
     }
@@ -402,76 +432,42 @@ function ComplaintsContent() {
     ),
   );
 
+  const handleCancelExport = () => {
+    exportAbortRef.current?.abort();
+  };
+
   const handleExportCSV = async () => {
+    const controller = new AbortController();
+    exportAbortRef.current = controller;
     setIsExporting(true);
     setError('');
     try {
-      const params = new URLSearchParams();
-      params.set('limit', '500');
-      if (searchFilter.trim()) params.set('search', searchFilter.trim());
-      if (statusFilter) params.set('status', statusFilter);
-      if (categoryFilter) params.set('category', categoryFilter);
-      if (priorityFilter) params.set('priority', priorityFilter);
+      const exportParams = new URLSearchParams();
+      if (searchFilter.trim()) exportParams.set('search', searchFilter.trim());
+      if (statusFilter) exportParams.set('status', statusFilter);
+      if (categoryFilter) exportParams.set('category', categoryFilter);
+      if (priorityFilter) exportParams.set('priority', priorityFilter);
+      if (fromDate) exportParams.set('fromDate', fromDate);
+      if (toDate) exportParams.set('toDate', toDate);
 
-      const res = await api.get(`complaints?${params.toString()}`).json<{
-        success: boolean;
-        data: ComplaintRow[];
-      }>();
+      const result = await downloadCsvExport({
+        resource: 'complaints',
+        profile: 'summary',
+        params: exportParams,
+        signal: controller.signal,
+      });
 
-      const rows = res.data ?? [];
-      const headers = [
-        'ID',
-        'Title',
-        'Tenant',
-        'Room',
-        'Bed',
-        'Floor',
-        'Category',
-        'Priority',
-        'Status',
-        'Admin Notes',
-        'Created At',
-        'Resolved At',
-      ];
-
-      const csvLines = [
-        headers.map(sanitizeCSVValue).join(','),
-        ...rows.map((row) =>
-          [
-            row._id,
-            row.title,
-            row.tenant?.user?.name ?? '',
-            row.tenant?.room?.roomNumber ?? '',
-            row.tenant?.bedId ?? '',
-            row.tenant?.room?.floor?.label ?? '',
-            row.category,
-            row.priority,
-            row.status,
-            row.adminNotes ?? '',
-            row.createdAt,
-            row.resolvedAt ?? '',
-          ]
-            .map(sanitizeCSVValue)
-            .join(','),
-        ),
-      ];
-
-      const csvContent = csvLines.join('\r\n');
-      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.setAttribute(
-        'download',
-        `complaints-export-${new Date().toISOString().slice(0, 10)}.csv`,
-      );
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
+      setWriteResult(formatExportResultMessage(result, 'complaints'));
     } catch (err) {
-      setError((await parseApiError(err)).message);
+      if (isExportAbortError(err)) {
+        setWriteResult('CSV export cancelled.');
+      } else {
+        setError((await parseApiError(err)).message);
+      }
     } finally {
+      if (exportAbortRef.current === controller) {
+        exportAbortRef.current = null;
+      }
       setIsExporting(false);
     }
   };
@@ -482,6 +478,7 @@ function ComplaintsContent() {
     try {
       await api.delete(`complaints/${deleteTarget._id}`).json();
       setDeleteTarget(null);
+      toast.success(`Archived complaint "${deleteTarget.title}".`);
       setError('');
       void queryClient.invalidateQueries({ queryKey: COMPLAINTS_KEY });
     } catch (err) {
@@ -516,6 +513,8 @@ function ComplaintsContent() {
     return counts;
   }, [complaints]);
 
+  // Mount-stable clock read (react/purity): the fallback must not recompute per render.
+  const [fallbackNow] = useState(() => new Date());
   const { heatmapYear, heatmapMonth } = useMemo(() => {
     const focus = /^\d{4}-\d{2}-\d{2}$/.test(fromDate)
       ? fromDate
@@ -529,9 +528,8 @@ function ComplaintsContent() {
         return { heatmapYear: parsedYear, heatmapMonth: parsedMonth };
       }
     }
-    const now = new Date();
-    return { heatmapYear: now.getFullYear(), heatmapMonth: now.getMonth() };
-  }, [fromDate, toDate]);
+    return { heatmapYear: fallbackNow.getFullYear(), heatmapMonth: fallbackNow.getMonth() };
+  }, [fromDate, toDate, fallbackNow]);
 
   const handleDragStart = (event: DragStartEvent) => {
     setActiveDragId(String(event.active.id));
@@ -567,7 +565,9 @@ function ComplaintsContent() {
           json: { status: newStatus },
         })
         .json();
-      void queryClient.invalidateQueries({ queryKey: COMPLAINTS_STATS_KEY });
+      // The optimistic move is provisional: re-read the office so the board
+      // shows the status the office actually stored.
+      void queryClient.invalidateQueries({ queryKey: COMPLAINTS_KEY });
     } catch {
       queryClient.setQueryData<ComplaintsListBody>(kanbanKey, (old) =>
         old
@@ -589,23 +589,34 @@ function ComplaintsContent() {
   );
 
   const handleClearFilters = () => {
-    setSearchFilter('');
-    setStatusFilter('');
-    setCategoryFilter('');
-    setPriorityFilter('');
-    setFromDate('');
-    setToDate('');
+    // One write, one address bar: writing the filters one by one would let a
+    // later write be built on an address bar that does not carry the earlier one.
+    searchState.cancel();
+    writeUrl({
+      search: null,
+      status: null,
+      category: null,
+      priority: null,
+      fromDate: null,
+      toDate: null,
+      date: null,
+    });
     setPage(1);
   };
 
   const handleStatusCardClick = (statusKey: string) => {
     if (statusFilter === statusKey) {
-      setStatusFilter('');
+      statusState.setValue('');
     } else {
-      setStatusFilter(statusKey);
+      statusState.setValue(statusKey);
       setViewMode('table');
     }
     setPage(1);
+  };
+
+  /** Writes the date range into the address bar. `?date=` is the alias it replaces. */
+  const handleDateRangeChange = (nextFrom: string, nextTo: string) => {
+    writeUrl({ fromDate: nextFrom || null, toDate: nextTo || null, date: null });
   };
 
   const columns: DataTableColumn<ComplaintRow>[] = [
@@ -652,6 +663,7 @@ function ComplaintsContent() {
           onView={() => router.push(`/complaints/${row._id}`)}
           onEdit={() => router.push(`/complaints/${row._id}/edit`)}
           onDelete={() => setDeleteTarget(row)}
+          deleteLabel="Archive"
           extra={
             row.status === 'open' || row.status === 'in_progress'
               ? [
@@ -675,7 +687,7 @@ function ComplaintsContent() {
           }
         />
       ),
-      className: 'w-[160px]',
+      className: 'w-40',
     },
   ];
 
@@ -713,15 +725,12 @@ function ComplaintsContent() {
               </button>
             </div>
 
-            <Button
-              variant="outline"
-              onClick={handleExportCSV}
-              loading={isExporting}
-              aria-label="Export complaints as CSV"
-            >
-              <Download className="mr-1.5 h-4 w-4" />
-              Export CSV
-            </Button>
+            <ExportCsvButton
+              exporting={isExporting}
+              onExport={() => void handleExportCSV()}
+              onCancel={handleCancelExport}
+              size="md"
+            />
 
             <Button
               onClick={() => router.push('/complaints/new')}
@@ -734,13 +743,22 @@ function ComplaintsContent() {
         }
       />
 
-      <ErrorBanner message={fetchErrorMessage || error} />
+      <ErrorBanner
+        message={fetchErrorMessage || statsErrorMessage || error}
+        onRetry={fetchErrorMessage ? () => void activeQuery.refetch() : undefined}
+      />
+
+      {writeResult && (
+        <div className="rounded-(--radius-lg) border border-(--border-color) bg-(--color-card-bg) px-4 py-3 text-xs font-semibold text-(--color-text-secondary)">
+          {writeResult}
+        </div>
+      )}
 
       {/* ── Top KPI StatCards Row ────────────────────── */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard
           title="Open Tickets"
-          value={stats?.byStatus.open ?? 0}
+          value={statsUnavailable || listReadFailed ? '—' : (stats?.byStatus.open ?? 0)}
           icon={<AlertCircle className="h-5 w-5" />}
           variant="warning"
           selected={statusFilter === 'open'}
@@ -748,7 +766,7 @@ function ComplaintsContent() {
         />
         <StatCard
           title="In Progress"
-          value={stats?.byStatus.in_progress ?? 0}
+          value={statsUnavailable || listReadFailed ? '—' : (stats?.byStatus.in_progress ?? 0)}
           icon={<Clock className="h-5 w-5" />}
           variant="brand"
           selected={statusFilter === 'in_progress'}
@@ -756,7 +774,7 @@ function ComplaintsContent() {
         />
         <StatCard
           title="Resolved"
-          value={stats?.byStatus.resolved ?? 0}
+          value={statsUnavailable || listReadFailed ? '—' : (stats?.byStatus.resolved ?? 0)}
           icon={<CheckCircle2 className="h-5 w-5" />}
           variant="success"
           selected={statusFilter === 'resolved'}
@@ -764,7 +782,7 @@ function ComplaintsContent() {
         />
         <StatCard
           title="Dismissed"
-          value={stats?.byStatus.dismissed ?? 0}
+          value={statsUnavailable || listReadFailed ? '—' : (stats?.byStatus.dismissed ?? 0)}
           icon={<MessageSquareWarning className="h-5 w-5" />}
           variant="default"
           selected={statusFilter === 'dismissed'}
@@ -792,7 +810,7 @@ function ComplaintsContent() {
                   type="button"
                   aria-pressed={active}
                   onClick={() => {
-                    setCategoryFilter(active ? '' : cat);
+                    categoryState.setValue(active ? '' : cat);
                     setPage(1);
                   }}
                   className={
@@ -818,12 +836,12 @@ function ComplaintsContent() {
       {/* ── Multi-Attribute Filter Bar ──────────────── */}
       <div className="flex flex-col gap-3 rounded-(--radius-lg) border border-(--border-color) bg-(--color-card-bg) p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-1 flex-col gap-3 sm:flex-row sm:items-center">
-          <div className="relative min-w-[220px] flex-1">
+          <div className="relative min-w-55 flex-1">
             <Input
               placeholder="Search title, description, or tenant..."
-              value={searchFilter}
+              value={searchState.text}
               onChange={(e) => {
-                setSearchFilter(e.target.value);
+                searchState.onChange(e.target.value);
                 setPage(1);
               }}
               leftIcon={<Search className="h-4 w-4 text-(--color-text-muted)" />}
@@ -832,19 +850,13 @@ function ComplaintsContent() {
           </div>
 
           <Select
-            options={[
-              { value: '', label: 'All Statuses' },
-              { value: 'open', label: 'Open' },
-              { value: 'in_progress', label: 'In Progress' },
-              { value: 'resolved', label: 'Resolved' },
-              { value: 'dismissed', label: 'Dismissed' },
-            ]}
+            options={STATUS_OPTIONS}
             value={statusFilter}
             onChange={(e) => {
-              setStatusFilter(e.target.value);
+              statusState.setValue(e.target.value);
               setPage(1);
             }}
-            className="sm:w-[160px]"
+            className="sm:w-40"
             aria-label="Filter by status"
           />
 
@@ -852,10 +864,10 @@ function ComplaintsContent() {
             options={CATEGORY_OPTIONS}
             value={categoryFilter}
             onChange={(e) => {
-              setCategoryFilter(e.target.value);
+              categoryState.setValue(e.target.value);
               setPage(1);
             }}
-            className="sm:w-[180px]"
+            className="sm:w-45"
             aria-label="Filter by category"
           />
 
@@ -863,7 +875,7 @@ function ComplaintsContent() {
             options={PRIORITY_OPTIONS}
             value={priorityFilter}
             onChange={(e) => {
-              setPriorityFilter(e.target.value);
+              priorityState.setValue(e.target.value);
               setPage(1);
             }}
             className="sm:w-[150px]"
@@ -874,14 +886,14 @@ function ComplaintsContent() {
             fromDate={fromDate}
             toDate={toDate}
             onFromChange={(value) => {
-              setFromDate(value);
+              handleDateRangeChange(value, toDate);
               setPage(1);
             }}
             onToChange={(value) => {
-              setToDate(value);
+              handleDateRangeChange(fromDate, value);
               setPage(1);
             }}
-            className="sm:w-[320px] sm:shrink-0"
+            className="sm:w-80 sm:shrink-0"
           />
         </div>
 
@@ -899,29 +911,40 @@ function ComplaintsContent() {
         )}
       </div>
 
-      <div className="rounded-(--radius-lg) border border-(--border-color) bg-(--color-card-bg) p-4 shadow-sm">
-        <div className="mb-2">
-          <h3 className="font-display text-sm font-bold text-(--color-text-primary)">
-            Complaint density
-          </h3>
-          <p className="text-xs text-(--color-text-muted)">
-            Filings per day from the loaded results. Select a day to filter the list.
-          </p>
-        </div>
-        <div className="flex justify-center">
-          <HeatmapCalendar
-            data={complaintDensity}
-            year={heatmapYear}
-            month={heatmapMonth}
-            colorScale="danger"
-            size={14}
-            onDayClick={(date) => {
-              setFromDate(date);
-              setToDate(date);
-              setPage(1);
-            }}
-          />
-        </div>
+      <div className="rounded-(--radius-lg) border border-(--border-color) bg-(--color-card-bg) px-4 py-3 shadow-sm">
+        <button
+          type="button"
+          onClick={() => setDensityOpen((open) => !open)}
+          className="flex w-full items-center justify-between gap-3 text-left"
+          aria-expanded={densityOpen}
+        >
+          <span>
+            <span className="font-display block text-sm font-bold text-(--color-text-primary)">
+              Complaint density
+            </span>
+            <span className="text-xs text-(--color-text-muted)">
+              Filings per day from the loaded results. Open the calendar to filter one day.
+            </span>
+          </span>
+          <span className="text-xs font-bold text-(--color-brand-600)">
+            {densityOpen ? 'Hide calendar' : 'Show calendar'}
+          </span>
+        </button>
+        {densityOpen && (
+          <div className="mt-3 flex justify-center border-t border-(--border-color) pt-3">
+            <HeatmapCalendar
+              data={complaintDensity}
+              year={heatmapYear}
+              month={heatmapMonth}
+              colorScale="danger"
+              size={14}
+              onDayClick={(date) => {
+                handleDateRangeChange(date, date);
+                setPage(1);
+              }}
+            />
+          </div>
+        )}
       </div>
 
       {viewMode === 'table' ? (
@@ -942,20 +965,22 @@ function ComplaintsContent() {
             },
           }}
           emptyState={
-            <EmptyState
-              icon={<MessageSquareWarning className="h-12 w-12" />}
-              title="No complaints found"
-              description={
-                hasActiveFilters
-                  ? 'No complaints match the selected filters. Try clearing filters.'
-                  : 'File your first complaint to get started'
-              }
-              action={
-                hasActiveFilters
-                  ? { label: 'Reset Filters', onClick: handleClearFilters }
-                  : { label: 'New Complaint', onClick: () => router.push('/complaints/new') }
-              }
-            />
+            listReadFailed ? null : (
+              <EmptyState
+                icon={<MessageSquareWarning className="h-12 w-12" />}
+                title="No complaints found"
+                description={
+                  hasActiveFilters
+                    ? 'No complaints match the selected filters. Try clearing filters.'
+                    : 'File your first complaint to get started'
+                }
+                action={
+                  hasActiveFilters
+                    ? { label: 'Reset Filters', onClick: handleClearFilters }
+                    : { label: 'New Complaint', onClick: () => router.push('/complaints/new') }
+                }
+              />
+            )
           }
           mobileCardRenderer={(row) => (
             <div className="space-y-2">
@@ -978,6 +1003,7 @@ function ComplaintsContent() {
                   onView={() => router.push(`/complaints/${row._id}`)}
                   onEdit={() => router.push(`/complaints/${row._id}/edit`)}
                   onDelete={() => setDeleteTarget(row)}
+                  deleteLabel="Archive"
                   extra={
                     row.status === 'open' || row.status === 'in_progress'
                       ? [
@@ -1055,8 +1081,9 @@ function ComplaintsContent() {
 
       <ConfirmModal
         open={!!deleteTarget}
-        title="Delete Complaint"
-        message={`Are you sure you want to delete "${deleteTarget?.title}"? This action cannot be undone.`}
+        title="Archive Complaint"
+        message={`Archive "${deleteTarget?.title}"? The complaint leaves the resident's active list and stays on file for the office.`}
+        confirmLabel="Archive complaint"
         loading={deleting}
         onConfirm={handleDelete}
         onCancel={() => setDeleteTarget(null)}

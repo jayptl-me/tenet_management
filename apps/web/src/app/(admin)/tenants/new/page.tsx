@@ -1,9 +1,10 @@
 'use client';
 
+import { formatCurrency } from '@/lib/format';
 import { useState, useEffect, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useForm, Controller, useWatch } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
+import { zodResolver } from '@/lib/zodResolver';
 import { z } from 'zod';
 import {
   Shield,
@@ -14,10 +15,17 @@ import {
   CalendarDays,
   Banknote,
   Building,
+  Info,
+  CheckCircle2,
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { parseApiError } from '@/lib/errorParser';
-import { normalizeInPhone, isValidInPhone } from '@/lib/phone';
+import {
+  normalizePhone,
+  isValidPhone,
+  getRegionalPhonePlaceholder,
+  getRegionalPhoneError,
+} from '@/lib/phone';
 import { Input } from '@/components/ui/Input';
 import { DatePicker } from '@/components/ui/DatePicker';
 import { Select } from '@/components/ui/Select';
@@ -48,7 +56,7 @@ const schema = z.object({
   phone: z
     .string()
     .min(10, 'Phone is required')
-    .refine((v) => isValidInPhone(v), 'Must be a valid Indian mobile (+91...)'),
+    .refine((v) => isValidPhone(v), getRegionalPhoneError()),
   roomId: z.string().min(1, 'Room is required'),
   bedId: z.string().min(1, 'Bed is required'),
   moveInDate: z.string().min(1, 'Move-in date is required'),
@@ -62,7 +70,7 @@ const schema = z.object({
     .string()
     .optional()
     .or(z.literal(''))
-    .refine((v) => !v || isValidInPhone(v), 'Must be a valid Indian mobile (+91...)'),
+    .refine((v) => !v || isValidPhone(v), getRegionalPhoneError()),
   emergencyRelation: z.string().optional(),
   fatherOrSpouseName: z.string().optional(),
   dob: z.string().optional(),
@@ -94,7 +102,7 @@ function TenantForm() {
   const prefilledBedId = searchParams.get('bedId') || '';
 
   const afterCreateHref = enquiryId ? `/enquiries/${enquiryId}` : '/tenants';
-  const todayDate = new Date().toISOString().split('T')[0];
+  const [todayDate] = useState(() => new Date().toISOString().split('T')[0]);
 
   const {
     register,
@@ -119,7 +127,8 @@ function TenantForm() {
       emergencyRelation: '',
     },
   });
-
+  const watchedMoveInDate = useWatch({ control, name: 'moveInDate' }) ?? '';
+  const watchedDob = useWatch({ control, name: 'dob' }) ?? '';
   const roomIdWatch = useWatch({ control, name: 'roomId' });
   const bedIdWatch = useWatch({ control, name: 'bedId' });
   const moveInDateWatch = useWatch({ control, name: 'moveInDate' });
@@ -159,11 +168,33 @@ function TenantForm() {
   };
 
   useEffect(() => {
-    if (prefilledRoomId) {
-      void onRoomChange(prefilledRoomId, prefilledBedId);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [prefilledRoomId, prefilledBedId]);
+    if (!prefilledRoomId) return;
+    let cancelled = false;
+    api
+      .get(`rooms/${prefilledRoomId}`)
+      .json<{ success: boolean; data: RoomOptionPassport }>()
+      .then((res) => {
+        if (cancelled) return;
+        const room = res.data;
+        setSelectedRoom(room);
+        if (room.monthlyRent) {
+          setValue('monthlyRent', room.monthlyRent);
+          const currentDeposit = getValues('depositPaid');
+          if (!currentDeposit || currentDeposit === 0) {
+            setValue('depositPaid', room.monthlyRent);
+          }
+        }
+        if (prefilledBedId) {
+          setValue('bedId', prefilledBedId);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setSelectedRoom(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [prefilledRoomId, prefilledBedId, setValue, getValues]);
 
   const onSubmit = async (data: FormData) => {
     setSubmitError('');
@@ -191,7 +222,7 @@ function TenantForm() {
       const payload: Record<string, unknown> = {
         name: data.name.trim(),
         email: data.email.toLowerCase().trim(),
-        phone: normalizeInPhone(data.phone),
+        phone: normalizePhone(data.phone),
         roomId: data.roomId,
         bedId: data.bedId,
         moveInDate: new Date(`${data.moveInDate}T00:00:00.000Z`).toISOString(),
@@ -201,7 +232,7 @@ function TenantForm() {
         emergencyContact: hasEmergency
           ? {
               name: data.emergencyName!.trim(),
-              phone: normalizeInPhone(data.emergencyPhone),
+              phone: normalizePhone(data.emergencyPhone),
               relation: data.emergencyRelation!.trim(),
             }
           : undefined,
@@ -253,7 +284,7 @@ function TenantForm() {
       description="Onboard a new resident and assign to a verified room bed slot"
       backHref="/tenants"
       error={submitError}
-      maxWidth="full"
+      maxWidth="form"
     >
       <form onSubmit={handleSubmit(onSubmit)}>
         <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
@@ -277,8 +308,8 @@ function TenantForm() {
                       </span>
                     </div>
                     <p className="text-xs text-(--color-brand-700)">
-                      {selectedRoom.floor?.label ?? 'Floor'} · ₹
-                      {selectedRoom.monthlyRent?.toLocaleString()}/mo · {selectedRoom.sharingType}{' '}
+                      {selectedRoom.floor?.label ?? 'Floor'} ·{' '}
+                      {formatCurrency(selectedRoom.monthlyRent)}/mo · {selectedRoom.sharingType}{' '}
                       Sharing
                     </p>
                   </div>
@@ -333,13 +364,22 @@ function TenantForm() {
                   />
                   <Input
                     label="Mobile Phone"
-                    placeholder="+919876543210"
+                    placeholder={getRegionalPhonePlaceholder()}
                     error={err.phone?.message}
                     leftIcon={<Phone className="h-4 w-4" />}
                     required
                     {...register('phone')}
                   />
                 </FormGrid>
+                {/* The reachability rule, in one line. The portal login, the
+                    temporary password and every message the office sends use
+                    this number, so a resident without one cannot be reached. */}
+                <p className="text-2xs flex items-start gap-1.5 font-medium text-(--color-text-secondary)">
+                  <Info className="mt-0.5 h-3 w-3 shrink-0 text-(--color-brand-600)" />
+                  {phoneWatch
+                    ? `The resident is reached on ${phoneWatch}. The office refuses an email or a phone another account already uses, and it sends no message: the office hands over the temporary password by hand.`
+                    : 'A mobile number is required: the portal login, the temporary password and every message the office sends use this number. A resident the office cannot reach is a resident it cannot settle in.'}
+                </p>
               </FormSection>
 
               {/* Section 2: Room & Bed Assignment */}
@@ -370,7 +410,7 @@ function TenantForm() {
                         }}
                         sublabelFn={(item) => {
                           const r = item as unknown as RoomOptionPassport;
-                          return `₹${r.monthlyRent?.toLocaleString()}/mo · ${r.sharingType} sharing`;
+                          return `${formatCurrency(r.monthlyRent)}/mo · ${r.sharingType} sharing`;
                         }}
                         dataPath="data"
                       />
@@ -403,7 +443,9 @@ function TenantForm() {
                     error={err.moveInDate?.message}
                     leftIcon={<CalendarDays className="h-4 w-4" />}
                     required
-                    {...register('moveInDate')}
+                    name="moveInDate"
+                    value={watchedMoveInDate}
+                    onChange={(value) => setValue('moveInDate', value, { shouldValidate: true })}
                   />
                   <div>
                     <Input
@@ -420,7 +462,7 @@ function TenantForm() {
                           onClick={() => setValue('depositPaid', selectedRoom.monthlyRent)}
                           className="text-3xs rounded bg-(--color-field-bg) px-1.5 py-0.5 font-semibold text-(--color-brand-600) hover:bg-(--color-brand-50)"
                         >
-                          1 Mo (₹{selectedRoom.monthlyRent.toLocaleString()})
+                          1 Mo ({formatCurrency(selectedRoom.monthlyRent)})
                         </button>
                         <button
                           type="button"
@@ -459,7 +501,7 @@ function TenantForm() {
                   />
                   <Input
                     label="Contact Phone"
-                    placeholder="+919876543210"
+                    placeholder={getRegionalPhonePlaceholder()}
                     error={err.emergencyPhone?.message}
                     {...register('emergencyPhone')}
                   />
@@ -487,9 +529,12 @@ function TenantForm() {
                   />
                   <DatePicker
                     label="Date of Birth"
+                    helperText="Used for age-aware attendance. Missing or under-18 residents need geofence proof and desk review."
                     error={err.dob?.message}
                     leftIcon={<CalendarDays className="h-4 w-4" />}
-                    {...register('dob')}
+                    name="dob"
+                    value={watchedDob}
+                    onChange={(value) => setValue('dob', value, { shouldValidate: true })}
                   />
                   <Select
                     label="Gender"
@@ -512,7 +557,7 @@ function TenantForm() {
                   <Input label="Native State" placeholder="State" {...register('permanentState')} />
                   <Input
                     label="Native Police Station"
-                    placeholder="Police Station jurisdiction"
+                    placeholder="Jurisdiction"
                     {...register('permanentPoliceStation')}
                   />
                 </FormGrid>
@@ -534,7 +579,7 @@ function TenantForm() {
           </div>
 
           {/* ── Right Column: Sticky Room & Lease Passport ──────── */}
-          <div className="lg:col-span-5 xl:col-span-4">
+          <div className="space-y-4 lg:col-span-5 xl:col-span-4">
             <TenantLeasePassport
               room={selectedRoom}
               selectedBedId={bedIdWatch}
@@ -544,6 +589,72 @@ function TenantForm() {
               tenantName={nameWatch}
               tenantPhone={phoneWatch}
             />
+
+            {/* What this save does. The office has to know what the office
+                will commit before it commits it, and what it will not do. */}
+            <div className="rounded-(--radius-xl) border border-(--border-color) bg-(--color-card-bg) p-5 shadow-(--shadow-card)">
+              <h3 className="font-display text-sm font-bold tracking-tight text-(--color-text-primary)">
+                What this save does
+              </h3>
+              <ul className="mt-3 space-y-2.5">
+                <li className="text-2xs flex items-start gap-2 font-medium text-(--color-text-secondary)">
+                  <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-(--color-success-600)" />
+                  <span>
+                    The office creates the portal login for the resident with a temporary password.
+                    The password is shown once, on this screen, and the office sends no message: the
+                    office hands it over.
+                  </span>
+                </li>
+                <li className="text-2xs flex items-start gap-2 font-medium text-(--color-text-secondary)">
+                  <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-(--color-success-600)" />
+                  <span>
+                    The bed you pick is marked occupied in that room and the room&apos;s occupancy
+                    count is updated. The office refuses a bed that is already taken, and it refuses
+                    a room that is not active.
+                  </span>
+                </li>
+                <li className="text-2xs flex items-start gap-2 font-medium text-(--color-text-secondary)">
+                  <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-(--color-success-600)" />
+                  <span>
+                    The resident record starts in house, with the move-in date you type and no
+                    move-out date. The bed is taken for the stay, not held on probation: it is freed
+                    by a check out, by a transfer from the resident&apos;s page, or by a delete.
+                  </span>
+                </li>
+                <li className="text-2xs flex items-start gap-2 font-medium text-(--color-text-secondary)">
+                  <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-(--color-success-600)" />
+                  <span>
+                    Nothing is billed. The first invoice is raised by the office from the monthly
+                    rent on this form, and the deposit is a record of what was taken, not a payment.
+                  </span>
+                </li>
+                {enquiryId ? (
+                  <li className="text-2xs flex items-start gap-2 font-medium text-(--color-text-secondary)">
+                    <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-(--color-success-600)" />
+                    <span>
+                      This resident came from an enquiry, so the office marks that enquiry converted
+                      and points it at the new resident.
+                    </span>
+                  </li>
+                ) : null}
+              </ul>
+
+              <div className="mt-4 border-t border-(--border-color) pt-3">
+                <p className="tracking-label text-2xs font-bold text-(--color-text-muted) uppercase">
+                  Still open before the resident is settled in
+                </p>
+                <ul className="text-2xs mt-2 space-y-1.5 font-medium text-(--color-text-secondary)">
+                  <li>The identity document and the photo are uploaded and verified.</li>
+                  <li>The office handed the temporary password over and the resident signed in.</li>
+                  <li>A guardian is linked, so there is somebody to call in an emergency.</li>
+                  <li>The first invoice of the month of arrival is raised.</li>
+                </ul>
+                <p className="text-2xs mt-2 font-medium text-(--color-text-muted)">
+                  The office holds the office back on none of these: they are the office&apos;s own
+                  steps, and the resident page shows the identity ones.
+                </p>
+              </div>
+            </div>
           </div>
         </div>
       </form>

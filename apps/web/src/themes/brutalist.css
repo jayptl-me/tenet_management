@@ -14,8 +14,9 @@
   --color-brand-300: #fcd34d;
   --color-brand-400: #fbbf24;
   --color-brand-500: #f59e0b;
-  --color-brand-600: #d97706;
-  --color-brand-700: #b45309;
+  --color-brand-600: #b45309;
+  --color-brand-hover: #fbbf24;
+  --color-brand-700: #92400e;
   --color-brand-800: #92400e;
   --color-brand-900: #78350f;
   --color-brand-950: #451a03;
@@ -145,9 +146,9 @@
   --glass-border: var(--border-color);
 
   /* Typography - Bold, chunky, uppercase monospace labels */
-  --font-display: 'Syne', sans-serif;
-  --font-body: 'DM Sans', sans-serif;
-  --font-mono: 'JetBrains Mono', monospace;
+  --font-display: var(--font-syne), sans-serif;
+  --font-body: var(--font-dm-sans), sans-serif;
+  --font-mono: var(--font-jetbrains-mono), monospace;
 
   /* Transition - Fast, snappy */
   --transition-duration: 150ms;
@@ -202,7 +203,7 @@
   --color-on-info-solid: #ffffff;
 
   /* -- Vivid on-fill ink (solid fills, primary buttons) -- */
-  --color-on-brand: #ffffff;
+  --color-on-brand: #000000;
   --color-on-danger: #ffffff;
   --color-on-success: #ffffff;
   --color-on-warning: #ffffff;
@@ -218,15 +219,17 @@
   --badge-danger-bg: var(--color-danger-100);
   --badge-danger-text: var(--color-danger-800);
   --badge-danger-border: var(--color-danger-200);
-  --badge-info-bg: var(--color-brand-100);
-  --badge-info-text: var(--color-brand-800);
-  --badge-info-border: var(--color-brand-200);
+  --badge-info-bg: var(--color-info-100);
+  --badge-info-text: var(--color-info-800);
+  --badge-info-border: var(--color-info-200);
   --badge-neutral-bg: var(--color-surface-100);
   --badge-neutral-text: var(--color-text-secondary);
   --badge-neutral-border: var(--color-surface-200);
   --badge-dot: 6px;
   --color-page-bg: var(--color-surface-50);
   --color-card-bg: #ffffff;
+  --color-surface: var(--color-card-bg);
+  --color-surface-sunken: var(--color-field-bg);
   --color-elevated: #ffffff;
   --color-field-bg: var(--color-surface-50);
   --color-field-bg-hover: var(--color-surface-100);
@@ -244,7 +247,7 @@
   /* Chart / data-viz */
   --chart-grid: var(--color-surface-200);
   --chart-grid-strong: var(--color-surface-300);
-  --chart-axis: var(--color-surface-500);
+  --chart-axis: var(--color-surface-600);
   --chart-label: var(--color-surface-600);
   --chart-bar: var(--color-brand-500);
   --chart-bar-secondary: var(--color-surface-300);
@@ -305,6 +308,7 @@
   --color-brand-400: #d97706;
   --color-brand-500: #f59e0b;
   --color-brand-600: #fbbf24;
+  --color-brand-hover: #fbbf24;
   --color-brand-700: #fcd34d;
   --color-brand-800: #fde68a;
   --color-brand-900: #fef3c7;
@@ -389,21 +393,21 @@
   --bw-strong: 3px;
   --border-color: #ffffff;
 
-  --shadow-card: 4px 4px 0 0 #ffffff;
-  --shadow-card-hover: 2px 2px 0 0 #ffffff;
-  --shadow-button: 2px 2px 0 0 #ffffff;
+  --shadow-card: none;
+  --shadow-card-hover: none;
+  --shadow-button: none;
   --shadow-button-pressed: none;
-  --shadow-dropdown: 3px 3px 0 0 #ffffff;
-  --shadow-modal: 6px 6px 0 0 rgba(255, 255, 255, 0.5);
+  --shadow-dropdown: none;
+  --shadow-modal: none;
 
-  /* Shadows - Full scale (hard offset idiom, zero blur) */
-  --shadow-xs: 1px 1px 0 0 #ffffff;
-  --shadow-sm: 2px 2px 0 0 #ffffff;
-  --shadow-md: 3px 3px 0 0 #ffffff;
-  --shadow-lg: 5px 5px 0 0 #ffffff;
-  --shadow-xl: 6px 6px 0 0 #ffffff;
-  --shadow-2xl: 8px 8px 0 0 #ffffff;
-  --shadow-tooltip: 2px 2px 0 0 #ffffff;
+  /* Shadows - dark mode does not use the light hard-offset halo */
+  --shadow-xs: none;
+  --shadow-sm: none;
+  --shadow-md: none;
+  --shadow-lg: none;
+  --shadow-xl: none;
+  --shadow-2xl: none;
+  --shadow-tooltip: none;
 
   /* Borders - Aliases */
   --border-color-default: var(--border-color);
@@ -420,9 +424,9 @@
   --glass-border: var(--border-color);
 
   /* Typography - Same as light (dark mode does not inherit light block) */
-  --font-display: 'Syne', sans-serif;
-  --font-body: 'DM Sans', sans-serif;
-  --font-mono: 'JetBrains Mono', monospace;
+  --font-display: var(--font-syne), sans-serif;
+  --font-body: var(--font-dm-sans), sans-serif;
+  --font-mono: var(--font-jetbrains-mono), monospace;
 
   /* Transition - Same as light */
   --transition-duration: 150ms;
@@ -478,31 +482,33 @@
   --color-on-info-solid: #ffffff;
 
   /* -- Vivid on-fill ink (solid fills, primary buttons) -- */
-  --color-on-brand: #ffffff;
+  --color-on-brand: #000000;
   --color-on-danger: #ffffff;
   --color-on-success: #ffffff;
   --color-on-warning: #ffffff;
   --color-on-info: #ffffff;
 
   /* -- Tinted semantic chips (dark) -- */
-  --badge-success-bg: var(--color-success-200);
-  --badge-success-text: var(--color-success-900);
-  --badge-success-border: var(--color-success-800);
-  --badge-warning-bg: var(--color-warning-200);
-  --badge-warning-text: var(--color-warning-900);
-  --badge-warning-border: var(--color-warning-800);
-  --badge-danger-bg: var(--color-danger-200);
-  --badge-danger-text: var(--color-danger-900);
-  --badge-danger-border: var(--color-danger-800);
-  --badge-info-bg: var(--color-brand-200);
-  --badge-info-text: var(--color-brand-900);
-  --badge-info-border: var(--color-brand-800);
-  --badge-neutral-bg: var(--color-surface-200);
-  --badge-neutral-text: var(--color-surface-800);
-  --badge-neutral-border: var(--color-surface-300);
+  --badge-success-bg: #102f1c;
+  --badge-success-text: #bbf7d0;
+  --badge-success-border: #166534;
+  --badge-warning-bg: #3a2507;
+  --badge-warning-text: #fde68a;
+  --badge-warning-border: #92400e;
+  --badge-danger-bg: #3f1212;
+  --badge-danger-text: #fecaca;
+  --badge-danger-border: #991b1b;
+  --badge-info-bg: #172554;
+  --badge-info-text: #bfdbfe;
+  --badge-info-border: #1e40af;
+  --badge-neutral-bg: #292524;
+  --badge-neutral-text: #e7e5e4;
+  --badge-neutral-border: #57534e;
   --badge-dot: 6px;
   --color-page-bg: var(--color-surface-50);
   --color-card-bg: var(--color-surface-100);
+  --color-surface: var(--color-card-bg);
+  --color-surface-sunken: var(--color-field-bg);
   --color-elevated: var(--color-surface-100);
   --color-field-bg: var(--color-surface-50);
   --color-field-bg-hover: var(--color-surface-200);
@@ -527,7 +533,7 @@
   /* Chart / data-viz dark */
   --chart-grid: var(--color-surface-200);
   --chart-grid-strong: var(--color-surface-300);
-  --chart-axis: var(--color-surface-500);
+  --chart-axis: var(--color-surface-600);
   --chart-label: var(--color-surface-600);
   --chart-bar: var(--color-brand-500);
   --chart-bar-secondary: var(--color-surface-300);

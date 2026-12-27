@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react';
 import { useRouter, useParams } from 'next/navigation';
 import { useForm, useWatch, Controller } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
+import { zodResolver } from '@/lib/zodResolver';
 import { z } from 'zod';
 import { Bell, Send } from 'lucide-react';
 import { api } from '@/lib/api';
@@ -92,6 +92,10 @@ export default function EditNotificationPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [submitError, setSubmitError] = useState('');
   const [pickerValue, setPickerValue] = useState('');
+  const [targetNamesState, setTargetNamesState] = useState<{
+    target: string;
+    names: Record<string, string>;
+  }>({ target: 'all', names: {} });
 
   const {
     register,
@@ -108,6 +112,40 @@ export default function EditNotificationPage() {
   const currentTarget = useWatch({ control, name: 'targetType' }) ?? 'all';
   const targetIdsRaw = useWatch({ control, name: 'targetIds' }) ?? '';
   const selectedIds = parseTargetIds(targetIdsRaw);
+  const targetNames =
+    currentTarget === 'all' || targetNamesState.target !== currentTarget
+      ? {}
+      : targetNamesState.names;
+
+  useEffect(() => {
+    if (currentTarget === 'all') return;
+    let cancelled = false;
+    const endpoint =
+      currentTarget === 'floor'
+        ? 'floors'
+        : currentTarget === 'room'
+          ? 'rooms?isActive=true'
+          : 'tenants?isActive=true';
+    api
+      .get(endpoint)
+      .json<{ success: boolean; data: Array<Record<string, unknown>> }>()
+      .then((res) => {
+        if (cancelled) return;
+        const names: Record<string, string> = {};
+        for (const item of res.data ?? []) {
+          if (currentTarget === 'floor') names[String(item._id)] = floorLabel(item as never);
+          else if (currentTarget === 'room') names[String(item._id)] = roomLabel(item as never);
+          else names[String(item.userId)] = tenantLabel(item as never);
+        }
+        setTargetNamesState({ target: currentTarget, names });
+      })
+      .catch(() => {
+        if (!cancelled) setTargetNamesState({ target: currentTarget, names: {} });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [currentTarget]);
 
   useEffect(() => {
     if (!id) return;
@@ -169,7 +207,7 @@ export default function EditNotificationPage() {
       backHref="/notifications?tab=history"
       error={submitError}
       isLoading={isLoading}
-      maxWidth="3xl"
+      maxWidth="form"
     >
       <FormCard
         onSubmit={handleSubmit(onSubmit)}
@@ -301,7 +339,9 @@ export default function EditNotificationPage() {
                           className="inline-flex items-center gap-1.5 rounded-full border border-(--border-color) bg-(--color-field-bg) px-2.5 py-1 text-xs font-medium text-(--color-text-secondary) hover:border-(--color-danger-300) hover:text-(--color-danger-600)"
                           title="Remove"
                         >
-                          <span className="max-w-[12rem] truncate font-mono">{tid}</span>
+                          <span className="max-w-[12rem] truncate">
+                            {targetNames[tid] ?? 'Saved target'}
+                          </span>
                           <span aria-hidden="true">x</span>
                         </button>
                       ))}

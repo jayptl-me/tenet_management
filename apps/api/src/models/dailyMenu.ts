@@ -1,4 +1,5 @@
 import { Schema, model, type Document, type Model } from 'mongoose';
+import { standardToJson } from './toJsonTransform.js';
 
 export interface IMenuItemSubdoc {
   name: string;
@@ -15,6 +16,9 @@ export interface IDailyMenuDocument extends Document {
     dinner: IMenuItemSubdoc[];
     snacks?: IMenuItemSubdoc[];
   };
+  archivedAt: Date | null;
+  archivedBy: Schema.Types.ObjectId | null;
+  archiveReason?: string;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -33,7 +37,6 @@ const dailyMenuSchema = new Schema<IDailyMenuDocument>(
     date: {
       type: String,
       required: true,
-      unique: true,
       match: [/^\d{4}-\d{2}-\d{2}$/, 'Date must be YYYY-MM-DD'],
     },
     meals: {
@@ -42,19 +45,35 @@ const dailyMenuSchema = new Schema<IDailyMenuDocument>(
       dinner: { type: [menuItemSchema], default: [] },
       snacks: { type: [menuItemSchema], default: [] },
     },
+    archivedAt: {
+      type: Date,
+      default: null,
+    },
+    archivedBy: {
+      type: Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+    },
+    archiveReason: {
+      type: String,
+      trim: true,
+      maxlength: 500,
+      default: '',
+    },
   },
   {
     timestamps: true,
-    toJSON: {
-      virtuals: true,
-      transform(_doc, ret: Record<string, unknown>) {
-        ret.id = String(ret._id ?? '');
-        delete ret._id;
-        delete ret.__v;
-        return ret;
-      },
-    },
+    toJSON: standardToJson,
     toObject: { virtuals: true },
+  },
+);
+
+dailyMenuSchema.index(
+  { date: 1 },
+  {
+    unique: true,
+    name: 'active_daily_menu_date_unique',
+    partialFilterExpression: { archivedAt: null },
   },
 );
 

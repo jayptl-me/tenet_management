@@ -1,5 +1,6 @@
 'use client';
 
+import { getActiveRegionalProfile } from '@/lib/regional';
 import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { Megaphone, Calendar, Target, MessageCircle, Info, Copy, Pencil, User } from 'lucide-react';
@@ -12,7 +13,7 @@ import { FormPage } from '@/components/ui/FormPage';
 import { DetailCard, DetailList, DetailRow } from '@/components/ui/DetailCard';
 import { generateWhatsAppUrl, copyToClipboard } from '@/lib/whatsapp';
 import { floorLabel, roomLabel, tenantLabel } from '@/lib/resource-select-presets';
-import { toast } from 'sonner';
+import { toast } from '@/components/ui/Toast';
 
 interface NoticeDetail {
   _id: string;
@@ -28,7 +29,7 @@ interface NoticeDetail {
 function formatDate(dateStr: string | null | undefined): string {
   if (!dateStr) return '—';
   try {
-    return new Date(dateStr).toLocaleDateString('en-IN', {
+    return new Date(dateStr).toLocaleDateString(getActiveRegionalProfile().locale, {
       day: '2-digit',
       month: 'short',
       year: 'numeric',
@@ -48,7 +49,7 @@ const NOTICE_KEY = ['notices', 'detail'] as const;
 async function resolveTargetNames(data: NoticeDetail): Promise<Record<string, string> | null> {
   const ids = data.targetIds ?? [];
   if (ids.length === 0 || !data.targetType || data.targetType === 'all') return null;
-  try {
+  {
     const names: Record<string, string> = {};
     if (data.targetType === 'floor') {
       const res = await api.get('floors').json<{
@@ -91,8 +92,6 @@ async function resolveTargetNames(data: NoticeDetail): Promise<Record<string, st
       }
     }
     return names;
-  } catch {
-    return null;
   }
 }
 
@@ -102,6 +101,7 @@ export default function NoticeDetailPage() {
   const id = params.id as string;
 
   const [targetNames, setTargetNames] = useState<Record<string, string>>({});
+  const [targetNamesError, setTargetNamesError] = useState('');
 
   const {
     data: notice = null,
@@ -112,9 +112,20 @@ export default function NoticeDetailPage() {
   // Resolve the loaded notice's target IDs to display labels.
   useEffect(() => {
     if (!notice) return;
-    void resolveTargetNames(notice).then((names) => {
-      if (names) setTargetNames(names);
-    });
+    let cancelled = false;
+    void resolveTargetNames(notice)
+      .then((names) => {
+        if (cancelled) return;
+        setTargetNamesError('');
+        if (names) setTargetNames(names);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setTargetNamesError('Audience names could not be loaded. Raw audience ids are shown.');
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [notice]);
 
   const error = errorMessage(queryError);
@@ -126,7 +137,7 @@ export default function NoticeDetailPage() {
         description="View notice information"
         backHref="/notices"
         error={error || 'Notice not found'}
-        maxWidth="4xl"
+        maxWidth="full"
       />
     );
   }
@@ -134,10 +145,10 @@ export default function NoticeDetailPage() {
   return (
     <FormPage
       title={notice?.title ?? 'Notice Details'}
-      description={notice ? `Notice ID: ${notice._id}` : undefined}
+      description={notice ? `Posted ${formatDate(notice.createdAt)}` : undefined}
       backHref="/notices"
       isLoading={isLoading}
-      maxWidth="4xl"
+      maxWidth="full"
       actions={
         notice ? (
           <Button variant="outline" onClick={() => router.push(`/notices/${notice._id}/edit`)}>
@@ -224,6 +235,11 @@ export default function NoticeDetailPage() {
                           {targetNames[tid] ?? tid}
                         </span>
                       ))}
+                      {targetNamesError ? (
+                        <p className="w-full text-right text-xs font-semibold text-(--color-danger-700)">
+                          {targetNamesError}
+                        </p>
+                      ) : null}
                     </div>
                   }
                 />

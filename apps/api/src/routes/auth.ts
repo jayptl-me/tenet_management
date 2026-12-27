@@ -9,6 +9,7 @@ import { authGuard } from '../middleware/auth.js';
 import { authLimiter, refreshLimiter, passwordResetLimiter } from '../middleware/rateLimiter.js';
 import { logger } from '../lib/logger.js';
 import { sendPasswordResetEmail } from '../services/email.service.js';
+import { isServiceAvailable } from '../lib/serviceAvailability.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
 
 const auth = new Hono();
@@ -16,10 +17,7 @@ const auth = new Hono();
 // ── Schemas ─────────────────────────────────────────────
 
 const loginSchema = z.strictObject({
-  email: z
-    .string()
-    .email('Invalid email format')
-    .transform((v) => v.toLowerCase().trim()),
+  email: z.email('Invalid email format').transform((v) => v.toLowerCase().trim()),
   password: z.string().min(6, 'Password must be at least 6 characters'),
 });
 
@@ -33,10 +31,7 @@ const changePasswordSchema = z.strictObject({
 });
 
 const forgotPasswordSchema = z.strictObject({
-  email: z
-    .string()
-    .email('Invalid email format')
-    .transform((v) => v.toLowerCase().trim()),
+  email: z.email('Invalid email format').transform((v) => v.toLowerCase().trim()),
 });
 
 const resetPasswordSchema = z.strictObject({
@@ -99,7 +94,7 @@ auth.post('/login', authLimiter, zValidator('json', loginSchema), async (c) => {
   await user.recordLoginSuccess();
 
   const accessToken = await signAccessToken({ sub: user.id, role: user.role });
-  const jti = createRefreshToken(user.id);
+  const jti = await createRefreshToken(user.id);
   const refreshToken = await signRefreshToken({ sub: user.id, jti });
 
   logger.info({ userId: user.id, role: user.role }, 'User logged in');
@@ -149,9 +144,21 @@ auth.post('/refresh', refreshLimiter, zValidator('json', refreshSchema), async (
     );
   }
 
-  const result = rotateRefreshToken(payload.sub, payload.jti);
+  const user = await User.findById(payload.sub);
+  if (!user || !user.isActive) {
+    await revokeAllUserTokens(payload.sub);
+    return c.json(
+      {
+        success: false,
+        error: { code: 'USER_NOT_FOUND', message: 'User not found or deactivated.' },
+      },
+      401,
+    );
+  }
+
+  const result = await rotateRefreshToken(payload.sub, payload.jti);
   if ('error' in result && result.error === 'REUSE_DETECTED') {
-    revokeAllUserTokens(payload.sub);
+    await revokeAllUserTokens(payload.sub);
     logger.warn({ userId: payload.sub }, 'Refresh token reuse detected — all tokens revoked');
     return c.json(
       {
@@ -165,18 +172,7 @@ auth.post('/refresh', refreshLimiter, zValidator('json', refreshSchema), async (
     );
   }
 
-  const user = await User.findById(payload.sub);
-  if (!user || !user.isActive) {
-    return c.json(
-      {
-        success: false,
-        error: { code: 'USER_NOT_FOUND', message: 'User not found or deactivated.' },
-      },
-      401,
-    );
-  }
-
-  const newJti = 'newJti' in result ? result.newJti : createRefreshToken(payload.sub);
+  const newJti = 'newJti' in result ? result.newJti : await createRefreshToken(payload.sub);
   const accessToken = await signAccessToken({ sub: user.id, role: user.role });
   const newRefreshToken = await signRefreshToken({ sub: user.id, jti: newJti });
 
@@ -185,6 +181,7 @@ auth.post('/refresh', refreshLimiter, zValidator('json', refreshSchema), async (
     data: {
       accessToken,
       refreshToken: newRefreshToken,
+      user: user.toPublicJSON(),
     },
   });
 });
@@ -193,7 +190,7 @@ auth.post('/refresh', refreshLimiter, zValidator('json', refreshSchema), async (
 
 auth.post('/logout', authGuard, async (c) => {
   const user = c.get('user');
-  const revoked = revokeAllUserTokens(user.sub);
+  const revoked = await revokeAllUserTokens(user.sub);
   logger.info({ userId: user.sub, tokensRevoked: revoked }, 'User logged out');
 
   const ip =
@@ -285,6 +282,30 @@ auth.get('/me', authGuard, async (c) => {
   return c.json({ success: true, data: publicData });
 });
 
+// ── PATCH /auth/theme ───────────────────────────────────
+
+auth.patch('/theme', authGuard, async (c) => {
+  const body = await c.req.json().catch(() => ({}));
+  const allowed = new Set([
+    'softClay',
+    'calmTeal',
+    'warmEditorial',
+    'softNeumorph',
+    'sageSand',
+    'boldAmber',
+  ]);
+  const themePreference = typeof body.themePreference === 'string' ? body.themePreference : '';
+  if (!allowed.has(themePreference)) {
+    return c.json(
+      { success: false, error: { code: 'INVALID_THEME', message: 'Unknown theme preference.' } },
+      400,
+    );
+  }
+  const authUser = c.get('user');
+  await User.findByIdAndUpdate(authUser.sub, { themePreference });
+  return c.json({ success: true, data: { themePreference } });
+});
+
 // ── POST /auth/forgot-password ───────────────────────────
 
 auth.post(
@@ -297,11 +318,13 @@ auth.post(
     const user = await User.findOne({ email }).select('+passwordResetToken +passwordResetExpires');
     // Always return success to prevent email enumeration
     if (!user || !user.isActive) {
-      logger.info({ email }, 'Password reset requested for unknown/inactive user');
+      logger.info({ reason: 'unknown_or_inactive_user' }, 'Password reset requested');
       return c.json({
         success: true,
         data: {
-          message: 'If an account exists with this email, a password reset link has been sent.',
+          message: isServiceAvailable('resend')
+            ? 'If an account exists with this email, a password reset link has been sent.'
+            : 'Password reset email is unavailable right now. Ask the office to reset your password.',
         },
       });
     }
@@ -314,16 +337,21 @@ auth.post(
     user.passwordResetExpires = new Date(Date.now() + 60 * 60 * 1000); // 1 hour
     await user.save();
 
-    const { sent, resetUrl } = await sendPasswordResetEmail(email, resetToken, user.name);
+    const { sent } = await sendPasswordResetEmail(email, resetToken, user.name);
 
     if (!sent) {
-      logger.info({ email, resetUrl }, 'Password reset — email unavailable, URL logged');
+      logger.info(
+        { userId: String(user._id), reason: 'email_unavailable' },
+        'Password reset — email unavailable',
+      );
     }
 
     return c.json({
       success: true,
       data: {
-        message: 'If an account exists with this email, a password reset link has been sent.',
+        message: sent
+          ? 'If an account exists with this email, a password reset link has been sent.'
+          : 'Password reset email is unavailable right now. Ask the office to reset your password.',
       },
     });
   },
@@ -339,7 +367,8 @@ auth.post('/reset-password', zValidator('json', resetPasswordSchema), async (c) 
   const user = await User.findOne({
     passwordResetToken: tokenHash,
     passwordResetExpires: { $gt: new Date() },
-  }).select('+passwordResetToken +passwordResetExpires');
+    isActive: true,
+  }).select('+passwordResetToken +passwordResetExpires +loginAttempts +lockedUntil');
 
   if (!user) {
     return c.json(
@@ -357,10 +386,12 @@ auth.post('/reset-password', zValidator('json', resetPasswordSchema), async (c) 
   user.passwordHash = password;
   user.passwordResetToken = undefined;
   user.passwordResetExpires = undefined;
+  user.loginAttempts = 0;
+  user.lockedUntil = null;
   await user.save();
 
   // Revoke all existing sessions for security
-  revokeAllUserTokens(user.id);
+  await revokeAllUserTokens(user.id);
   logger.info({ userId: user.id }, 'Password reset — all tokens revoked');
 
   const ip =
@@ -391,7 +422,11 @@ auth.put('/password', authGuard, zValidator('json', changePasswordSchema), async
   const authUser = c.get('user');
   const { currentPassword, newPassword } = c.req.valid('json');
 
-  const user = await User.findById(authUser.sub);
+  // passwordHash is `select: false` on the model; without the explicit select,
+  // comparePassword is handed undefined and bcryptjs throws a 500 before this
+  // route can answer the 400 below. Login avoids it only because findByEmail
+  // selects the hash itself.
+  const user = await User.findById(authUser.sub).select('+passwordHash');
   if (!user) {
     return c.json(
       {
@@ -416,7 +451,7 @@ auth.put('/password', authGuard, zValidator('json', changePasswordSchema), async
   user.passwordHash = newPassword;
   await user.save();
 
-  revokeAllUserTokens(user.id);
+  await revokeAllUserTokens(user.id);
   logger.info({ userId: user.id }, 'Password changed — all tokens revoked');
 
   const ip =

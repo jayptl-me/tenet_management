@@ -82,6 +82,14 @@ describe('parseApiError (tenant / room lifecycle codes)', () => {
     expect(parsed.message.toLowerCase()).toContain('pending');
   });
 
+  it('maps a 403 without an explicit code to FORBIDDEN', async () => {
+    const parsed = await parseApiError(
+      httpError(403, { success: false, error: { message: 'Office access only' } }),
+    );
+    expect(parsed.code).toBe('FORBIDDEN');
+    expect(parsed.message).toBe('Office access only');
+  });
+
   it('falls back to backend message when code is unknown', async () => {
     const parsed = await parseApiError(
       httpError(400, {

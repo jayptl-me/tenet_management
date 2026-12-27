@@ -1,13 +1,69 @@
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
-import 'package:flutter/foundation.dart';
 
 import '../config/env.dart';
 import '../storage/token_storage.dart';
 import 'api_exception.dart';
 
 typedef TokenRefresher = Future<String?> Function();
+
+const _residentSafeErrorCodes = {
+  'INVALID_INPUT',
+  'SLOT_DATE_UNREADABLE',
+  'VALIDATION_ERROR',
+};
+
+String? _safeBackendMessage(Object? value, Object? code) {
+  final errorCode = code?.toString() ?? '';
+  if (!_residentSafeErrorCodes.contains(errorCode)) return null;
+  final message = value?.toString().trim() ?? '';
+  if (message.isEmpty || message.length > 180) return null;
+  return message;
+}
+
+String _statusMessage(int? status, String? backendMessage) {
+  switch (status) {
+    case 400:
+      return backendMessage ??
+          'Please check the information you entered and try again.';
+    case 401:
+      return 'Your session has expired. Please sign in again.';
+    case 403:
+      return backendMessage ??
+          'You do not have permission to perform this action.';
+    case 404:
+      return backendMessage ?? 'The requested item could not be found.';
+    case 409:
+      return backendMessage ??
+          'This action conflicts with existing information. Refresh and try again.';
+    case 422:
+      return backendMessage ??
+          'Some information is missing or invalid. Please check and try again.';
+    case 429:
+      return 'Too many attempts. Please wait a moment and try again.';
+    case 500:
+    case 502:
+    case 503:
+    case 504:
+      return 'The server is temporarily unavailable. Please try again shortly.';
+    default:
+      return backendMessage ??
+          'The request could not be completed. Please try again.';
+  }
+}
+
+String _dioFallbackMessage(DioException e) {
+  if (e.type == DioExceptionType.connectionTimeout ||
+      e.type == DioExceptionType.sendTimeout ||
+      e.type == DioExceptionType.receiveTimeout) {
+    return 'The server is taking too long to respond. Please try again.';
+  }
+  if (e.type == DioExceptionType.connectionError) {
+    return 'Cannot reach the server. Check your internet connection and try again.';
+  }
+  return _statusMessage(e.response?.statusCode, null);
+}
 
 class ApiClient {
   ApiClient({
@@ -19,7 +75,10 @@ class ApiClient {
         baseUrl: Env.apiBaseUrl,
         connectTimeout: const Duration(seconds: 20),
         receiveTimeout: const Duration(seconds: 30),
-        headers: {'Content-Type': 'application/json', 'Accept': 'application/json'},
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json'
+        },
       ),
     );
 
@@ -50,12 +109,6 @@ class ApiClient {
         },
       ),
     );
-
-    if (kDebugMode) {
-      _dio.interceptors.add(
-        LogInterceptor(requestBody: true, responseBody: false, error: true),
-      );
-    }
   }
 
   late final Dio _dio;
@@ -120,6 +173,39 @@ class ApiClient {
     }
   }
 
+  Future<T> deleteJson<T>(
+    String path, {
+    required T Function(dynamic data) parse,
+  }) async {
+    try {
+      final res = await _dio.delete(_normalizePath(path));
+      return parse(_unwrap(res.data));
+    } on DioException catch (e) {
+      throw _mapError(e);
+    }
+  }
+
+  /// Full response body (success/data/meta) for callers that need meta —
+  /// `getJson` unwraps `data` only. Additive; existing callers unchanged.
+  Future<Map<String, dynamic>> getJsonRaw(
+    String path, {
+    Map<String, dynamic>? query,
+  }) async {
+    try {
+      final res = await _dio.get(_normalizePath(path), queryParameters: query);
+      final body = res.data;
+      if (body is Map<String, dynamic>) {
+        if (body['success'] == false) {
+          _unwrap(body); // throws the mapped ApiException
+        }
+        return body;
+      }
+      return {'data': body};
+    } on DioException catch (e) {
+      throw _mapError(e);
+    }
+  }
+
   Future<void> delete(String path) async {
     try {
       await _dio.delete(_normalizePath(path));
@@ -142,7 +228,40 @@ class ApiClient {
           MapEntry(name, await MultipartFile.fromFile(filePath)),
         );
       }
-      fields?.forEach((key, value) => formData.fields.add(MapEntry(key, value)));
+      fields
+          ?.forEach((key, value) => formData.fields.add(MapEntry(key, value)));
+      final res = await _dio.post(_normalizePath(path), data: formData);
+      return _unwrap(res.data);
+    } on DioException catch (e) {
+      throw _mapError(e);
+    }
+  }
+
+  /// Authenticated multipart upload for in-memory picker bytes.
+  Future<dynamic> postMultipartBytes(
+    String path, {
+    required String fieldName,
+    required String filename,
+    required List<int> bytes,
+    String? contentType,
+  }) async {
+    try {
+      final formData = FormData();
+      DioMediaType? mediaType;
+      if (contentType != null && contentType.contains('/')) {
+        final parts = contentType.split('/');
+        mediaType = DioMediaType(parts.first, parts.last);
+      }
+      formData.files.add(
+        MapEntry(
+          fieldName,
+          MultipartFile.fromBytes(
+            bytes,
+            filename: filename,
+            contentType: mediaType,
+          ),
+        ),
+      );
       final res = await _dio.post(_normalizePath(path), data: formData);
       return _unwrap(res.data);
     } on DioException catch (e) {
@@ -183,7 +302,10 @@ class ApiClient {
         if (decoded is Map && decoded['error'] is Map) {
           final err = decoded['error'] as Map;
           return ApiException(
-            message: err['message']?.toString() ?? 'Request failed',
+            message: _statusMessage(
+              e.response?.statusCode,
+              _safeBackendMessage(err['message'], err['code']),
+            ),
             code: err['code']?.toString(),
             statusCode: e.response?.statusCode,
           );
@@ -217,13 +339,16 @@ class ApiClient {
     if (data is Map && data['error'] is Map) {
       final err = data['error'] as Map;
       return ApiException(
-        message: err['message']?.toString() ?? e.message ?? 'Network error',
+        message: _statusMessage(
+          e.response?.statusCode,
+          _safeBackendMessage(err['message'], err['code']),
+        ),
         code: err['code']?.toString(),
         statusCode: e.response?.statusCode,
       );
     }
     return ApiException(
-      message: e.message ?? 'Network error',
+      message: _dioFallbackMessage(e),
       statusCode: e.response?.statusCode,
     );
   }

@@ -1,10 +1,13 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:geolocator/geolocator.dart';
 
 import '../../auth/providers/auth_provider.dart';
 import '../../../core/network/api_exception.dart';
 import '../../shared/widgets/portal_widgets.dart';
 import 'home_screen.dart';
+import '../../../core/utils/user_error_message.dart';
+import '../../../core/widgets/toast.dart';
 
 class TenantAttendanceScreen extends ConsumerStatefulWidget {
   const TenantAttendanceScreen({super.key});
@@ -33,32 +36,9 @@ class _TenantAttendanceScreenState
 
   List<Map<String, dynamic>> get _filtered {
     if (_statusFilter == null || _statusFilter!.isEmpty) return _records;
-    return _records.where((r) => r['status']?.toString() == _statusFilter).toList();
-  }
-
-  Map<String, List<Map<String, dynamic>>> get _groupedByMonth {
-    final map = <String, List<Map<String, dynamic>>>{};
-    for (final r in _filtered) {
-      final d = r['date']?.toString() ?? '';
-      final key = d.length >= 7 ? d.substring(0, 7) : 'unknown';
-      map.putIfAbsent(key, () => []).add(r);
-    }
-    final sortedKeys = map.keys.toList()..sort((a, b) => b.compareTo(a));
-    return {for (final k in sortedKeys) k: map[k]!};
-  }
-
-  String _monthLabel(String key) {
-    try {
-      final parts = key.split('-');
-      final dt = DateTime(int.parse(parts[0]), int.parse(parts[1]));
-      const months = [
-        'January', 'February', 'March', 'April', 'May', 'June',
-        'July', 'August', 'September', 'October', 'November', 'December'
-      ];
-      return '${months[dt.month - 1]} ${dt.year}';
-    } catch (_) {
-      return key;
-    }
+    return _records
+        .where((r) => r['status']?.toString() == _statusFilter)
+        .toList();
   }
 
   @override
@@ -74,7 +54,8 @@ class _TenantAttendanceScreenState
       _featureDisabled = false;
     });
     try {
-      final rows = await ref.read(tenantRepositoryProvider).myAttendance(limit: 100);
+      final rows =
+          await ref.read(tenantRepositoryProvider).myAttendance(limit: 100);
       if (!mounted) return;
       _updateTodayStatus(rows);
       setState(() {
@@ -91,7 +72,7 @@ class _TenantAttendanceScreenState
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString().replaceFirst('Exception: ', '');
+        _error = userErrorMessage(e);
         _loading = false;
       });
     }
@@ -120,10 +101,10 @@ class _TenantAttendanceScreenState
     final id = await ref.read(authProvider.notifier).ensureTenantId();
     if (id == null || id.isEmpty) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Tenant profile not linked. Contact admin.'),
-          ),
+        Toast.show(
+          context,
+          'Tenant profile not linked. Contact admin.',
+          type: ToastType.error,
         );
       }
       return null;
@@ -131,32 +112,137 @@ class _TenantAttendanceScreenState
     return id;
   }
 
+  bool _isMinorOrUnknownAge(Map<String, dynamic>? profile) {
+    final verification = profile?['verificationProfile'];
+    final dobRaw = verification is Map ? verification['dob'] : null;
+    if (dobRaw == null || dobRaw.toString().isEmpty) return true;
+    final dob = DateTime.tryParse(dobRaw.toString());
+    if (dob == null) return true;
+    final now = DateTime.now().toUtc();
+    var age = now.year - dob.toUtc().year;
+    final monthDelta = now.month - dob.toUtc().month;
+    if (monthDelta < 0 || (monthDelta == 0 && now.day < dob.toUtc().day)) {
+      age -= 1;
+    }
+    return age < 18;
+  }
+
+  bool _hasAttendanceLocationConsent(Map<String, dynamic>? profile) {
+    final consent = profile?['attendanceLocationConsent'];
+    return consent is Map && consent['givenAt'] != null;
+  }
+
+  Future<bool> _showLocationConsentDialog() async {
+    final agreed = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Attendance location privacy'),
+        content: const SingleChildScrollView(
+          child: Text(
+            'Tenet uses your precise location only when you tap check-in or check-out, only because this resident is under 18 or their date of birth is not verified. Tenet checks whether you are inside the PG attendance area and keeps only distance and accuracy proof, not raw coordinates. Location is never tracked continuously, never used for advertising, and never shared with third parties. If GPS fails, the front desk can verify attendance manually.',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Not now'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('I understand and agree'),
+          ),
+        ],
+      ),
+    );
+    return agreed == true;
+  }
+
+  Future<Map<String, dynamic>?> _captureLocationProof(bool required) async {
+    if (!required) return null;
+
+    final serviceEnabled = await Geolocator.isLocationServiceEnabled();
+    if (!serviceEnabled) {
+      throw Exception(
+        'Location services are off. Turn them on and try again, or contact the front desk.',
+      );
+    }
+
+    var permission = await Geolocator.checkPermission();
+    if (permission == LocationPermission.denied) {
+      permission = await Geolocator.requestPermission();
+    }
+    if (permission == LocationPermission.denied ||
+        permission == LocationPermission.deniedForever) {
+      throw Exception(
+        'Location permission is needed for attendance verification. Allow it and try again, or contact the front desk.',
+      );
+    }
+
+    final position = await Geolocator.getCurrentPosition(
+      locationSettings: const LocationSettings(
+        accuracy: LocationAccuracy.high,
+        timeLimit: Duration(seconds: 12),
+      ),
+    );
+    return {
+      'latitude': position.latitude,
+      'longitude': position.longitude,
+      'accuracyMeters': position.accuracy,
+      'isMocked': position.isMocked,
+      'capturedAt': position.timestamp.toUtc().toIso8601String(),
+    };
+  }
+
+  Future<Map<String, dynamic>?> _attendanceLocation(String tenantId) async {
+    Map<String, dynamic>? profile;
+    try {
+      profile =
+          await ref.read(tenantRepositoryProvider).tenantProfile(tenantId);
+    } catch (_) {
+      profile = null;
+    }
+    final strict = profile == null ? true : _isMinorOrUnknownAge(profile);
+    if (!strict) return null;
+
+    if (!_hasAttendanceLocationConsent(profile)) {
+      if (!mounted) return null;
+      final agreed = await _showLocationConsentDialog();
+      if (!agreed) {
+        throw Exception(
+          'Attendance location privacy consent is required for self check-in. You can contact the front desk instead.',
+        );
+      }
+      await ref
+          .read(tenantRepositoryProvider)
+          .recordAttendanceLocationConsent();
+    }
+
+    return _captureLocationProof(true);
+  }
+
   Future<void> _doCheckIn() async {
     final tenantId = await _resolveTenantId();
     if (tenantId == null) return;
     setState(() => _actionLoading = true);
     try {
-      await ref.read(tenantRepositoryProvider).checkIn(tenantId);
+      final location = await _attendanceLocation(tenantId);
+      await ref
+          .read(tenantRepositoryProvider)
+          .checkIn(tenantId, location: location);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Checked in successfully')),
-      );
+      Toast.show(context, 'Checked in successfully', type: ToastType.success);
       _load();
     } on ApiException catch (e) {
       if (!mounted) return;
       if (e.isFeatureDisabled) {
         setState(() => _featureDisabled = true);
       } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(e.message)),
-        );
+        Toast.show(context, e.message, type: ToastType.error);
       }
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-            content: Text(e.toString().replaceFirst('Exception: ', ''))),
-      );
+      Toast.show(context, userErrorMessage(e), type: ToastType.error);
     } finally {
       if (mounted) setState(() => _actionLoading = false);
     }
@@ -167,29 +253,38 @@ class _TenantAttendanceScreenState
     if (tenantId == null) return;
     setState(() => _actionLoading = true);
     try {
-      await ref.read(tenantRepositoryProvider).checkOut(tenantId);
+      final location = await _attendanceLocation(tenantId);
+      await ref
+          .read(tenantRepositoryProvider)
+          .checkOut(tenantId, location: location);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Checked out successfully')),
-      );
+      Toast.show(context, 'Checked out successfully', type: ToastType.success);
       _load();
     } on ApiException catch (e) {
       if (!mounted) return;
       if (e.isFeatureDisabled) {
         setState(() => _featureDisabled = true);
       } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(e.message)),
-        );
+        Toast.show(context, e.message, type: ToastType.error);
       }
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-            content: Text(e.toString().replaceFirst('Exception: ', ''))),
-      );
+      Toast.show(context, userErrorMessage(e), type: ToastType.error);
     } finally {
       if (mounted) setState(() => _actionLoading = false);
+    }
+  }
+
+  String _verificationLabel(Map<String, dynamic> record) {
+    switch (record['verificationStatus']?.toString()) {
+      case 'pending_review':
+        return 'Pending desk verification';
+      case 'verified':
+        return 'Desk verified';
+      case 'rejected':
+        return 'Verification rejected';
+      default:
+        return '';
     }
   }
 
@@ -197,7 +292,10 @@ class _TenantAttendanceScreenState
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     return Scaffold(
-      appBar: AppBar(title: const Text('Attendance')),
+      appBar: AppBar(
+        leading: const TenantBackButton(),
+        title: const Text('Attendance'),
+      ),
       body: RefreshIndicator(
         onRefresh: _load,
         child: _loading
@@ -208,7 +306,7 @@ class _TenantAttendanceScreenState
                     padding: const EdgeInsets.all(16),
                     children: [
                       if (_error != null) ...[
-                        ErrorBanner(message: _error!),
+                        ErrorBanner(message: _error!, onRetry: _load),
                         const SizedBox(height: 12),
                       ],
                       // Today's status card
@@ -221,8 +319,7 @@ class _TenantAttendanceScreenState
                                   style: Theme.of(context)
                                       .textTheme
                                       .titleMedium
-                                      ?.copyWith(
-                                          fontWeight: FontWeight.w800)),
+                                      ?.copyWith(fontWeight: FontWeight.w800)),
                               const SizedBox(height: 8),
                               if (_todayStatus == null)
                                 const Text('Not checked in yet')
@@ -238,16 +335,35 @@ class _TenantAttendanceScreenState
                                         fontWeight: FontWeight.w700))
                               else
                                 Text(_todayStatus ?? '--'),
+                              const SizedBox(height: 8),
+                              Text(
+                                'Location proof is asked only when the office requires it.',
+                                textAlign: TextAlign.center,
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .bodySmall
+                                    ?.copyWith(
+                                      color: cs.onSurfaceVariant,
+                                    ),
+                              ),
                               const SizedBox(height: 12),
                               Row(
                                 children: [
                                   Expanded(
                                     child: FilledButton(
                                       onPressed: _actionLoading ||
-                                              _todayStatus != null
+                                              (_todayStatus != null &&
+                                                  _todayStatus != 'checked_out')
                                           ? null
                                           : _doCheckIn,
-                                      child: const Text('Check In'),
+                                      child: _actionLoading
+                                          ? const SizedBox(
+                                              height: 18,
+                                              width: 18,
+                                              child: CircularProgressIndicator(
+                                                  strokeWidth: 2),
+                                            )
+                                          : const Text('Check In'),
                                     ),
                                   ),
                                   const SizedBox(width: 12),
@@ -257,7 +373,14 @@ class _TenantAttendanceScreenState
                                               _todayStatus != 'checked_in'
                                           ? null
                                           : _doCheckOut,
-                                      child: const Text('Check Out'),
+                                      child: _actionLoading
+                                          ? const SizedBox(
+                                              height: 18,
+                                              width: 18,
+                                              child: CircularProgressIndicator(
+                                                  strokeWidth: 2),
+                                            )
+                                          : const Text('Check Out'),
                                     ),
                                   ),
                                 ],
@@ -279,36 +402,59 @@ class _TenantAttendanceScreenState
                           ChoiceChip(
                             label: const Text('All'),
                             selected: _statusFilter == null,
-                            onSelected: (_) => setState(() => _statusFilter = null),
+                            onSelected: (_) =>
+                                setState(() => _statusFilter = null),
                           ),
                           ..._statusOptions.map((s) => ChoiceChip(
                                 label: Text(s.replaceAll('_', ' ')),
                                 selected: _statusFilter == s,
-                                onSelected: (_) => setState(
-                                    () => _statusFilter = _statusFilter == s ? null : s),
+                                onSelected: (_) => setState(() =>
+                                    _statusFilter =
+                                        _statusFilter == s ? null : s),
                               )),
                         ],
                       ),
                       const SizedBox(height: 8),
-                      if (_filtered.isEmpty)
-                        const EmptyState(message: 'No attendance records')
+                      if (_filtered.isEmpty && _error == null)
+                        EmptyState(
+                          message: 'No attendance records',
+                          hint: _statusFilter == null
+                              ? 'Your check-in and check-out history will '
+                                  'appear here.'
+                              : 'No record matches this filter.',
+                          actionLabel:
+                              _statusFilter == null ? null : 'Show all records',
+                          onAction: _statusFilter == null
+                              ? null
+                              : () => setState(() => _statusFilter = null),
+                        )
                       else
-                        ..._groupedByMonth.entries.expand((entry) => [
-                              Padding(
-                                padding: const EdgeInsets.only(top: 12, bottom: 4),
-                                child: Text(_monthLabel(entry.key),
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .titleSmall
-                                        ?.copyWith(fontWeight: FontWeight.w800)),
-                              ),
-                              ...entry.value.map((r) => ListCard(
-                                    title: formatDate(r['date']),
-                                    subtitle:
-                                        'In: ${r['checkIn'] != null ? formatTime(r['checkIn']) : '--'} · Out: ${r['checkOut'] != null ? formatTime(r['checkOut']) : '--'}',
-                                    trailing: StatusChip(
-                                        label: r['status']?.toString() ?? '--'),
-                                  )),
+                        ...groupAttendanceByMonth(_filtered)
+                            .entries
+                            .expand((entry) => [
+                                  Padding(
+                                    padding: const EdgeInsets.only(
+                                        top: 12, bottom: 4),
+                                    child: Text(formatMonthLabel(entry.key),
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .titleSmall
+                                            ?.copyWith(
+                                                fontWeight: FontWeight.w800)),
+                                  ),
+                              ...entry.value.map((r) {
+                                final times = attendanceDisplayTimes(r);
+                                final nextDay = attendanceCheckoutIsNextDay(r)
+                                    ? ' next day'
+                                    : '';
+                                return ListCard(
+                                  title: formatDate(r['date']),
+                                  subtitle:
+                                      'In: ${times.checkIn != null ? formatTime(times.checkIn) : '--'}\nOut: ${times.checkOut != null ? formatTime(times.checkOut) : '--'}$nextDay${_verificationLabel(r).isEmpty ? '' : '\n${_verificationLabel(r)}'}',
+                                  trailing: StatusChip(
+                                      label: r['status']?.toString() ?? '--'),
+                                );
+                              }),
                             ]),
                     ],
                   ),

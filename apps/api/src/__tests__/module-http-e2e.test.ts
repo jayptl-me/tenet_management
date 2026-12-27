@@ -10,7 +10,10 @@ import { Hono } from 'hono';
 import mongoose from 'mongoose';
 import { User } from '../models/user.js';
 import { AppConfig } from '../models/appConfig.js';
+import { Asset } from '../models/asset.js';
+import { AuditLog } from '../models/auditLog.js';
 import { signAccessToken } from '../lib/jwt.js';
+import { todayInTZ } from '../lib/dates.js';
 import { globalErrorHandler } from '../middleware/errorHandler.js';
 
 import authRoutes from '../routes/auth.js';
@@ -162,6 +165,7 @@ describe('Module HTTP e2e matrix (real routes)', () => {
       features: {
         attendanceEnabled: true,
         laundryEnabled: true,
+        messEnabled: true,
         messFeedbackEnabled: true,
         visitorManagementEnabled: true,
         guardianPortalEnabled: true,
@@ -431,7 +435,11 @@ describe('Module HTTP e2e matrix (real routes)', () => {
         token: adminToken,
         body: {
           month,
-          totalBillAmount: 2000,
+          // The utility total has to agree with the readings: 50 units at 8
+          // is 400. The server refuses to finalise a bill whose readings do
+          // not add up (BILL_VARIANCE_UNRESOLVED), so the bill is written with
+          // numbers that agree.
+          totalBillAmount: 400,
           roomEntries: [
             {
               roomId,
@@ -451,6 +459,37 @@ describe('Module HTTP e2e matrix (real routes)', () => {
       );
 
       if (billId) {
+        // The negative control for the variance rule: a bill whose readings do
+        // not add up must be refused, with the numbers that disagree named.
+        const mismatched = await req('POST', '/api/v1/electricity', {
+          token: adminToken,
+          body: {
+            month: '2026-07',
+            totalBillAmount: 999,
+            roomEntries: [
+              {
+                roomId,
+                previousReading: 100,
+                currentReading: 150,
+                ratePerUnit: 8,
+              },
+            ],
+          },
+        });
+        const mismatchedId = idOf(mismatched.json.data);
+        if (mismatchedId) {
+          const refused = await req('POST', `/api/v1/electricity/${mismatchedId}/finalize`, {
+            token: adminToken,
+          });
+          log(
+            'electricity',
+            'finalize refuses a bill whose readings disagree',
+            refused.status === 400 &&
+              String(refused.json?.error?.code ?? '') === 'BILL_VARIANCE_UNRESOLVED',
+            `status=${refused.status} ${JSON.stringify(refused.json).slice(0, 180)}`,
+          );
+        }
+
         const fin = await req('POST', `/api/v1/electricity/${billId}/finalize`, {
           token: adminToken,
         });
@@ -532,6 +571,21 @@ describe('Module HTTP e2e matrix (real routes)', () => {
 
         const list = await req('GET', '/api/v1/services', { token: adminToken });
         log('services', 'list', list.status === 200);
+
+        const floorList = await req('GET', `/api/v1/services/floor/${floorId}/with-complaints`, {
+          token: adminToken,
+        });
+        const floorServices = ((floorList.json.data as Json | undefined)?.services as Json[]) ?? [];
+        const wifi = floorServices.find((row) => row.serviceType === 'wifi');
+        const wifiCategories = wifi?.complaintCategories;
+        log(
+          'services',
+          'resident complaint category truth',
+          floorList.status === 200 &&
+            Array.isArray(wifiCategories) &&
+            wifiCategories.includes('wifi'),
+          `status=${floorList.status}`,
+        );
       }
       return id;
     })();
@@ -619,7 +673,7 @@ describe('Module HTTP e2e matrix (real routes)', () => {
 
     // ── Menus + Meals ────────────────────────────────────
     {
-      const date = new Date().toISOString().slice(0, 10);
+      const date = todayInTZ();
       const created = await req('POST', '/api/v1/menus', {
         token: adminToken,
         body: {
@@ -873,6 +927,19 @@ describe('Module HTTP e2e matrix (real routes)', () => {
 
       const audit = await req('GET', '/api/v1/audit-logs', { token: adminToken });
       log('audit', 'list', audit.status === 200 && Array.isArray(audit.json.data));
+
+      const auditSearch = await req('GET', '/api/v1/audit-logs?search=E2E%20Admin&limit=5', {
+        token: adminToken,
+      });
+      const searchRows = Array.isArray(auditSearch.json.data) ? auditSearch.json.data : [];
+      log(
+        'audit',
+        'search matches the person who acted',
+        auditSearch.status === 200 &&
+          searchRows.length > 0 &&
+          searchRows.every((row) => (row as Json)?.userId?.name === 'E2E Admin'),
+        `status=${auditSearch.status} rows=${searchRows.length}`,
+      );
     }
 
     // ── Tenant checkout lifecycle (after dues cleared) ───
@@ -908,8 +975,40 @@ describe('Module HTTP e2e matrix (real routes)', () => {
     // ── Deletes (cleanup entities that support delete) ───
     {
       if (assetId) {
-        const d = await req('DELETE', `/api/v1/assets/${assetId}`, { token: adminToken });
+        const d = await req('DELETE', `/api/v1/assets/${assetId}?reason=Duplicate%20stock`, {
+          token: adminToken,
+        });
         log('assets', 'delete', d.status === 200, `status=${d.status}`);
+        const stored = await Asset.collection.findOne({
+          _id: new mongoose.Types.ObjectId(assetId),
+        });
+        log(
+          'assets',
+          'archive keeps row and reason',
+          stored?.archivedAt instanceof Date &&
+            stored?.archiveReason === 'Duplicate stock' &&
+            stored?.status === 'retired',
+          `reason=${stored?.archiveReason}`,
+        );
+        const after = await req('GET', '/api/v1/assets', { token: adminToken });
+        const rows = Array.isArray(after.json.data) ? (after.json.data as Json[]) : [];
+        log(
+          'assets',
+          'archived row leaves default list',
+          !rows.some((row) => idOf(row) === assetId),
+          `status=${after.status}`,
+        );
+        const audit = await AuditLog.collection.findOne({
+          action: 'archive',
+          resource: 'asset',
+          resourceId: assetId,
+        });
+        log(
+          'assets',
+          'archive audit records reason',
+          (audit?.details as Json | undefined)?.reason === 'Duplicate stock',
+          `audit=${audit ? 'yes' : 'no'}`,
+        );
       }
       if (noticeId) {
         const d = await req('DELETE', `/api/v1/notices/${noticeId}`, { token: adminToken });

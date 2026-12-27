@@ -13,8 +13,9 @@
   --color-brand-300: #67e8f9;
   --color-brand-400: #22d3ee;
   --color-brand-500: #06b6d4;
-  --color-brand-600: #0891b2;
-  --color-brand-700: #0e7490;
+  --color-brand-600: #0e7490;
+  --color-brand-hover: #67e8f9;
+  --color-brand-700: #155e75;
   --color-brand-800: #155e75;
   --color-brand-900: #164e63;
   --color-brand-950: #083344;
@@ -153,9 +154,9 @@
   --glass-border: var(--border-color);
 
   /* Typography - Modern geometric */
-  --font-display: 'Plus Jakarta Sans', sans-serif;
-  --font-body: 'Inter', sans-serif;
-  --font-mono: 'IBM Plex Mono', monospace;
+  --font-display: var(--font-plus-jakarta-sans), sans-serif;
+  --font-body: var(--font-inter), sans-serif;
+  --font-mono: var(--font-ibm-plex-mono), monospace;
 
   /* Transition - Smooth, Material-like */
   --transition-duration: 250ms;
@@ -210,7 +211,7 @@
   --color-on-info-solid: #ffffff;
 
   /* -- Vivid on-fill ink (solid fills, primary buttons) -- */
-  --color-on-brand: #ffffff;
+  --color-on-brand: #000000;
   --color-on-danger: #ffffff;
   --color-on-success: #ffffff;
   --color-on-warning: #ffffff;
@@ -235,6 +236,8 @@
   --badge-dot: 6px;
   --color-page-bg: var(--color-surface-50);
   --color-card-bg: #ffffff;
+  --color-surface: var(--color-card-bg);
+  --color-surface-sunken: var(--color-field-bg);
   --color-elevated: #ffffff;
   --color-field-bg: var(--color-surface-50);
   --color-field-bg-hover: var(--color-surface-100);
@@ -252,7 +255,7 @@
   /* Chart / data-viz */
   --chart-grid: var(--color-surface-200);
   --chart-grid-strong: var(--color-surface-300);
-  --chart-axis: var(--color-surface-500);
+  --chart-axis: var(--color-surface-600);
   --chart-label: var(--color-surface-600);
   --chart-bar: var(--color-brand-500);
   --chart-bar-secondary: var(--color-surface-300);
@@ -313,6 +316,7 @@
   --color-brand-400: #0891b2;
   --color-brand-500: #22d3ee;
   --color-brand-600: #67e8f9;
+  --color-brand-hover: #67e8f9;
   --color-brand-700: #a5f3fc;
   --color-brand-800: #cffafe;
   --color-brand-900: #ecfeff;
@@ -447,9 +451,9 @@
   --radius-full: 9999px;
 
   /* Typography - Same as light (must be repeated) */
-  --font-display: 'Plus Jakarta Sans', sans-serif;
-  --font-body: 'Inter', sans-serif;
-  --font-mono: 'IBM Plex Mono', monospace;
+  --font-display: var(--font-plus-jakarta-sans), sans-serif;
+  --font-body: var(--font-inter), sans-serif;
+  --font-mono: var(--font-ibm-plex-mono), monospace;
 
   /* Layout - Same as light */
   --sidebar-width: 272px;
@@ -505,7 +509,7 @@
   --color-on-info-solid: #ffffff;
 
   /* -- Vivid on-fill ink (solid fills, primary buttons) -- */
-  --color-on-brand: #ffffff;
+  --color-on-brand: #000000;
   --color-on-danger: #ffffff;
   --color-on-success: #ffffff;
   --color-on-warning: #ffffff;
@@ -530,6 +534,8 @@
   --badge-dot: 6px;
   --color-page-bg: var(--color-surface-50);
   --color-card-bg: var(--color-surface-100);
+  --color-surface: var(--color-card-bg);
+  --color-surface-sunken: var(--color-field-bg);
   --color-elevated: var(--color-surface-100);
   --color-field-bg: var(--color-surface-50);
   --color-field-bg-hover: var(--color-surface-200);
@@ -554,7 +560,7 @@
   /* Chart / data-viz dark */
   --chart-grid: var(--color-surface-200);
   --chart-grid-strong: var(--color-surface-300);
-  --chart-axis: var(--color-surface-500);
+  --chart-axis: var(--color-surface-600);
   --chart-label: var(--color-surface-600);
   --chart-bar: var(--color-brand-500);
   --chart-bar-secondary: var(--color-surface-300);

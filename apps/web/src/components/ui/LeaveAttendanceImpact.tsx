@@ -1,5 +1,6 @@
 'use client';
 
+import { getActiveRegionalProfile } from '@/lib/regional';
 import { useEffect, useState } from 'react';
 import { clsx } from 'clsx';
 import { CalendarDays } from 'lucide-react';
@@ -33,10 +34,13 @@ function eachDateInclusive(fromDate: string, toDate: string): string[] {
 
 function formatShort(dateStr: string): string {
   try {
-    return new Date(`${dateStr}T00:00:00.000Z`).toLocaleDateString('en-IN', {
-      day: '2-digit',
-      month: 'short',
-    });
+    return new Date(`${dateStr}T00:00:00.000Z`).toLocaleDateString(
+      getActiveRegionalProfile().locale,
+      {
+        day: '2-digit',
+        month: 'short',
+      },
+    );
   } catch {
     return dateStr;
   }
@@ -56,19 +60,21 @@ export function LeaveAttendanceImpact({
   status,
   className,
 }: LeaveAttendanceImpactProps) {
-  const [days, setDays] = useState<Record<string, AttendanceDay>>({});
-  const [loading, setLoading] = useState(false);
+  const [result, setResult] = useState<{
+    key: string;
+    days: Record<string, AttendanceDay>;
+  } | null>(null);
 
   const window = fromDate && toDate ? eachDateInclusive(fromDate, toDate) : [];
   const approved = (status ?? '').toLowerCase() === 'approved';
+  const requestKey =
+    tenantId && window.length > 0 ? `${tenantId}|${fromDate ?? ''}|${toDate ?? ''}` : null;
+  const days = requestKey && result?.key === requestKey ? result.days : {};
+  const loading = Boolean(requestKey) && result?.key !== requestKey;
 
   useEffect(() => {
-    if (!tenantId || window.length === 0) {
-      setDays({});
-      return;
-    }
+    if (!requestKey || !tenantId) return;
     let cancelled = false;
-    setLoading(true);
     const params = new URLSearchParams();
     params.set('tenantId', tenantId);
     params.set('fromDate', fromDate ?? '');
@@ -83,20 +89,15 @@ export function LeaveAttendanceImpact({
         for (const row of res.data ?? []) {
           if (row?.date) map[row.date] = row;
         }
-        setDays(map);
+        setResult({ key: requestKey, days: map });
       })
       .catch(() => {
-        if (!cancelled) setDays({});
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
+        if (!cancelled) setResult({ key: requestKey, days: {} });
       });
     return () => {
       cancelled = true;
     };
-    // window is derived from fromDate/toDate; depend on the raw inputs.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tenantId, fromDate, toDate]);
+  }, [requestKey, tenantId, fromDate, toDate]);
 
   if (window.length === 0) return null;
 
@@ -106,25 +107,25 @@ export function LeaveAttendanceImpact({
   return (
     <div className={className}>
       <div className="flex items-center gap-2">
-        <CalendarDays className="h-4 w-4 text-[color:var(--color-text-muted)]" />
-        <p className="text-sm font-bold text-[color:var(--color-text-primary)]">
+        <CalendarDays className="h-4 w-4 text-(--color-text-muted)" />
+        <p className="text-sm font-bold text-(--color-text-primary)">
           {approved
             ? `${toMark} day${toMark === 1 ? '' : 's'} marked on leave`
             : `Approval marks ${toMark} day${toMark === 1 ? '' : 's'} on leave`}
           {preserved.length > 0 && (
-            <span className="font-semibold text-[color:var(--color-text-muted)]">
+            <span className="font-semibold text-(--color-text-muted)">
               {' '}
               · {preserved.length} on-site check-in{preserved.length === 1 ? '' : 's'} preserved
             </span>
           )}
         </p>
       </div>
-      <div className="mt-2.5 flex flex-wrap gap-1.5" aria-label="Leave window days">
+      <ul className="mt-2.5 flex list-none flex-wrap gap-1.5 p-0" aria-label="Leave window days">
         {window.map((d) => {
           const record = days[d];
           const kept = record?.status === 'present' && record?.checkIn;
           return (
-            <span
+            <li
               key={d}
               title={
                 kept
@@ -134,21 +135,21 @@ export function LeaveAttendanceImpact({
                     : `${d}: no record yet`
               }
               className={clsx(
-                'rounded-full border px-2.5 py-1 text-[11px] font-bold',
+                'text-11 rounded-full border px-2.5 py-1 font-bold',
                 kept
-                  ? 'border-[color:var(--color-success-300)] bg-[color:var(--color-success-100)] text-[color:var(--color-success-800)]'
+                  ? 'border-(--color-success-300) bg-(--color-success-100) text-(--color-success-800)'
                   : record?.status === 'on_leave'
-                    ? 'border-[color:var(--color-brand-300)] bg-[color:var(--color-brand-100)] text-[color:var(--color-brand-800)]'
-                    : 'border-[color:var(--border-color)] bg-[color:var(--color-field-bg)] text-[color:var(--color-text-secondary)]',
+                    ? 'border-(--color-brand-300) bg-(--color-brand-100) text-(--color-brand-800)'
+                    : 'border-(--border-color) bg-(--color-field-bg) text-(--color-text-secondary)',
               )}
             >
               {formatShort(d)}
-            </span>
+            </li>
           );
         })}
-      </div>
+      </ul>
       {loading && (
-        <p className="mt-2 text-[11px] font-semibold text-[color:var(--color-text-muted)]">
+        <p className="text-11 mt-2 font-semibold text-(--color-text-muted)">
           Loading attendance rows…
         </p>
       )}

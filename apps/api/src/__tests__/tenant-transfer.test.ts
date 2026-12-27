@@ -15,7 +15,7 @@ import { Room } from '../models/room.js';
 import { Tenant } from '../models/tenant.js';
 import { User } from '../models/user.js';
 import { Floor } from '../models/floor.js';
-import { AppError } from '../lib/routeUtils.js';
+import { AppError } from '../lib/errors.js';
 import type { IBedSubdoc } from '../models/room.js';
 
 type AnyDoc = Record<string, unknown>;

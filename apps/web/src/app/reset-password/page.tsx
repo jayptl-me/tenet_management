@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
-import { zodResolver } from '@hookform/resolvers/zod';
+import { zodResolver } from '@/lib/zodResolver';
 import { KeyRound, CheckCircle2, AlertCircle } from 'lucide-react';
 import { motion } from 'motion/react';
 import { api } from '@/lib/api';
@@ -85,7 +85,7 @@ function ResetPasswordForm() {
         className="w-full max-w-md space-y-6 rounded-2xl border border-(--border-color) bg-(--color-card-bg) p-8 shadow-(--shadow-lg)"
       >
         <div className="text-center">
-          <KeyRound className="mx-auto mb-3 h-10 w-10 text-(--color-brand-500)" />
+          <KeyRound className="mx-auto mb-3 h-10 w-10 text-(--color-brand-600)" />
           <h1 className="text-xl font-bold text-(--color-text-primary)">Reset Your Password</h1>
           <p className="mt-1 text-sm text-(--color-text-secondary)">
             Enter your new password below.
@@ -130,7 +130,7 @@ function ResetPasswordForm() {
         )}
 
         <p className="text-center text-xs text-(--color-text-muted)">
-          <Link href="/login" className="text-(--color-brand-500) hover:underline">
+          <Link href="/login" className="text-(--color-brand-600) hover:underline">
             Back to login
           </Link>
         </p>

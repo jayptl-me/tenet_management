@@ -1,6 +1,7 @@
 import { Schema, model, type Document, type Model } from 'mongoose';
 import type { SharingType, RoomAmenityStatus } from '@pg/types/room';
 import { Floor } from './floor.js';
+import { standardToJson } from './toJsonTransform.js';
 
 const BED_IDS = ['A', 'B', 'C', 'D'] as const;
 
@@ -22,6 +23,9 @@ export interface IRoomDocument extends Document {
   beds: IBedSubdoc[];
   roomAmenities: RoomAmenityStatus[];
   occupancyCount: number;
+  archivedAt?: Date | null;
+  archivedBy?: Schema.Types.ObjectId | null;
+  archiveReason?: string;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -90,13 +94,16 @@ const roomSchema: any = new Schema(
     monthlyRent: {
       type: Number,
       required: [true, 'Monthly rent is required'],
-      min: [1000, 'Rent must be at least ₹1,000'],
-      max: [50000, 'Rent cannot exceed ₹50,000'],
+      min: [1, 'Rent must be greater than 0'],
+      max: [500000, 'Rent cannot exceed 500,000'],
     },
     isActive: {
       type: Boolean,
       default: true,
     },
+    archivedAt: { type: Date, default: null },
+    archivedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+    archiveReason: { type: String, trim: true, maxlength: 500, default: '' },
     description: {
       type: String,
       trim: true,
@@ -123,15 +130,7 @@ const roomSchema: any = new Schema(
   },
   {
     timestamps: true,
-    toJSON: {
-      virtuals: true,
-      transform(_doc: unknown, ret: Record<string, unknown>) {
-        ret.id = String(ret._id ?? '');
-        delete ret._id;
-        delete ret.__v;
-        return ret;
-      },
-    },
+    toJSON: standardToJson,
     toObject: { virtuals: true },
   },
 );
@@ -165,17 +164,6 @@ roomSchema.post('save', async function (doc: IRoomDocument) {
     await Floor.findByIdAndUpdate(doc.floorId, { totalRooms: count });
   } catch {
     // Silently ignore — don't block the room save on floor update failure
-  }
-});
-
-// ── Post-remove: decrement Floor.totalRooms on deletion ─
-roomSchema.post('findOneAndDelete', async function (doc: IRoomDocument | null) {
-  if (!doc) return;
-  try {
-    const count = await Room.countDocuments({ floorId: doc.floorId, isActive: true });
-    await Floor.findByIdAndUpdate(doc.floorId, { totalRooms: count });
-  } catch {
-    // Silently ignore
   }
 });
 

@@ -34,7 +34,10 @@ mobile/android/app/build/
 .DS_Store
 Thumbs.db
 *.tsbuildinfo
-bun.lock
+# bun.lock IS committed: bun >= 1.2 writes this text lockfile and every CI job
+# installs with --frozen-lockfile, so the lockfile of record has to be in the
+# repo. bun.lockb is the pre-1.2 binary lockfile: bun 1.4 never writes it, so
+# it stays ignored to keep a stale binary lockfile out of the tree.
 bun.lockb
 playwright-report/
 test-results/
@@ -46,3 +49,12 @@ test-results/
 
 # Credentials live in the vault, never in the repo
 docs/CREDENTIALS.md
+
+# agent lane claim files are per-worktree scratch, never part of a commit
+.lane-claim
+
+# Repo trim 2026-12-07: moved audit/research/generated bulk out of the product repo.
+/docs/audit/captures/**
+!/docs/audit/captures/README-archived.md
+!/docs/audit/captures/archive/2026-12-01/theme-softClay-home-light.png
+!/docs/audit/captures/archive/2026-12-01/theme-calmTeal-home-light.png

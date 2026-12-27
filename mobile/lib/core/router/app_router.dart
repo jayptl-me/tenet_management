@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -7,11 +7,13 @@ import '../../features/auth/presentation/splash_screen.dart';
 import '../../features/auth/providers/auth_provider.dart';
 import '../../features/guardian/presentation/guardian_shell.dart';
 import '../../features/guardian/presentation/ward_attendance_screen.dart';
+import '../../features/guardian/presentation/ward_leaves_screen.dart';
 import '../../features/guardian/presentation/ward_screen.dart';
 import '../../features/guardian/presentation/guardian_notices_screen.dart';
 import '../../features/guardian/presentation/guardian_profile_screen.dart';
 import '../../features/tenant/presentation/complaint_detail_screen.dart';
 import '../../features/tenant/presentation/complaints_screen.dart';
+import '../../features/tenant/presentation/dues_screen.dart';
 import '../../features/tenant/presentation/electricity_screen.dart';
 import '../../features/tenant/presentation/home_screen.dart';
 import '../../features/tenant/presentation/invoice_detail_screen.dart';
@@ -27,6 +29,7 @@ import '../../features/tenant/presentation/notices_screen.dart';
 import '../../features/tenant/presentation/notifications_screen.dart';
 import '../../features/tenant/presentation/payments_screen.dart';
 import '../../features/tenant/presentation/profile_screen.dart';
+import '../../features/settings/presentation/settings_screen.dart';
 import '../../features/tenant/presentation/services_screen.dart';
 import '../../features/tenant/presentation/tenant_shell.dart';
 import '../../features/tenant/presentation/visitors_tab_screen.dart';
@@ -56,15 +59,16 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       final loggingIn = loc == '/login';
       final splashing = loc == '/';
 
-      if (auth.isLoading) {
-        return splashing ? null : '/';
-      }
+      // Keep the requested location while the stored session is restored.
+      // Redirecting through '/' here discards deep links before the role guard
+      // has a chance to accept them.
+      if (auth.isLoading) return null;
 
       final user = auth.user;
       final authed = user != null;
 
       if (!authed) {
-        return loggingIn || splashing ? null : '/login';
+        return loggingIn ? null : '/login';
       }
 
       // Admin not allowed in this app
@@ -115,6 +119,10 @@ final goRouterProvider = Provider<GoRouter>((ref) {
                 path: '/tenant/invoices',
                 builder: (_, __) => const TenantInvoicesScreen(),
               ),
+              GoRoute(
+                path: '/tenant/dues',
+                builder: (_, __) => const TenantDuesScreen(),
+              ),
             ],
           ),
           StatefulShellBranch(
@@ -152,7 +160,9 @@ final goRouterProvider = Provider<GoRouter>((ref) {
         path: '/tenant/complaints',
         builder: (_, state) {
           final category = state.uri.queryParameters['category'];
-          return TenantComplaintsScreen(initialCategory: category);
+          final filter = state.uri.queryParameters['status'];
+          return TenantComplaintsScreen(
+              initialCategory: category, initialFilter: filter);
         },
       ),
       GoRoute(
@@ -164,7 +174,10 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/tenant/meals',
-        builder: (_, __) => const TenantMealsScreen(),
+        builder: (_, state) => TenantMealsScreen(
+          initialDayOffset:
+              int.tryParse(state.uri.queryParameters['day'] ?? ''),
+        ),
       ),
       GoRoute(
         path: '/tenant/laundry',
@@ -188,7 +201,9 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/tenant/electricity',
-        builder: (_, __) => const TenantElectricityScreen(),
+        builder: (_, state) => TenantElectricityScreen(
+          initialMonth: state.uri.queryParameters['month'],
+        ),
       ),
       GoRoute(
         path: '/tenant/leaves',
@@ -201,6 +216,10 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/tenant/room',
         builder: (_, __) => const TenantMyRoomScreen(),
+      ),
+      GoRoute(
+        path: '/tenant/settings',
+        builder: (_, __) => const SettingsScreen(),
       ),
       GoRoute(
         path: '/tenant/notifications',
@@ -233,6 +252,14 @@ final goRouterProvider = Provider<GoRouter>((ref) {
               GoRoute(
                 path: '/guardian/attendance',
                 builder: (_, __) => const GuardianAttendanceScreen(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/guardian/leaves',
+                builder: (_, __) => const GuardianLeavesScreen(),
               ),
             ],
           ),

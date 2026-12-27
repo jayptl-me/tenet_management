@@ -1,9 +1,10 @@
 'use client';
 
+import { getActiveRegionalProfile } from '@/lib/regional';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useForm, Controller, useWatch } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
+import { zodResolver } from '@/lib/zodResolver';
 import { z } from 'zod';
 import {
   UserRound,
@@ -11,13 +12,17 @@ import {
   DoorOpen,
   CalendarDays,
   Clock,
-  BedDouble,
   Building2,
   AlertTriangle,
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { parseApiError } from '@/lib/errorParser';
-import { normalizeInPhone, isValidInPhone } from '@/lib/phone';
+import {
+  normalizePhone,
+  isValidPhone,
+  getRegionalPhonePlaceholder,
+  getRegionalPhoneError,
+} from '@/lib/phone';
 import { Input } from '@/components/ui/Input';
 import { ResourceSelect } from '@/components/ui/ResourceSelect';
 import { FormPage } from '@/components/ui/FormPage';
@@ -41,7 +46,7 @@ const schema = z.object({
   visitorPhone: z
     .string()
     .min(10, 'Phone is required')
-    .refine((v) => isValidInPhone(v), 'Must be a valid Indian mobile (+91...)'),
+    .refine((v) => isValidPhone(v), getRegionalPhoneError()),
   purpose: z.string().min(1, 'Purpose is required').max(200),
   expectedArrival: z.string().min(1, 'Expected arrival is required'),
 });
@@ -59,14 +64,17 @@ interface TenantPreview {
 
 function arrivalSummary(value: string): { label: string; detail: string; isPast: boolean } | null {
   if (!value) return null;
-  const target = new Date(value);
+  const target = parseArrivalInput(value) ?? new Date(value);
   if (Number.isNaN(target.getTime())) return null;
   const now = new Date();
   const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const startOfTarget = new Date(target.getFullYear(), target.getMonth(), target.getDate());
   const diffDays = Math.round((startOfTarget.getTime() - startOfToday.getTime()) / 86400000);
-  const time = target.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
-  const day = target.toLocaleDateString('en-IN', {
+  const time = target.toLocaleTimeString(getActiveRegionalProfile().locale, {
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+  const day = target.toLocaleDateString(getActiveRegionalProfile().locale, {
     day: '2-digit',
     month: 'short',
     year: 'numeric',
@@ -83,6 +91,23 @@ function arrivalSummary(value: string): { label: string; detail: string; isPast:
     return { label: 'Today', detail: `Today at ${time}`, isPast: target.getTime() < now.getTime() };
   if (diffDays === 1) return { label: 'Tomorrow', detail: `Tomorrow at ${time}`, isPast: false };
   return { label: `In ${diffDays} days`, detail: `${day} at ${time}`, isPast: false };
+}
+
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+
+function parseArrivalInput(value: string): Date | null {
+  const direct = new Date(value);
+  if (!Number.isNaN(direct.getTime()) && /T\d{2}:\d{2}/.test(value)) return direct;
+  const match = value
+    .trim()
+    .match(/^(\d{1,2})\s+([A-Za-z]{3,9})(?:\s+(\d{4}))?[,]?\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)$/i);
+  if (!match) return null;
+  const month = MONTHS.findIndex((name) => match[2].toLowerCase().startsWith(name));
+  if (month < 0) return null;
+  const year = match[3] ? Number(match[3]) : new Date().getFullYear();
+  let hour = Number(match[4]) % 12;
+  if (match[6].toLowerCase() === 'pm') hour += 12;
+  return new Date(year, month, Number(match[1]), hour, Number(match[5] ?? '0'));
 }
 
 /** True when arrival is more than 5 minutes in the past; clock is read on call. */
@@ -144,7 +169,7 @@ export default function NewVisitorPage() {
 
   const onSubmit = async (data: FormData) => {
     setSubmitError('');
-    const arrival = new Date(data.expectedArrival);
+    const arrival = parseArrivalInput(data.expectedArrival) ?? new Date(data.expectedArrival);
     if (Number.isNaN(arrival.getTime())) {
       setSubmitError('Expected arrival is not a valid date and time.');
       return;
@@ -159,7 +184,7 @@ export default function NewVisitorPage() {
           json: {
             tenantId: data.tenantId,
             visitorName: data.visitorName.trim(),
-            visitorPhone: normalizeInPhone(data.visitorPhone),
+            visitorPhone: normalizePhone(data.visitorPhone),
             purpose: data.purpose.trim(),
             expectedArrival: arrival.toISOString(),
           },
@@ -177,10 +202,10 @@ export default function NewVisitorPage() {
   return (
     <FormPage
       title="Register Visitor"
-      description="Pre-register a guest pass for a resident"
+      description="Pre-register a guest pass for a resident. The pass lands as expected and waits for the gate."
       backHref="/visitors"
       error={submitError}
-      maxWidth="3xl"
+      maxWidth="form"
     >
       <FormCard
         onSubmit={handleSubmit(onSubmit)}
@@ -221,7 +246,9 @@ export default function NewVisitorPage() {
           {tenantIdWatch ? (
             <div className="mt-3 rounded-(--radius-md) border border-(--color-brand-200) bg-(--color-brand-50) p-3">
               {hostLoading ? (
-                <p className="text-xs font-semibold text-(--color-brand-700)">Loading host stay…</p>
+                <p className="text-xs font-semibold text-(--color-brand-700)">
+                  Loading host stay...
+                </p>
               ) : hostPreview ? (
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs font-semibold text-(--color-brand-800)">
                   <span className="inline-flex items-center gap-1">
@@ -237,12 +264,6 @@ export default function NewVisitorPage() {
                     <span className="inline-flex items-center gap-1">
                       <Building2 className="h-3.5 w-3.5" />
                       {hostPreview.floorLabel}
-                    </span>
-                  )}
-                  {hostPreview.bedId && (
-                    <span className="inline-flex items-center gap-1">
-                      <BedDouble className="h-3.5 w-3.5" />
-                      Bed {hostPreview.bedId}
                     </span>
                   )}
                 </div>
@@ -272,7 +293,7 @@ export default function NewVisitorPage() {
             />
             <Input
               label="Visitor phone"
-              placeholder="+919876543210"
+              placeholder={getRegionalPhonePlaceholder()}
               inputMode="tel"
               error={err.visitorPhone?.message}
               leftIcon={<Phone className="h-4 w-4" />}
@@ -320,7 +341,8 @@ export default function NewVisitorPage() {
           <FormGrid>
             <Input
               label="Expected arrival"
-              type="datetime-local"
+              type="text"
+              placeholder="02 Dec 2026, 5:30 pm"
               error={err.expectedArrival?.message}
               leftIcon={<CalendarDays className="h-4 w-4" />}
               {...register('expectedArrival')}

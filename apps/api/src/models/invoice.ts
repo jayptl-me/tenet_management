@@ -1,8 +1,10 @@
 import { Schema, model, type Document, type Model } from 'mongoose';
+import { standardToJson } from './toJsonTransform.js';
 
 export interface IInvoiceLineItemSubdoc {
   description: string;
   amount: number;
+  type: 'rent' | 'electricity' | 'other';
 }
 
 export interface IInvoiceDocument extends Document {
@@ -14,11 +16,20 @@ export interface IInvoiceDocument extends Document {
   lineItems: IInvoiceLineItemSubdoc[];
   rentAmount: number;
   electricityAmount: number;
+  /** The electricity bill whose distribution wrote this share. */
+  electricityBillId?: Schema.Types.ObjectId | null;
   otherCharges: number;
   totalAmount: number;
+  /** Server-reserved outstanding balance used to serialize concurrent collections. */
+  outstandingBalance?: number | null;
   /** Due date for payment; defaults to 5th of billing month (or next month if past). */
   dueDate: Date | null;
   status: 'draft' | 'sent' | 'paid' | 'partial' | 'overdue' | 'cancelled';
+  cancelledBy?: Schema.Types.ObjectId | null;
+  cancelledAt?: Date | null;
+  archivedAt?: Date | null;
+  archiveReason?: string;
+  captureSeed?: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -27,6 +38,11 @@ const lineItemSchema = new Schema<IInvoiceLineItemSubdoc>(
   {
     description: { type: String, required: [true, 'Line item description is required'] },
     amount: { type: Number, required: [true, 'Line item amount is required'], min: 0 },
+    type: {
+      type: String,
+      enum: ['rent', 'electricity', 'other'],
+      required: [true, 'Line item type is required'],
+    },
   },
   { _id: false },
 );
@@ -67,6 +83,11 @@ const invoiceSchema = new Schema<IInvoiceDocument>(
       default: 0,
       min: [0, 'Electricity amount cannot be negative'],
     },
+    electricityBillId: {
+      type: Schema.Types.ObjectId,
+      ref: 'ElectricityBill',
+      default: null,
+    },
     otherCharges: {
       type: Number,
       default: 0,
@@ -76,6 +97,11 @@ const invoiceSchema = new Schema<IInvoiceDocument>(
       type: Number,
       required: [true, 'Total amount is required'],
       min: [0, 'Total amount cannot be negative'],
+    },
+    outstandingBalance: {
+      type: Number,
+      default: null,
+      min: [0, 'Outstanding balance cannot be negative'],
     },
     dueDate: {
       type: Date,
@@ -89,18 +115,22 @@ const invoiceSchema = new Schema<IInvoiceDocument>(
       enum: ['draft', 'sent', 'paid', 'partial', 'overdue', 'cancelled'],
       default: 'draft',
     },
+    cancelledBy: {
+      type: Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+    },
+    cancelledAt: {
+      type: Date,
+      default: null,
+    },
+    archivedAt: { type: Date, default: null },
+    archiveReason: { type: String, trim: true, maxlength: 500, default: '' },
+    captureSeed: { type: Boolean, default: false },
   },
   {
     timestamps: true,
-    toJSON: {
-      virtuals: true,
-      transform(_doc, ret: Record<string, unknown>) {
-        ret.id = String(ret._id ?? '');
-        delete ret._id;
-        delete ret.__v;
-        return ret;
-      },
-    },
+    toJSON: standardToJson,
     toObject: { virtuals: true },
   },
 );
@@ -122,6 +152,9 @@ invoiceSchema.virtual('tenant', {
 // ── Pre-save: calculate total ───────────────────────────
 invoiceSchema.pre('save', function (this: IInvoiceDocument) {
   this.totalAmount = this.rentAmount + this.electricityAmount + this.otherCharges;
+  if (this.isNew && this.outstandingBalance == null) {
+    this.outstandingBalance = this.totalAmount;
+  }
 });
 
 export const Invoice: Model<IInvoiceDocument> = model<IInvoiceDocument>('Invoice', invoiceSchema);

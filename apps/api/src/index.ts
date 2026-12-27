@@ -36,7 +36,9 @@ import sseRoutes from './routes/sse.js';
 import laundryRoutes from './routes/laundry.js';
 import washingMachineRoutes from './routes/washingMachines.js';
 import auditRoutes from './routes/audit.js';
+import exportRoutes from './routes/exports.js';
 import { startScheduler, stopScheduler } from './jobs/scheduler.js';
+import { startEventBusFanout, stopEventBusFanout } from './lib/eventBus.js';
 
 const app = new Hono();
 
@@ -53,8 +55,14 @@ app.use(
     },
     credentials: true,
     maxAge: 86400,
-    allowHeaders: ['Authorization', 'Content-Type', 'X-Request-Id'],
-    exposeHeaders: ['X-Request-Id'],
+    allowHeaders: ['Authorization', 'Content-Type', 'X-Request-Id', 'Idempotency-Key'],
+    exposeHeaders: [
+      'X-Request-Id',
+      'Content-Disposition',
+      'X-Export-Row-Count',
+      'X-Export-Truncated',
+      'X-Export-Limit',
+    ],
   }),
 );
 app.use('*', requestId);
@@ -111,10 +119,9 @@ api.route('/sse', sseRoutes);
 api.route('/laundry-slots', laundryRoutes);
 api.route('/washing-machines', washingMachineRoutes);
 api.route('/audit-logs', auditRoutes);
+api.route('/exports', exportRoutes);
 
 app.onError(globalErrorHandler);
-app.route('/', api);
-
 api.all('*', (c) =>
   c.json(
     {
@@ -127,6 +134,7 @@ api.all('*', (c) =>
     404,
   ),
 );
+app.route('/', api);
 
 // ── Server Start ────────────────────────────────────────
 const server = Bun.serve({
@@ -139,7 +147,12 @@ logger.info({ port: env.PORT }, `Server running on http://localhost:${env.PORT}`
 
 try {
   await connectDatabase();
-  startScheduler();
+  await startEventBusFanout();
+  if (env.ENABLE_IN_PROCESS_CRON) {
+    startScheduler();
+  } else {
+    logger.info('In-process cron scheduler disabled via ENABLE_IN_PROCESS_CRON=false');
+  }
 } catch (error) {
   logger.fatal({ err: error }, 'Failed to start server — database offline');
   process.exit(1);
@@ -150,6 +163,7 @@ async function shutdown(signal: string): Promise<void> {
   logger.info(`${signal} — shutting down`);
   server.stop(true);
   stopScheduler();
+  await stopEventBusFanout();
   await disconnectDatabase();
   process.exit(0);
 }

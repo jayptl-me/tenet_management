@@ -1,26 +1,38 @@
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
 import type { PipelineStage } from 'mongoose';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly, tenantOnly } from '../middleware/roles.js';
-import { notFound, badRequest, parseId, parsePagination, safeFilter } from '../lib/routeUtils.js';
+import {
+  notFound,
+  badRequest,
+  parseId,
+  parsePagination,
+  safeFilter,
+  buildSearchRegex,
+} from '../lib/routeUtils.js';
 import { MealFeedback } from '../models/mealFeedback.js';
 import { Tenant } from '../models/tenant.js';
 import { User } from '../models/user.js';
 import { requireFeature } from '../middleware/featureFlags.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
+import { todayInTZ } from '../lib/dates.js';
+import { createNotification } from '../services/notification.service.js';
+import { logger } from '../lib/logger.js';
+import type { INotificationType } from '@pg/types';
 import { publishEvent } from '../lib/eventBus.js';
+import { archiveOrDelete } from '../lib/archive-or-delete.js';
 
 const meals = new Hono();
-meals.use('*', requireFeature('messFeedbackEnabled'));
+meals.use('*', requireFeature('messEnabled'), requireFeature('messFeedbackEnabled'));
 
 /**
  * Normalize the two populate shapes (list uses virtual tenant->user/room,
  * detail uses tenantId->userId/roomId) into one host stay chain so admin
  * list/detail/edit render identically.
  */
-function mapMealFeedback(doc: Record<string, unknown>) {
+export function mapMealFeedback(doc: Record<string, unknown>) {
   const t = (doc.tenant ?? doc.tenantId) as Record<string, unknown> | undefined;
   const user = (t?.user ?? t?.userId) as Record<string, unknown> | undefined;
   const room = (t?.room ?? t?.roomId) as Record<string, unknown> | undefined;
@@ -58,6 +70,81 @@ function mapMealFeedback(doc: Record<string, unknown>) {
   };
 }
 
+function formatMealDayForResident(dateStr: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr);
+  if (!match) return dateStr;
+  const months = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
+  ];
+  const month = months[Number(match[2]) - 1];
+  return month ? `${Number(match[3])} ${month} ${match[1]}` : dateStr;
+}
+
+// ── Resident notifications ────────────────────────────────
+// A resident who rates the food is waiting to hear what the kitchen did
+// about it. The recipient is the tenant who left the feedback, resolved from
+// the feedback record itself, never from a client-supplied id. A failed push
+// is logged and never undoes the write it follows.
+
+/**
+ * Sends one notification to the user who owns the tenant a piece of meal
+ * feedback belongs to.
+ *
+ * Failures are logged, never thrown: the feedback write already happened and
+ * must not be undone by a push that did not go out.
+ */
+async function notifyTenantOfMealFeedback(
+  tenantId: unknown,
+  notification: {
+    title: string;
+    body: string;
+    type: INotificationType;
+    data?: Record<string, string>;
+  },
+): Promise<void> {
+  const tenantIdStr = String(tenantId ?? '');
+  try {
+    if (!parseId(tenantIdStr)) {
+      logger.warn(
+        { tenantId: tenantIdStr },
+        'Meal feedback notification skipped: invalid tenant id',
+      );
+      return;
+    }
+    const tenantRaw = await Tenant.findById(tenantIdStr).select('userId').lean();
+    const userId = (tenantRaw as { userId?: unknown } | null)?.userId;
+    if (!tenantRaw || !userId) {
+      logger.warn(
+        { tenantId: tenantIdStr },
+        'Meal feedback notification skipped: tenant has no user',
+      );
+      return;
+    }
+    await createNotification({
+      targetType: 'individual',
+      targetIds: [String(userId)],
+      title: notification.title,
+      body: notification.body,
+      type: notification.type,
+      data: notification.data ?? {},
+      sendPush: true,
+    });
+  } catch (err) {
+    logger.error({ err, tenantId: tenantIdStr }, 'Failed to notify tenant about meal feedback');
+  }
+}
+
 // ── Schemas ─────────────────────────────────────────────
 const createFeedbackSchema = z.strictObject({
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must be in YYYY-MM-DD format'),
@@ -84,7 +171,7 @@ const adminCreateFeedbackSchema = z.strictObject({
 meals.post('/', authGuard, adminOnly, zValidator('json', adminCreateFeedbackSchema), async (c) => {
   const body = c.req.valid('json');
 
-  const todayStr = new Date().toISOString().slice(0, 10);
+  const todayStr = todayInTZ();
   if (body.date > todayStr) {
     return badRequest(c, 'Cannot submit feedback for a future date', 'FUTURE_DATE_INVALID');
   }
@@ -139,7 +226,7 @@ meals.post(
   async (c) => {
     const body = c.req.valid('json');
 
-    const todayStr = new Date().toISOString().slice(0, 10);
+    const todayStr = todayInTZ();
     if (body.date > todayStr) {
       return badRequest(c, 'Cannot submit feedback for a future date', 'FUTURE_DATE_INVALID');
     }
@@ -184,7 +271,7 @@ meals.post(
 
 // ── GET /meals/feedback/summary ─────────────────────────
 meals.get('/feedback/summary', authGuard, adminOnly, async (c) => {
-  const matchFilter: Record<string, unknown> = {};
+  const matchFilter: Record<string, unknown> = { archivedAt: null };
 
   const dateFrom = c.req.query('dateFrom');
   const dateTo = c.req.query('dateTo');
@@ -238,12 +325,15 @@ meals.get('/feedback/my', authGuard, tenantOnly, async (c) => {
   const skip = (page - 1) * limit;
 
   const [data, total] = await Promise.all([
-    MealFeedback.find({ tenantId: tenant._id } as Record<string, unknown>)
+    MealFeedback.find({ tenantId: tenant._id, archivedAt: null } as Record<string, unknown>)
       .sort({ date: -1 })
       .skip(skip)
       .limit(limit)
       .lean(),
-    MealFeedback.countDocuments({ tenantId: tenant._id } as Record<string, unknown>),
+    MealFeedback.countDocuments({ tenantId: tenant._id, archivedAt: null } as Record<
+      string,
+      unknown
+    >),
   ]);
 
   return c.json({
@@ -258,9 +348,11 @@ meals.get('/feedback/my', authGuard, tenantOnly, async (c) => {
   });
 });
 
-// ── GET /meals/feedback ─────────────────────────────────
-meals.get('/feedback', authGuard, adminOnly, async (c) => {
-  const filter: Record<string, unknown> = {};
+export async function buildMealFeedbackFilter(c: Context): Promise<{
+  filter: Record<string, unknown>;
+  empty?: boolean;
+}> {
+  const filter: Record<string, unknown> = { archivedAt: null };
 
   const date = c.req.query('date');
   if (date) filter.date = date;
@@ -268,7 +360,7 @@ meals.get('/feedback', authGuard, adminOnly, async (c) => {
   const mealType = c.req.query('mealType');
   if (mealType) {
     if (!['breakfast', 'lunch', 'dinner'].includes(mealType)) {
-      return badRequest(c, 'Invalid mealType filter', 'INVALID_MEAL_TYPE');
+      badRequest(c, 'Invalid mealType filter', 'INVALID_MEAL_TYPE');
     }
     filter.mealType = mealType;
   }
@@ -276,7 +368,7 @@ meals.get('/feedback', authGuard, adminOnly, async (c) => {
   const status = c.req.query('status');
   if (status) {
     if (!['submitted', 'acknowledged', 'actioned'].includes(status)) {
-      return badRequest(c, 'Invalid status filter', 'INVALID_STATUS');
+      badRequest(c, 'Invalid status filter', 'INVALID_STATUS');
     }
     filter.status = status;
   }
@@ -287,18 +379,15 @@ meals.get('/feedback', authGuard, adminOnly, async (c) => {
   const search = c.req.query('search');
 
   // Resolve search by tenant name (same pattern as tenants route)
-  if (search) {
-    const users = await User.find(safeFilter({ name: { $regex: search, $options: 'i' } }))
+  const searchRegex = buildSearchRegex(search);
+  if (searchRegex) {
+    const users = await User.find(safeFilter({ name: searchRegex }))
       .select('_id')
       .lean();
     const userIds = users.map((u) => u._id);
 
     if (userIds.length === 0) {
-      return c.json({
-        success: true,
-        data: [],
-        meta: { total: 0, page: 1, limit: 25, totalPages: 0 },
-      });
+      return { filter, empty: true };
     }
 
     const tenants = await Tenant.find(safeFilter({ userId: { $in: userIds } }))
@@ -308,11 +397,25 @@ meals.get('/feedback', authGuard, adminOnly, async (c) => {
     filter.tenantId = { $in: tenantIds };
   }
 
+  return { filter };
+}
+
+// ── GET /meals/feedback ─────────────────────────────────
+meals.get('/feedback', authGuard, adminOnly, async (c) => {
+  const { filter, empty } = await buildMealFeedbackFilter(c);
+  if (empty) {
+    return c.json({
+      success: true,
+      data: [],
+      meta: { total: 0, page: 1, limit: 25, totalPages: 0 },
+    });
+  }
+
   const pagination = parsePagination(c);
   const { sort, order, skip, limit, page } = pagination;
 
   const [data, total] = await Promise.all([
-    MealFeedback.find(filter as Record<string, unknown>)
+    MealFeedback.find(filter)
       .sort({ [sort]: order === 'asc' ? 1 : -1 } as Record<string, 1 | -1>)
       .skip(skip)
       .limit(limit)
@@ -322,13 +425,13 @@ meals.get('/feedback', authGuard, adminOnly, async (c) => {
           { path: 'user', select: 'name email phone' },
           {
             path: 'room',
-            select: 'roomNumber floor',
+            select: 'roomNumber floorId',
             populate: { path: 'floor', select: 'label floorNumber' },
           },
         ],
       })
       .lean(),
-    MealFeedback.countDocuments(filter as Record<string, unknown>),
+    MealFeedback.countDocuments(filter),
   ]);
 
   return c.json({
@@ -355,7 +458,7 @@ meals.get('/:id', authGuard, adminOnly, async (c) => {
         { path: 'userId', select: 'name email phone' },
         {
           path: 'roomId',
-          select: 'roomNumber floor',
+          select: 'roomNumber floorId',
           populate: { path: 'floor', select: 'label floorNumber' },
         },
       ],
@@ -388,10 +491,20 @@ meals.put(
     }),
   ),
   async (c) => {
-    const id = c.req.param('id');
-    if (!/^[a-f\d]{24}$/i.test(id)) return badRequest(c, 'Invalid meal feedback ID');
+    const id = parseId(c.req.param('id'));
+    if (!id) return badRequest(c, 'Invalid meal feedback ID');
     const body = c.req.valid('json');
     try {
+      // The feedback before the edit: only a status that actually moved is a
+      // decision the resident has to hear about.
+      const previous = (await MealFeedback.findById(id).lean()) as unknown as {
+        status?: string;
+        tenantId?: unknown;
+        date?: string;
+        mealType?: string;
+      } | null;
+      if (!previous) return notFound(c, 'Meal feedback');
+
       const feedback = await MealFeedback.findByIdAndUpdate(id, body, {
         returnDocument: 'after',
         runValidators: true,
@@ -408,6 +521,22 @@ meals.put(
         ip: c.req.header('x-forwarded-for') ?? c.req.header('x-real-ip'),
         userAgent: c.req.header('user-agent'),
       });
+
+      // The resident who rated the meal is waiting to hear what the kitchen
+      // did about it.
+      if (body.status !== undefined && body.status !== previous.status) {
+        const mealLabel = String(previous.mealType ?? 'meal');
+        const mealDate = formatMealDayForResident(String(previous.date ?? ''));
+        await notifyTenantOfMealFeedback(previous.tenantId, {
+          title: 'Meal feedback update',
+          body:
+            body.status === 'actioned'
+              ? `We have acted on your feedback about the ${mealLabel} on ${mealDate}.`
+              : `We have read your feedback about the ${mealLabel} on ${mealDate}.`,
+          type: 'meal_feedback',
+          data: { feedbackId: id, status: body.status },
+        });
+      }
 
       return c.json({ success: true, data: feedback });
     } catch (err: unknown) {
@@ -431,17 +560,17 @@ meals.put(
 
 // ── DELETE /meals/:id ───────────────────────────────────
 meals.delete('/:id', authGuard, adminOnly, async (c) => {
-  const id = c.req.param('id');
-  if (!/^[a-f\d]{24}$/i.test(id)) return badRequest(c, 'Invalid meal feedback ID');
-  const feedback = await MealFeedback.findByIdAndDelete(id);
+  const id = parseId(c.req.param('id'));
+  if (!id) return badRequest(c, 'Invalid meal feedback ID');
+  const feedback = await MealFeedback.findById(id);
   if (!feedback) return notFound(c, 'Meal feedback');
 
   const adminUserId = (c.get('user') as { sub?: string })?.sub ?? 'system';
-  await writeAuditLog({
+  await archiveOrDelete(feedback, {
+    everPublished: true,
+    reason: c.req.query('reason'),
     userId: adminUserId,
-    action: 'delete',
     resource: 'meal_feedback',
-    resourceId: id,
     details: {
       date: (feedback as { date?: string }).date,
       mealType: (feedback as { mealType?: string }).mealType,
@@ -451,7 +580,7 @@ meals.delete('/:id', authGuard, adminOnly, async (c) => {
     userAgent: c.req.header('user-agent'),
   });
 
-  return c.json({ success: true, data: { message: 'Meal feedback deleted' } });
+  return c.json({ success: true, data: { message: 'Meal feedback archived' } });
 });
 
 export default meals;

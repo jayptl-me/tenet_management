@@ -5,6 +5,7 @@ import { clsx } from 'clsx';
 import { motion } from 'motion/react';
 import { fadeInUp } from '@/lib/animations';
 import type { ReactNode } from 'react';
+import { Button } from './Button';
 
 type ErrorBannerVariant = 'error' | 'warning' | 'info';
 
@@ -15,11 +16,9 @@ const iconMap: Record<ErrorBannerVariant, ReactNode> = {
 };
 
 const styles: Record<ErrorBannerVariant, string> = {
-  error:
-    'border-[color:var(--color-danger-400)] bg-[color:var(--color-danger-50)] text-[color:var(--color-danger-800)]',
-  warning:
-    'border-[color:var(--color-warning-400)] bg-[color:var(--color-warning-50)] text-[color:var(--color-warning-800)]',
-  info: 'border-[color:var(--color-brand-400)] bg-[color:var(--color-brand-50)] text-[color:var(--color-brand-800)]',
+  error: 'border-(--color-danger-400) bg-(--color-danger-50) text-(--color-danger-800)',
+  warning: 'border-(--color-warning-400) bg-(--color-warning-50) text-(--color-warning-800)',
+  info: 'border-(--color-brand-400) bg-(--color-brand-50) text-(--color-brand-800)',
 };
 
 export interface ErrorBannerProps {
@@ -27,6 +26,8 @@ export interface ErrorBannerProps {
   variant?: ErrorBannerVariant;
   animate?: boolean;
   className?: string;
+  onRetry?: () => void;
+  retryLabel?: string;
 }
 
 export function ErrorBanner({
@@ -34,6 +35,8 @@ export function ErrorBanner({
   variant = 'error',
   animate = true,
   className,
+  onRetry,
+  retryLabel = 'Try again',
 }: ErrorBannerProps) {
   if (!message) return null;
 
@@ -46,7 +49,12 @@ export function ErrorBanner({
       )}
     >
       <span className="flex-shrink-0">{iconMap[variant]}</span>
-      <p>{message}</p>
+      <p className="min-w-0 flex-1">{message}</p>
+      {onRetry && (
+        <Button variant="outline" size="xs" onClick={onRetry} animate={false}>
+          {retryLabel}
+        </Button>
+      )}
     </div>
   );
 

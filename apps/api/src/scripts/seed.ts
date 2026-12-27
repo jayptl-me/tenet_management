@@ -16,6 +16,11 @@ import { AppConfig } from '../models/appConfig.js';
 import { Asset } from '../models/asset.js';
 import { Guardian } from '../models/guardian.js';
 import { LaundrySlot } from '../models/laundrySlot.js';
+import { WashingMachine } from '../models/washingMachine.js';
+import { Visitor } from '../models/visitor.js';
+import { AttendanceRecord } from '../models/attendanceRecord.js';
+import { LeaveApplication } from '../models/leaveApplication.js';
+import { ElectricityBill } from '../models/electricityBill.js';
 import { env } from '../lib/env.js';
 import { logger } from '../lib/logger.js';
 
@@ -61,6 +66,12 @@ async function seedAppConfig(): Promise<void> {
     upiId: 'pgowner@okhdfcbank',
     upiPayeeName: 'Sunrise PG',
     roomPricing: { sharing2: 8000, sharing3: 6500, sharing4: 5000 },
+    attendanceGeofence: {
+      latitude: 12.9716,
+      longitude: 77.5946,
+      radiusMeters: 250,
+      maxAccuracyMeters: 100,
+    },
     primaryColor: '#f59e0b',
     amenities: ['High-Speed WiFi', 'Washing Machine', 'Fridge', 'RO Water', 'Housekeeping'],
     testimonials: [
@@ -73,8 +84,8 @@ async function seedAppConfig(): Promise<void> {
       { name: 'Priya M.', occupation: 'Designer', rating: 4, quote: 'Clean rooms and great food.' },
     ],
     features: {
-      attendanceEnabled: false,
       laundryEnabled: true,
+      messEnabled: true,
       messFeedbackEnabled: true,
       visitorManagementEnabled: true,
       guardianPortalEnabled: true,
@@ -183,55 +194,87 @@ async function seedSampleData(adminId: string): Promise<void> {
   await ServiceStatus.insertMany(ssDocs);
   logger.info({ count: ssDocs.length }, 'Service statuses seeded');
 
+  // ── Washing Machines ───────────────────────────────
+  const machineDocs: any[] = [];
+  for (const floor of floors) {
+    for (const machineNumber of [1, 2]) {
+      machineDocs.push({
+        floorId: floor._id,
+        machineNumber,
+        label: `${floor.label} machine ${machineNumber}`,
+        status: 'available',
+        timerDuration: 50,
+      });
+    }
+  }
+  await WashingMachine.insertMany(machineDocs);
+  logger.info({ count: machineDocs.length }, 'Washing machines seeded');
+
   // ── Tenants + Users ─────────────────────────────────
   const sampleTenants = [
     {
       name: 'Rahul Sharma',
       email: 'rahul@example.com',
       phone: '+919876543211',
+      dob: new Date('1998-04-12T00:00:00.000Z'),
       bedIdx: 0,
       roomIdx: 0,
+      moveInMonthsAgo: 5,
     },
     {
       name: 'Priya Mehta',
       email: 'priya@example.com',
       phone: '+919876543212',
+      dob: new Date(Date.now() - 16 * 365.25 * 24 * 60 * 60 * 1000),
       bedIdx: 1,
       roomIdx: 1,
+      moveInMonthsAgo: 4,
     },
     {
       name: 'Amit Kumar',
       email: 'amit@example.com',
       phone: '+919876543213',
+      dob: new Date('1997-09-20T00:00:00.000Z'),
       bedIdx: 0,
       roomIdx: 3,
+      moveInMonthsAgo: 3,
     },
     {
       name: 'Sneha Patel',
       email: 'sneha@example.com',
       phone: '+919876543214',
+      dob: new Date('1999-02-14T00:00:00.000Z'),
       bedIdx: 1,
       roomIdx: 4,
+      moveInMonthsAgo: 2,
     },
     {
       name: 'Vikram Rao',
       email: 'vikram@example.com',
       phone: '+919876543215',
+      dob: new Date('1996-11-05T00:00:00.000Z'),
       bedIdx: 0,
       roomIdx: 6,
+      moveInMonthsAgo: 1,
     },
     {
       name: 'Neha Gupta',
       email: 'neha@example.com',
       phone: '+919876543216',
+      dob: new Date('2000-07-22T00:00:00.000Z'),
       bedIdx: 1,
       roomIdx: 7,
+      moveInMonthsAgo: 0,
     },
   ];
 
   const tenantPairs: Array<{ userId: string; tenantId: string }> = [];
 
   for (const data of sampleTenants) {
+    const moveIn = new Date();
+    moveIn.setMonth(moveIn.getMonth() - data.moveInMonthsAgo);
+    moveIn.setDate(3 + data.roomIdx);
+
     const user = new User({
       name: data.name,
       email: data.email,
@@ -239,7 +282,9 @@ async function seedSampleData(adminId: string): Promise<void> {
       passwordHash: 'password123',
       role: 'tenant',
     });
-    await user.save();
+    user.createdAt = moveIn;
+    user.updatedAt = moveIn;
+    await user.save({ timestamps: false });
 
     const room = rooms[data.roomIdx];
 
@@ -247,17 +292,22 @@ async function seedSampleData(adminId: string): Promise<void> {
       userId: user._id,
       roomId: room._id,
       bedId: room.beds[data.bedIdx].bedId,
-      moveInDate: new Date('2025-06-01'),
+      moveInDate: moveIn,
       depositPaid: 5000,
       monthlyRent: room.monthlyRent,
       isActive: true,
+      verificationProfile: {
+        dob: data.dob,
+      },
       emergencyContact: {
         name: `${data.name}'s Parent`,
         phone: '+919876543300',
         relation: 'parent',
       },
     });
-    await tenant.save();
+    tenant.createdAt = moveIn;
+    tenant.updatedAt = moveIn;
+    await tenant.save({ timestamps: false });
 
     // beds.tenantId must reference Tenant, not User
     room.beds[data.bedIdx].isOccupied = true;
@@ -272,6 +322,51 @@ async function seedSampleData(adminId: string): Promise<void> {
   }
   logger.info({ count: sampleTenants.length }, 'Tenants + Users seeded');
 
+  // A plausible stay history needs departures too: these residents no longer
+  // occupy a bed, but their stays overlap earlier months of the dashboard chart.
+  const departedResidents = [
+    ['Kavya Nair', 'kavya.nair@example.com', '+919876543221', 2, 0, 5, 3],
+    ['Manav Joshi', 'manav.joshi@example.com', '+919876543222', 5, 0, 4, 2],
+    ['Ishaan Bose', 'ishaan.bose@example.com', '+919876543223', 7, 0, 3, 1],
+  ] as const;
+  for (const [
+    name,
+    email,
+    phone,
+    roomIdx,
+    bedIdx,
+    inMonthsAgo,
+    outMonthsAgo,
+  ] of departedResidents) {
+    const room = rooms[roomIdx];
+    if (!room) continue;
+    const moveIn = new Date();
+    moveIn.setMonth(moveIn.getMonth() - inMonthsAgo);
+    moveIn.setDate(6 + roomIdx);
+    const moveOut = new Date();
+    moveOut.setMonth(moveOut.getMonth() - outMonthsAgo);
+    moveOut.setDate(12 + roomIdx);
+    const user = await User.create({
+      name,
+      email,
+      phone,
+      passwordHash: 'password123',
+      role: 'tenant',
+      isActive: false,
+    });
+    await Tenant.create({
+      userId: user._id,
+      roomId: room._id,
+      bedId: room.beds[bedIdx]?.bedId ?? 'A',
+      moveInDate: moveIn,
+      moveOutDate: moveOut,
+      depositPaid: 5000,
+      monthlyRent: room.monthlyRent,
+      isActive: false,
+      emergencyContact: { name: `${name}'s Parent`, phone: '+919876543300', relation: 'parent' },
+    });
+  }
+
   // ── Invoices ────────────────────────────────────────
   const month = '2026-06';
   const invoiceDueDate = new Date(2026, 5, 5); // 5th of billing month
@@ -281,13 +376,13 @@ async function seedSampleData(adminId: string): Promise<void> {
       invoiceNumber: `INV-202606-${String(i + 1).padStart(3, '0')}`,
       tenantId: tenantPairs[i].tenantId,
       month,
-      lineItems: [{ description: 'Room Rent', amount: 6500 }],
+      lineItems: [{ description: 'Room Rent', amount: 6500, type: 'rent' }],
       rentAmount: 6500,
       electricityAmount: 0,
       otherCharges: 0,
       totalAmount: 6500,
       dueDate: invoiceDueDate,
-      status: 'sent',
+      status: i === 0 ? 'paid' : 'sent',
     });
   }
   const invoices: any[] = await Invoice.insertMany(invoiceDocs);
@@ -387,7 +482,7 @@ async function seedSampleData(adminId: string): Promise<void> {
   // ── Notice Posts ────────────────────────────────────
   await NoticePost.insertMany([
     {
-      title: 'Welcome to Sunrise PG!',
+      title: 'Welcome to Sunrise PG',
       content:
         'We are thrilled to have you here. Please read the PG rules posted on the notice board.',
       pinned: true,
@@ -475,6 +570,103 @@ async function seedSampleData(adminId: string): Promise<void> {
     relation: 'mother',
   } as any);
   logger.info('Guardians seeded');
+
+  // ── Visitors ───────────────────────────────────────
+  const visitorDay = new Date();
+  visitorDay.setHours(17, 30, 0, 0);
+  await Visitor.insertMany([
+    {
+      tenantId: tenantPairs[0].tenantId,
+      visitorName: 'Kabir Malhotra',
+      visitorPhone: '+919876501231',
+      purpose: 'Family visit',
+      expectedArrival: visitorDay,
+      status: 'expected',
+      approvedBy: adminId,
+    },
+    {
+      tenantId: tenantPairs[1].tenantId,
+      visitorName: 'Nisha Rao',
+      visitorPhone: '+919876501232',
+      purpose: 'Dinner with Priya',
+      expectedArrival: visitorDay,
+      status: 'expected',
+      approvedBy: adminId,
+    },
+    {
+      tenantId: tenantPairs[2].tenantId,
+      visitorName: 'Meera Iyer',
+      visitorPhone: '+919876501233',
+      purpose: 'Weekend visit',
+      expectedArrival: visitorDay,
+      status: 'cancelled',
+      approvedBy: adminId,
+    },
+  ] as any[]);
+  logger.info('Visitors seeded');
+
+  // ── Attendance and leave ───────────────────────────
+  const attendanceDate = new Date().toISOString().slice(0, 10);
+  const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+  const nextWeek = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
+  const nextWeekEnd = new Date(Date.now() + 8 * 86400000).toISOString().slice(0, 10);
+  await AttendanceRecord.insertMany([
+    {
+      tenantId: tenantPairs[0].tenantId,
+      date: attendanceDate,
+      checkIn: new Date(`${attendanceDate}T09:05:00.000Z`),
+      checkOut: new Date(`${attendanceDate}T18:15:00.000Z`),
+      status: 'present',
+      method: 'manual',
+      recordedBy: adminId,
+      verificationStatus: 'not_required',
+    },
+    {
+      tenantId: tenantPairs[1].tenantId,
+      date: attendanceDate,
+      checkIn: new Date(`${attendanceDate}T08:50:00.000Z`),
+      checkOut: null,
+      status: 'present',
+      method: 'qr',
+      recordedBy: adminId,
+      verificationStatus: 'verified',
+    },
+  ] as any[]);
+  await LeaveApplication.create({
+    tenantId: tenantPairs[2].tenantId,
+    fromDate: nextWeek,
+    toDate: nextWeekEnd,
+    reason: 'Family function in Pune',
+    status: 'pending',
+  } as any);
+  logger.info('Attendance and leave seeded');
+
+  // ── Electricity bill ───────────────────────────────
+  const occupiedRooms = rooms.slice(0, 3);
+  const roomEntries = occupiedRooms.map((room: any, index: number) => {
+    const units = 42 + index * 7;
+    const rate = 9;
+    return {
+      roomId: room._id,
+      previousReading: 1200 + index * 130,
+      currentReading: 1200 + index * 130 + units,
+      unitsConsumed: units,
+      ratePerUnit: rate,
+      amount: units * rate,
+    };
+  });
+  const computedRoomTotal = roomEntries.reduce((sum: number, row: any) => sum + row.amount, 0);
+  await ElectricityBill.create({
+    month: attendanceDate.slice(0, 7),
+    totalBillAmount: computedRoomTotal,
+    computedRoomTotal,
+    variance: 0,
+    varianceReason: '',
+    roomEntries,
+    status: 'distributed',
+    notes: `Meter reading for ${yesterday}`,
+  } as any);
+  logger.info('Electricity bill seeded');
 
   // ── Laundry Slots ──────────────────────────────────
   const todayDate = new Date().toISOString().slice(0, 10);

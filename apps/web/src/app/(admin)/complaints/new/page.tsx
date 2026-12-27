@@ -4,7 +4,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import Image from 'next/image';
 import { useState, useEffect, Suspense } from 'react';
 import { useForm, Controller, useWatch } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
+import { zodResolver } from '@/lib/zodResolver';
 import { z } from 'zod';
 import {
   UserRound,
@@ -41,20 +41,26 @@ const complaintSchema = z.object({
     .string()
     .min(10, 'Description must be at least 10 characters')
     .max(2000, 'Description cannot exceed 2000 characters'),
-  category: z.enum([
-    'wifi',
-    'water',
-    'electricity',
-    'food_quality',
-    'cleaning_room',
-    'cleaning_washroom',
-    'washing_machine',
-    'fridge',
-    'lights',
-    'noise',
-    'other',
-  ]),
-  priority: z.enum(['low', 'medium', 'high', 'urgent']),
+  category: z.enum(
+    [
+      'wifi',
+      'water',
+      'geyser',
+      'electricity',
+      'food_quality',
+      'cleaning_room',
+      'cleaning_washroom',
+      'washing_machine',
+      'fridge',
+      'lights',
+      'noise',
+      'other',
+    ],
+    { error: () => 'Select a complaint category.' },
+  ),
+  priority: z.enum(['low', 'medium', 'high', 'urgent'], {
+    error: () => 'Select a priority.',
+  }),
   /** Optional evidence URLs, one per line (max 5). */
   photoUrls: z.string().optional(),
 });
@@ -64,6 +70,7 @@ type ComplaintFormData = z.infer<typeof complaintSchema>;
 const CATEGORY_OPTIONS = [
   { value: 'wifi', label: 'Wi-Fi' },
   { value: 'water', label: 'Water' },
+  { value: 'geyser', label: 'Geyser' },
   { value: 'electricity', label: 'Electricity' },
   { value: 'food_quality', label: 'Food Quality' },
   { value: 'cleaning_room', label: 'Cleaning - Room' },
@@ -92,6 +99,7 @@ function ComplaintForm() {
   const [photos, setPhotos] = useState<string[]>([]);
   const [photoInput, setPhotoInput] = useState('');
   const [photoError, setPhotoError] = useState('');
+  const [photoUploading, setPhotoUploading] = useState(false);
 
   const {
     register,
@@ -123,6 +131,7 @@ function ComplaintForm() {
   }, [prefilledCategory, setValue]);
 
   const selectedTenantId = useWatch({ control, name: 'tenantId' });
+  const selectedPriority = useWatch({ control, name: 'priority' });
 
   // Default the room to the tenant's own room (server enforces it for tenants;
   // admins may override for common-area filings).
@@ -166,6 +175,32 @@ function ComplaintForm() {
     setPhotoError('');
   };
 
+  const handlePhotoFile = async (file: File | undefined) => {
+    if (!file) return;
+    if (photos.length >= 5) {
+      setPhotoError('Maximum 5 photos allowed.');
+      return;
+    }
+    setPhotoUploading(true);
+    setPhotoError('');
+    try {
+      const body = new FormData();
+      body.append('file', file);
+      const res = await api
+        .post('complaints/upload-photo', { body })
+        .json<{ success: boolean; data?: { url?: string } }>();
+      const url = res.data?.url ?? '';
+      if (!url) throw new Error('The upload returned no photo URL.');
+      const next = [...photos, url];
+      setPhotos(next);
+      setValue('photoUrls', next.join('\n'), { shouldValidate: true });
+    } catch (err) {
+      setPhotoError((await parseApiError(err)).message);
+    } finally {
+      setPhotoUploading(false);
+    }
+  };
+
   const handleRemovePhoto = (index: number) => {
     const next = photos.filter((_, i) => i !== index);
     setPhotos(next);
@@ -193,8 +228,8 @@ function ComplaintForm() {
             ...(photos.length > 0 ? { photos } : {}),
           },
         })
-        .json<{ success: boolean; data?: { _id?: string } }>();
-      const createdId = res.data?._id;
+        .json<{ success: boolean; data?: { _id?: string; id?: string } }>();
+      const createdId = res.data?._id ?? res.data?.id;
       router.push(createdId ? `/complaints/${createdId}` : '/complaints');
     } catch (err) {
       setSubmitError((await parseApiError(err)).message);
@@ -209,7 +244,7 @@ function ComplaintForm() {
       description="File an issue on behalf of a resident"
       backHref="/complaints"
       error={submitError}
-      maxWidth="3xl"
+      maxWidth="form"
     >
       <FormCard
         onSubmit={handleSubmit(onSubmit)}
@@ -291,14 +326,28 @@ function ComplaintForm() {
                 error={err.priority?.message}
                 {...register('priority')}
               />
-              <div className="flex flex-wrap gap-1" aria-label="Priority scale">
-                {PRIORITY_OPTIONS.map((opt) => (
-                  <StatusBadge
-                    key={opt.value}
-                    variant={statusToVariant(opt.value)}
-                    label={opt.label}
-                  />
-                ))}
+              <div role="group" className="flex flex-wrap gap-1" aria-label="Priority scale">
+                {PRIORITY_OPTIONS.map((opt) => {
+                  const active = opt.value === selectedPriority;
+                  return active ? (
+                    <StatusBadge
+                      key={opt.value}
+                      variant={statusToVariant(opt.value)}
+                      label={opt.label}
+                    />
+                  ) : (
+                    <span
+                      key={opt.value}
+                      className="font-display inline-flex items-center gap-1.5 rounded-full border-[length:var(--bw-default)] border-(--border-color) px-2.5 py-1 text-xs font-semibold whitespace-nowrap text-(--color-text-secondary)"
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="h-1.5 w-1.5 rounded-full bg-(--color-text-muted)"
+                      />
+                      {opt.label}
+                    </span>
+                  );
+                })}
               </div>
             </div>
           </FormGrid>
@@ -323,12 +372,34 @@ function ComplaintForm() {
         <FormSection
           title={`Evidence Photos (${photos.length}/5)`}
           icon={<Camera />}
-          description="Optional evidence URLs with instant visual preview"
+          description="Attach a photo from this device; a URL stays available for evidence already hosted elsewhere"
           divided
         >
           <input type="hidden" {...register('photoUrls')} />
 
           <div className="space-y-3">
+            {photos.length < 5 && (
+              <label className="flex cursor-pointer flex-col items-center justify-center rounded-(--radius-md) border border-dashed border-(--border-color) bg-(--color-field-bg) px-4 py-5 text-center transition-colors hover:bg-(--color-card-bg)">
+                <Camera className="mb-2 h-5 w-5 text-(--color-text-muted)" />
+                <span className="text-sm font-semibold text-(--color-text-primary)">
+                  {photoUploading ? 'Uploading photo...' : 'Choose a photo of the issue'}
+                </span>
+                <span className="mt-1 text-xs text-(--color-text-muted)">
+                  JPEG, PNG or WebP, under 5MB
+                </span>
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  className="sr-only"
+                  disabled={photoUploading}
+                  onChange={(e) => {
+                    void handlePhotoFile(e.target.files?.[0]);
+                    e.currentTarget.value = '';
+                  }}
+                />
+              </label>
+            )}
+
             {photos.length < 5 && (
               <div className="flex gap-2">
                 <div className="flex-1">
@@ -400,8 +471,8 @@ function ComplaintForm() {
 
             <p className="flex items-center gap-1 text-xs text-(--color-text-muted)">
               <FileText className="h-3.5 w-3.5" />
-              Press Add or Enter to attach photo URLs. You can also attach more from the detail
-              page.
+              Use a URL only when the evidence is already hosted elsewhere. You can attach more from
+              the detail page.
             </p>
           </div>
         </FormSection>
@@ -419,6 +490,7 @@ export default function NewComplaintPage() {
           description="Report an issue"
           backHref="/complaints"
           isLoading
+          maxWidth="form"
         >
           {null}
         </FormPage>

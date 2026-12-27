@@ -1,8 +1,57 @@
 import ky from 'ky';
+import type { IUser } from '@pg/types';
 import { useApiLoadingStore } from '@/store/apiLoading';
 import { useAuthStore } from '@/store/auth';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000/api/v1';
+
+export type RefreshAuthResult = {
+  accessToken: string;
+  refreshToken: string;
+  user?: IUser;
+};
+
+let refreshInFlight: Promise<RefreshAuthResult> | null = null;
+let authRedirecting = false;
+
+function storedToken(key: 'accessToken' | 'refreshToken'): string | null {
+  try {
+    const raw = localStorage.getItem('pg-auth-storage');
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed?.state?.[key] ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function redirectToLogin(): void {
+  if (authRedirecting) return;
+  authRedirecting = true;
+  localStorage.removeItem('pg-auth-storage');
+  window.location.href = '/login';
+}
+
+export function refreshAuthTokens(refreshToken: string): Promise<RefreshAuthResult> {
+  refreshInFlight ??= ky
+    .post(`${API_BASE_URL}/auth/refresh`, {
+      json: { refreshToken },
+    })
+    .json<{
+      success: boolean;
+      data: RefreshAuthResult;
+    }>()
+    .then((refreshResponse) => {
+      const tokens = refreshResponse.data;
+      useAuthStore.getState().setTokens(tokens.accessToken, tokens.refreshToken);
+      return tokens;
+    })
+    .finally(() => {
+      refreshInFlight = null;
+    });
+
+  return refreshInFlight;
+}
 
 const rawApi = ky.create({
   prefixUrl: API_BASE_URL,
@@ -10,16 +59,7 @@ const rawApi = ky.create({
     beforeRequest: [
       (request) => {
         if (typeof window !== 'undefined') {
-          let token: string | null = null;
-          try {
-            const raw = localStorage.getItem('pg-auth-storage');
-            if (raw) {
-              const parsed = JSON.parse(raw);
-              token = parsed?.state?.accessToken ?? null;
-            }
-          } catch {
-            // localStorage not available
-          }
+          const token = storedToken('accessToken');
           if (token) {
             request.headers.set('Authorization', `Bearer ${token}`);
           }
@@ -32,41 +72,21 @@ const rawApi = ky.create({
           // Avoid infinite loop on auth endpoints
           if (_request.url.includes('/auth/')) return response;
 
-          let refreshToken: string | null = null;
-          try {
-            const raw = localStorage.getItem('pg-auth-storage');
-            if (raw) {
-              const parsed = JSON.parse(raw);
-              refreshToken = parsed?.state?.refreshToken ?? null;
-            }
-          } catch {
-            // localStorage not available
-          }
+          const refreshToken = storedToken('refreshToken');
 
           if (refreshToken) {
             try {
-              const refreshResponse = await ky
-                .post(`${API_BASE_URL}/auth/refresh`, {
-                  json: { refreshToken },
-                })
-                .json<{
-                  success: boolean;
-                  data: { accessToken: string; refreshToken: string };
-                }>();
-
-              const { accessToken, refreshToken: newRefreshToken } = refreshResponse.data;
-
-              // Update Zustand store (also persists to localStorage via middleware)
-              useAuthStore.getState().setTokens(accessToken, newRefreshToken);
+              const { accessToken } = await refreshAuthTokens(refreshToken);
 
               // Retry original request with new token
               const newRequest = new Request(_request);
               newRequest.headers.set('Authorization', `Bearer ${accessToken}`);
               return ky(newRequest);
             } catch {
-              localStorage.removeItem('pg-auth-storage');
-              window.location.href = '/login';
+              redirectToLogin();
             }
+          } else {
+            redirectToLogin();
           }
         }
         return response;
@@ -85,6 +105,8 @@ const wrapResponsePromise = <T>(promise: Promise<T>): Promise<T> => {
     }
   };
 
+  void promise.then(decrement, decrement);
+
   return new Proxy(promise, {
     get(target, prop, receiver) {
       const value = Reflect.get(target, prop, receiver);
@@ -97,13 +119,11 @@ const wrapResponsePromise = <T>(promise: Promise<T>): Promise<T> => {
             ];
             return value.call(
               target,
-              onfulfilled
-                ? (res: T) => {
-                    decrement();
-                    return onfulfilled(res);
-                  }
-                : undefined,
-              onrejected
+              (res: T) => {
+                decrement();
+                return typeof onfulfilled === 'function' ? onfulfilled(res) : res;
+              },
+              typeof onrejected === 'function'
                 ? (err: unknown) => {
                     decrement();
                     return onrejected(err);
@@ -116,10 +136,21 @@ const wrapResponsePromise = <T>(promise: Promise<T>): Promise<T> => {
           }
           if (prop === 'catch') {
             const [onrejected] = args as [((err: unknown) => unknown) | undefined];
-            return value.call(target, (err: unknown) => {
-              decrement();
-              return onrejected ? onrejected(err) : undefined;
-            });
+            return target.then(
+              (res: T) => {
+                decrement();
+                return res;
+              },
+              typeof onrejected === 'function'
+                ? (err: unknown) => {
+                    decrement();
+                    return onrejected(err);
+                  }
+                : (err: unknown) => {
+                    decrement();
+                    throw err;
+                  },
+            );
           }
           if (prop === 'finally') {
             const [onfinally] = args as [(() => void) | undefined];

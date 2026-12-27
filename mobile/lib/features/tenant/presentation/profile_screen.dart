@@ -1,29 +1,31 @@
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../../core/config/regional_profile.dart';
 import '../../../core/network/api_exception.dart';
+import '../../../core/theme/app_theme.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../shared/widgets/portal_widgets.dart';
+import '../data/tenant_repository.dart' show IdentityConsentState;
 import 'home_screen.dart';
+import '../../../core/utils/user_error_message.dart';
+import '../../../core/widgets/toast.dart';
 
 enum _DocSource { gallery, camera, pdfFile }
 
 class _IdConfigResult {
   final String docType;
   final String? maskedId;
-  final bool consent;
 
   const _IdConfigResult({
     required this.docType,
     this.maskedId,
-    required this.consent,
   });
 }
 
@@ -39,6 +41,8 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
   Map<String, dynamic>? _profile;
   bool _loading = true;
   String? _error;
+  bool _savingPhone = false;
+  String? _profileMutationError;
 
   final _currentPassword = TextEditingController();
   final _newPassword = TextEditingController();
@@ -92,7 +96,7 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString().replaceFirst('Exception: ', '');
+        _error = userErrorMessage(e);
         _loading = false;
       });
     }
@@ -101,29 +105,32 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
   // ── Self-service saves ───────────────────────────────────
 
   Future<void> _savePhone(String phone) async {
+    setState(() {
+      _savingPhone = true;
+      _profileMutationError = null;
+    });
     try {
       final updated = await ref
           .read(tenantRepositoryProvider)
           .updateMyProfile(phone: phone);
       if (!mounted) return;
-      setState(() => _profile = updated ?? _profile);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Mobile number updated')),
-      );
+      setState(() {
+        _profile = updated ?? _profile;
+        _savingPhone = false;
+      });
+      Toast.show(context, 'Mobile number updated', type: ToastType.success);
     } on ApiException catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.message), backgroundColor: Colors.red),
-      );
+      setState(() {
+        _profileMutationError = e.message;
+        _savingPhone = false;
+      });
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content:
-              Text(e.toString().replaceFirst('Exception: ', '')),
-          backgroundColor: Colors.red,
-        ),
-      );
+      setState(() {
+        _profileMutationError = userErrorMessage(e);
+        _savingPhone = false;
+      });
     }
   }
 
@@ -133,39 +140,29 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
     required String relation,
   }) async {
     try {
-      final updated = await ref
-          .read(tenantRepositoryProvider)
-          .updateMyProfile(
-            emergencyContact: {
-              'name': name,
-              'phone': phone,
-              'relation': relation,
-            },
-          );
+      final updated = await ref.read(tenantRepositoryProvider).updateMyProfile(
+        emergencyContact: {
+          'name': name,
+          'phone': phone,
+          'relation': relation,
+        },
+      );
       if (!mounted) return;
       setState(() => _profile = updated ?? _profile);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Emergency contact updated')),
-      );
+      Toast.show(context, 'Emergency contact updated', type: ToastType.success);
     } on ApiException catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.message), backgroundColor: Colors.red),
-      );
+      Toast.show(context, e.message, type: ToastType.error);
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(e.toString().replaceFirst('Exception: ', '')),
-          backgroundColor: Colors.red,
-        ),
-      );
+      Toast.show(context, userErrorMessage(e), type: ToastType.error);
     }
   }
 
   void _showPhoneEditor(String currentPhone) {
     showModalBottomSheet<Object?>(
       context: context,
+      useRootNavigator: true,
       isScrollControlled: true,
       builder: (_) => _PhoneSheet(currentPhone: currentPhone),
     ).then((result) {
@@ -182,6 +179,7 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
   }) {
     showModalBottomSheet<Object?>(
       context: context,
+      useRootNavigator: true,
       isScrollControlled: true,
       builder: (_) => _EmergencySheet(
         initialName: name,
@@ -212,22 +210,29 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
 
   // ── KYC document upload ──────────────────────────────────
 
-  Future<_IdConfigResult?> _chooseIdDetails(String currentDocType) async {
-    String selectedType = currentDocType == 'photo' ? 'aadhaar' : currentDocType;
+  Future<_IdConfigResult?> _chooseIdDetails(
+    String currentDocType,
+    IdentityConsentState consentState,
+  ) async {
+    final regional = RegionalProfile.active;
+    final allowedDocs = regional.allowedIdentityDocTypes;
+    String selectedType = currentDocType == 'photo' ||
+            !allowedDocs.contains(currentDocType)
+        ? regional.defaultIdentityDocType
+        : currentDocType;
     final idController = TextEditingController();
-    bool consent = true;
+    // The box starts empty. A resident consents by ticking it; the office or an
+    // earlier session cannot tick it for them, and the upload never starts
+    // without the server holding today's consent.
+    bool consent = !consentState.needsConsent;
 
     return showModalBottomSheet<_IdConfigResult>(
       context: context,
+      useRootNavigator: true,
       isScrollControlled: true,
       builder: (sheetCtx) => StatefulBuilder(
-        builder: (ctx, setModalState) => Padding(
-          padding: EdgeInsets.only(
-            left: 20,
-            right: 20,
-            top: 20,
-            bottom: MediaQuery.of(ctx).viewInsets.bottom + 20,
-          ),
+        builder: (ctx, setModalState) => PortalSheetBody(
+          top: 20,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -249,13 +254,16 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
               Container(
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: Colors.amber.withValues(alpha: 0.12),
+                  color: AppTheme.warningBannerColors(ctx).bg,
                   borderRadius: BorderRadius.circular(6),
-                  border: Border.all(color: Colors.amber.withValues(alpha: 0.4)),
+                  border: Border.all(
+                      color: AppTheme.warningBannerColors(ctx).border),
                 ),
-                child: const Text(
+                child: Text(
                   'UIDAI Advisory: Please upload a Masked Aadhaar (first 8 digits hidden, only last 4 visible: XXXX-XXXX-1234) or other Officially Valid Documents (Passport, Voter ID, Driving License).',
-                  style: TextStyle(fontSize: 12, color: Colors.brown),
+                  style: TextStyle(
+                      fontSize: 12,
+                      color: AppTheme.warningBannerColors(ctx).text),
                 ),
               ),
               const SizedBox(height: 14),
@@ -268,26 +276,17 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
                 initialValue: selectedType,
                 decoration: const InputDecoration(
                   border: OutlineInputBorder(),
-                  contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  contentPadding:
+                      EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                 ),
-                items: const [
-                  DropdownMenuItem(
-                    value: 'aadhaar',
-                    child: Text('Masked Aadhaar Card'),
-                  ),
-                  DropdownMenuItem(
-                    value: 'passport',
-                    child: Text('Passport'),
-                  ),
-                  DropdownMenuItem(
-                    value: 'voter_id',
-                    child: Text('Voter ID (EPIC)'),
-                  ),
-                  DropdownMenuItem(
-                    value: 'driving_license',
-                    child: Text('Driving License'),
-                  ),
-                ],
+                items: allowedDocs
+                    .map(
+                      (doc) => DropdownMenuItem<String>(
+                        value: doc,
+                        child: Text(RegionalProfile.identityDocLabel(doc)),
+                      ),
+                    )
+                    .toList(),
                 onChanged: (val) {
                   if (val != null) {
                     setModalState(() => selectedType = val);
@@ -305,43 +304,68 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
                       ? 'XXXX-XXXX-1234'
                       : 'Enter ID number',
                   border: const OutlineInputBorder(),
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  contentPadding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                 ),
               ),
               const SizedBox(height: 12),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  Checkbox(
-                    value: consent,
-                    onChanged: (val) {
-                      setModalState(() => consent = val ?? true);
-                    },
-                  ),
-                  const Expanded(
-                    child: Text(
-                      'I give statutory consent to store this document for police tenant verification under Section 223 BNS.',
-                      style: TextStyle(fontSize: 11),
+              if (consentState.needsConsent) ...[
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Checkbox(
+                      value: consent,
+                      onChanged: (val) {
+                        setModalState(() => consent = val ?? false);
+                      },
                     ),
+                    Expanded(
+                      child: Text(
+                        consentState.text.isNotEmpty
+                            ? consentState.text
+                            : 'I give statutory consent to store this document for police tenant verification under Section 223 BNS.',
+                        style: const TextStyle(fontSize: 11),
+                      ),
+                    ),
+                  ],
+                ),
+                Padding(
+                  padding: const EdgeInsets.only(left: 4, top: 2),
+                  child: Text(
+                    'You are consenting again under the current notice. The office records the date and keeps it on file.',
+                    style:
+                        TextStyle(fontSize: 10, color: AppTheme.mutedFor(ctx)),
+
                   ),
-                ],
-              ),
+                ),
+              ] else
+                Padding(
+                  padding: const EdgeInsets.only(left: 4),
+                  child: Text(
+                    consentState.consentTimestamp != null
+                        ? 'Consent recorded on ${_consentDate(consentState.consentTimestamp!)}.'
+                        : 'Consent recorded.',
+                    style:
+                        TextStyle(fontSize: 11, color: AppTheme.mutedFor(ctx)),
+                  ),
+                ),
               const SizedBox(height: 16),
               SizedBox(
                 width: double.infinity,
                 child: FilledButton(
-                  onPressed: () {
-                    Navigator.pop(
-                      sheetCtx,
-                      _IdConfigResult(
-                        docType: selectedType,
-                        maskedId: idController.text.trim().isNotEmpty
-                            ? idController.text.trim()
-                            : null,
-                        consent: consent,
-                      ),
-                    );
-                  },
+                  onPressed: consentState.needsConsent && !consent
+                      ? null
+                      : () {
+                          Navigator.pop(
+                            sheetCtx,
+                            _IdConfigResult(
+                              docType: selectedType,
+                              maskedId: idController.text.trim().isNotEmpty
+                                  ? idController.text.trim()
+                                  : null,
+                            ),
+                          );
+                        },
                   child: const Text('Continue to Select File'),
                 ),
               ),
@@ -355,7 +379,11 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
   Future<_DocSource?> _chooseSource({required bool allowPdf}) async {
     return showModalBottomSheet<_DocSource>(
       context: context,
-      builder: (sheetCtx) => SafeArea(
+      useRootNavigator: true,
+      builder: (sheetCtx) => PortalSheetBody(
+        top: 0,
+        bottomGap: 0,
+        horizontal: 0,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -383,25 +411,53 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
 
   void _showSnack(String message, {bool isError = false}) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        backgroundColor: isError ? Colors.red : null,
-      ),
-    );
+    Toast.show(context, message,
+        type: isError ? ToastType.error : ToastType.success);
+  }
+
+  String _consentDate(DateTime d) {
+    const months = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
+    final local = d.toLocal();
+    return '${local.day} ${months[local.month - 1]} ${local.year}';
   }
 
   Future<void> _uploadDocument(String docType) async {
     String finalDocType = docType;
     String? maskedId;
-    bool consent = true;
+    var needsConsent = false;
 
     if (docType != 'photo') {
-      final config = await _chooseIdDetails(docType);
+      // Ask the server what notice is current and whether this resident has
+      // already consented under it. The app shows the server's own words.
+      IdentityConsentState consentState;
+      try {
+        consentState =
+            await ref.read(tenantRepositoryProvider).identityConsentState();
+      } catch (e) {
+        if (!mounted) return;
+        _showSnack(userErrorMessage(e), isError: true);
+        return;
+      }
+      if (!mounted) return;
+      needsConsent = consentState.needsConsent;
+
+      final config = await _chooseIdDetails(docType, consentState);
       if (config == null || !mounted) return;
       finalDocType = config.docType;
       maskedId = config.maskedId;
-      consent = config.consent;
     }
 
     final allowPdf = finalDocType != 'photo';
@@ -445,13 +501,16 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
 
     setState(() => _uploadingDoc = finalDocType);
     try {
-      final url = await ref
-          .read(tenantRepositoryProvider)
-          .uploadKycDocument(
+      // Record consent before the file leaves the phone: the server refuses an
+      // identity upload with no stored consent under the current notice, and
+      // this is the one place the resident actually agrees.
+      if (needsConsent) {
+        await ref.read(tenantRepositoryProvider).recordIdentityConsent();
+      }
+      final url = await ref.read(tenantRepositoryProvider).uploadKycDocument(
             filePath,
             finalDocType,
             idNumberMasked: maskedId,
-            consentGiven: consent,
           );
       if (!mounted) return;
       setState(() {
@@ -462,13 +521,13 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
           if (finalDocType == 'photo') {
             docs['photoUrl'] = url;
           } else {
-            docs['idUrl'] = url;
+            // The payload no longer carries the stored identity URL: set the
+            // existence flags the server will send on the next read instead.
+            docs['idAvailable'] = true;
+            docs['idReuploadRequired'] = false;
             docs['idType'] = finalDocType;
             if (maskedId != null && maskedId.isNotEmpty) {
               docs['idNumberMasked'] = maskedId;
-            }
-            if (finalDocType == 'aadhaar') {
-              docs['aadhaarUrl'] = url;
             }
           }
           // Fresh upload requires admin re-verification.
@@ -489,7 +548,7 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
       if (!mounted) return;
       setState(() => _uploadingDoc = null);
       _showSnack(
-        e.toString().replaceFirst('Exception: ', ''),
+        userErrorMessage(e),
         isError: true,
       );
     }
@@ -513,12 +572,10 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
       // Server revokes all sessions after password change.
       await ref.read(authProvider.notifier).logout();
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Password changed. Please sign in again with your new password.',
-          ),
-        ),
+      Toast.show(
+        context,
+        'Password changed. Please sign in again with your new password.',
+        type: ToastType.success,
       );
       context.go('/login');
     } on ApiException catch (e) {
@@ -531,7 +588,7 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
       if (!mounted) return;
       setState(() {
         _changingPassword = false;
-        _passwordError = e.toString().replaceFirst('Exception: ', '');
+        _passwordError = userErrorMessage(e);
       });
     }
   }
@@ -539,7 +596,10 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('My Profile')),
+      appBar: AppBar(
+        leading: const TenantBackButton(),
+        title: const Text('My Profile'),
+      ),
       body: RefreshIndicator(
         onRefresh: _load,
         child: _loading
@@ -548,11 +608,36 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
                 padding: const EdgeInsets.all(16),
                 children: [
                   if (_error != null) ...[
-                    ErrorBanner(message: _error!),
+                    ErrorBanner(message: _error!, onRetry: _load),
+                    const SizedBox(height: 12),
+                  ],
+                  if (_savingPhone) ...[
+                    const LinearProgressIndicator(minHeight: 3),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Updating mobile number',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+                  if (_profileMutationError != null) ...[
+                    ErrorBanner(message: _profileMutationError!),
                     const SizedBox(height: 12),
                   ],
                   if (_profile != null)
-                    _buildProfileContent(context, _profile!),
+                    _buildProfileContent(context, _profile!)
+                  else if (_error == null)
+                    const EmptyState(
+                      message: 'No profile details available',
+                      hint:
+                          'The manager has not linked profile details to this account yet.',
+                    ),
+                  const SizedBox(height: 16),
+                  const GuardianSharingCard(),
                   const SizedBox(height: 16),
                   _buildChangePasswordSection(context),
                 ],
@@ -690,14 +775,22 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
     final phone = user?['phone']?.toString() ?? '';
     final email = user?['email']?.toString() ?? '';
     final photoUrl = docs?['photoUrl']?.toString();
-    final hasEmergency =
-        (emergency?['name']?.toString() ?? '').isNotEmpty ||
-            (emergency?['phone']?.toString() ?? '').isNotEmpty;
+    final hasEmergency = (emergency?['name']?.toString() ?? '').isNotEmpty ||
+        (emergency?['phone']?.toString() ?? '').isNotEmpty;
     final emergencyPhone = emergency?['phone']?.toString() ?? '';
 
-    final docType = docs?['idType']?.toString() ?? 'aadhaar';
-    final idOnFile = docs?['idUrl'] != null || docs?['aadhaarUrl'] != null;
-    final photoOnFile = docs?['photoUrl'] != null;
+    final docType = docs?['idType']?.toString() ??
+        RegionalProfile.active.defaultIdentityDocType;
+    // `idAvailable` means a private identity document can be served by signed
+    // link; `idReuploadRequired` means only a legacy URL is stored. Either one
+    // means a document is on file (the stored URL itself is never sent).
+    final idOnFile =
+        docs?['idAvailable'] == true || docs?['idReuploadRequired'] == true;
+    // `photoAvailable` covers a private photo (served as a signed link in
+    // `photoUrl`) and a legacy public one, which is deliberately not linkable.
+    final photoOnFile =
+        docs?['photoAvailable'] == true || docs?['photoUrl'] != null;
+    final photoReuploadRequired = docs?['photoReuploadRequired'] == true;
     final kycVerified = docs?['isVerified'] == true;
     final maskedId = docs?['idNumberMasked']?.toString();
 
@@ -713,13 +806,13 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
                 CircleAvatar(
                   radius: 30,
                   backgroundColor: cs.primary.withValues(alpha: 0.12),
-                  backgroundImage:
-                      photoUrl != null && photoUrl.isNotEmpty
-                          ? NetworkImage(photoUrl)
-                          : null,
-                  onBackgroundImageError: photoUrl != null && photoUrl.isNotEmpty
-                      ? (_, __) {}
+                  backgroundImage: photoUrl != null && photoUrl.isNotEmpty
+                      ? NetworkImage(photoUrl)
                       : null,
+                  onBackgroundImageError:
+                      photoUrl != null && photoUrl.isNotEmpty
+                          ? (_, __) {}
+                          : null,
                   child: photoUrl == null || photoUrl.isEmpty
                       ? Text(
                           name.isNotEmpty ? name[0].toUpperCase() : 'R',
@@ -774,8 +867,7 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
             children: [
               ListTile(
                 dense: true,
-                contentPadding:
-                    const EdgeInsets.symmetric(horizontal: 16),
+                contentPadding: const EdgeInsets.symmetric(horizontal: 16),
                 leading: const Icon(Icons.alternate_email_outlined, size: 20),
                 title: _label(context, 'Email'),
                 subtitle: Text(
@@ -786,8 +878,7 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
               const Divider(height: 1, indent: 16, endIndent: 16),
               ListTile(
                 dense: true,
-                contentPadding:
-                    const EdgeInsets.symmetric(horizontal: 16),
+                contentPadding: const EdgeInsets.symmetric(horizontal: 16),
                 leading: const Icon(Icons.phone_outlined, size: 20),
                 title: _label(context, 'Mobile number'),
                 subtitle: Text(
@@ -807,7 +898,7 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 4),
           child: Text(
-            'Name and email can only be changed by the PG admin.',
+            'Name and email can only be changed by the PG manager.',
             style: TextStyle(
               fontSize: 12,
               color: cs.onSurfaceVariant,
@@ -822,8 +913,8 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _infoRow(context, 'Room',
-                  room?['roomNumber']?.toString() ?? '--'),
+              _infoRow(
+                  context, 'Room', room?['roomNumber']?.toString() ?? '--'),
               if (floor != null && floor['label'] != null)
                 _infoRow(context, 'Floor', floor['label'].toString()),
               _infoRow(context, 'Bed', p['bedId']?.toString() ?? '--'),
@@ -833,17 +924,17 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
                   formatMoney(p['depositPaid'] as num?)),
               _infoRow(context, 'Move-in date', formatDate(p['moveInDate'])),
               if (p['moveOutDate'] != null)
-                _infoRow(context, 'Move-out date',
-                    formatDate(p['moveOutDate'])),
+                _infoRow(
+                    context, 'Move-out date', formatDate(p['moveOutDate'])),
               if (room != null) ...[
                 const Divider(height: 1),
                 Padding(
-                  padding: const EdgeInsets.symmetric(
-                      horizontal: 16, vertical: 10),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                   child: OutlinedButton.icon(
-                    onPressed: () => context.go('/tenant/room'),
+                    onPressed: () => context.push('/tenant/room'),
                     icon: const Icon(Icons.meeting_room_outlined, size: 18),
-                    label: const Text('View Room & Roommates Hub'),
+                    label: const Text('View room and roommates'),
                   ),
                 ),
               ],
@@ -873,8 +964,8 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
                       OutlinedButton.icon(
                         onPressed: () =>
                             _showEmergencyEditor(name: '', phone: ''),
-                        icon: const Icon(Icons.person_add_alt_outlined,
-                            size: 18),
+                        icon:
+                            const Icon(Icons.person_add_alt_outlined, size: 18),
                         label: const Text('Add contact'),
                       ),
                     ],
@@ -883,10 +974,8 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
               else ...[
                 ListTile(
                   dense: true,
-                  contentPadding:
-                      const EdgeInsets.symmetric(horizontal: 16),
-                  leading:
-                      const Icon(Icons.emergency_outlined, size: 20),
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+                  leading: const Icon(Icons.emergency_outlined, size: 20),
                   title: _label(context, 'Name'),
                   subtitle: Text(
                     emergency?['name']?.toString() ?? '--',
@@ -896,10 +985,8 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
                 const Divider(height: 1, indent: 16, endIndent: 16),
                 ListTile(
                   dense: true,
-                  contentPadding:
-                      const EdgeInsets.symmetric(horizontal: 16),
-                  leading: const Icon(Icons.phone_callback_outlined,
-                      size: 20),
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+                  leading: const Icon(Icons.phone_callback_outlined, size: 20),
                   title: _label(context, 'Phone'),
                   subtitle: Text(
                     emergencyPhone,
@@ -917,13 +1004,11 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
                       ),
                       IconButton(
                         tooltip: 'Edit contact',
-                        icon:
-                            const Icon(Icons.edit_outlined, size: 20),
+                        icon: const Icon(Icons.edit_outlined, size: 20),
                         onPressed: () => _showEmergencyEditor(
                           name: emergency?['name']?.toString() ?? '',
                           phone: emergencyPhone,
-                          relation:
-                              emergency?['relation']?.toString() ?? '',
+                          relation: emergency?['relation']?.toString() ?? '',
                         ),
                       ),
                     ],
@@ -932,14 +1017,12 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
                 const Divider(height: 1, indent: 16, endIndent: 16),
                 ListTile(
                   dense: true,
-                  contentPadding:
-                      const EdgeInsets.symmetric(horizontal: 16),
-                  leading: const Icon(Icons.family_restroom_outlined,
-                      size: 20),
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+                  leading: const Icon(Icons.family_restroom_outlined, size: 20),
                   title: _label(context, 'Relation'),
                   trailing: Text(
-                    (emergency?['relation']?.toString() ?? '--')
-                        .replaceAll('_', ' '),
+                    _personLabel((emergency?['relation']?.toString() ?? '--')
+                        .replaceAll('_', ' ')),
                     style: const TextStyle(fontWeight: FontWeight.w700),
                   ),
                 ),
@@ -962,8 +1045,8 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
                   children: [
                     const Text(
                       'Document Status',
-                      style: TextStyle(
-                          fontWeight: FontWeight.w800, fontSize: 15),
+                      style:
+                          TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
                     ),
                     StatusChip(
                       label: kycVerified
@@ -1004,9 +1087,18 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
                   isUploaded: photoOnFile,
                   icon: Icons.account_box_outlined,
                 ),
+                if (photoReuploadRequired)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6, left: 4, right: 4),
+                    child: Text(
+                      'Your photo was saved in the old public format. Upload it once more so it is stored privately.',
+                      style: TextStyle(
+                          fontSize: 11, color: AppTheme.mutedFor(context)),
+                    ),
+                  ),
                 const Divider(height: 20),
                 Text(
-                  'Uploads are reviewed by the PG admin. Replacing a document '
+                  'Uploads are reviewed by the PG manager. Replacing a document '
                   'resets verification until the office re-checks it.',
                   style: TextStyle(
                     fontSize: 12,
@@ -1124,6 +1216,16 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
     );
   }
 
+  String _personLabel(String value) {
+    if (value.trim().isEmpty || value == '--') return '--';
+    return value
+        .split(RegExp(r'\s+'))
+        .map((word) => word.isEmpty
+            ? word
+            : word[0].toUpperCase() + word.substring(1).toLowerCase())
+        .join(' ');
+  }
+
   Widget _label(BuildContext context, String label) {
     return Text(
       label,
@@ -1145,7 +1247,8 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
           color: Theme.of(context).colorScheme.onSurfaceVariant,
         ),
       ),
-      trailing: Text(value, style: const TextStyle(fontWeight: FontWeight.w700)),
+      trailing:
+          Text(value, style: const TextStyle(fontWeight: FontWeight.w700)),
     );
   }
 }
@@ -1162,13 +1265,8 @@ class _SheetScaffold extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: EdgeInsets.only(
-        left: 20,
-        right: 20,
-        top: 12,
-        bottom: MediaQuery.of(context).viewInsets.bottom + 20,
-      ),
+    return PortalSheetBody(
+      top: 12,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1179,9 +1277,7 @@ class _SheetScaffold extends StatelessWidget {
               height: 4,
               margin: const EdgeInsets.only(bottom: 14),
               decoration: BoxDecoration(
-                color: Theme.of(context)
-                    .colorScheme
-                    .outlineVariant,
+                color: Theme.of(context).colorScheme.outlineVariant,
                 borderRadius: BorderRadius.circular(999),
               ),
             ),
@@ -1214,9 +1310,7 @@ class _PhoneSheetState extends State<_PhoneSheet> {
   @override
   void initState() {
     super.initState();
-    final digits = widget.currentPhone.replaceAll(RegExp(r'[^0-9]'), '');
-    final ten = digits.length >= 10 ? digits.substring(digits.length - 10) : '';
-    _controller = TextEditingController(text: ten);
+    _controller = TextEditingController(text: widget.currentPhone);
   }
 
   @override
@@ -1227,12 +1321,13 @@ class _PhoneSheetState extends State<_PhoneSheet> {
 
   void _submit() {
     if (!_formKey.currentState!.validate()) return;
-    final digits = _controller.text.replaceAll(RegExp(r'[^0-9]'), '');
-    Navigator.of(context).pop('+91$digits');
+    Navigator.of(context)
+        .pop(RegionalProfile.active.normalizePhone(_controller.text));
   }
 
   @override
   Widget build(BuildContext context) {
+    final regional = RegionalProfile.active;
     return _SheetScaffold(
       title: 'Edit mobile number',
       child: Form(
@@ -1244,22 +1339,14 @@ class _PhoneSheetState extends State<_PhoneSheet> {
               controller: _controller,
               keyboardType: TextInputType.phone,
               autofocus: true,
-              inputFormatters: [
-                FilteringTextInputFormatter.digitsOnly,
-                LengthLimitingTextInputFormatter(10),
-              ],
-              decoration: const InputDecoration(
-                labelText: 'Mobile number (10 digits)',
-                prefixText: '+91 ',
-                prefixIcon: Icon(Icons.phone_outlined),
+              decoration: InputDecoration(
+                labelText: 'Phone number',
+                hintText: regional.phoneHint,
+                prefixIcon: const Icon(Icons.phone_outlined),
               ),
               validator: (v) {
-                final digits = (v ?? '').replaceAll(RegExp(r'[^0-9]'), '');
-                if (digits.length != 10) {
-                  return 'Enter a 10-digit mobile number';
-                }
-                if (!RegExp(r'^[6-9]').hasMatch(digits)) {
-                  return 'Indian mobile numbers start with 6-9';
+                if (v == null || !regional.isValidPhone(v)) {
+                  return regional.phoneErrorMessage;
                 }
                 return null;
               },
@@ -1310,10 +1397,7 @@ class _EmergencySheetState extends State<_EmergencySheet> {
   void initState() {
     super.initState();
     _nameController = TextEditingController(text: widget.initialName ?? '');
-    final digits =
-        (widget.initialPhone ?? '').replaceAll(RegExp(r'[^0-9]'), '');
-    final ten = digits.length >= 10 ? digits.substring(digits.length - 10) : '';
-    _phoneController = TextEditingController(text: ten);
+    _phoneController = TextEditingController(text: widget.initialPhone ?? '');
     _relation = widget.initialRelation ?? 'father';
   }
 
@@ -1326,16 +1410,16 @@ class _EmergencySheetState extends State<_EmergencySheet> {
 
   void _submit() {
     if (!_formKey.currentState!.validate()) return;
-    final digits = _phoneController.text.replaceAll(RegExp(r'[^0-9]'), '');
     Navigator.of(context).pop(<String, String>{
       'name': _nameController.text.trim(),
-      'phone': '+91$digits',
+      'phone': RegionalProfile.active.normalizePhone(_phoneController.text),
       'relation': _relation,
     });
   }
 
   @override
   Widget build(BuildContext context) {
+    final regional = RegionalProfile.active;
     return _SheetScaffold(
       title: 'Emergency contact',
       child: Form(
@@ -1362,22 +1446,14 @@ class _EmergencySheetState extends State<_EmergencySheet> {
             TextFormField(
               controller: _phoneController,
               keyboardType: TextInputType.phone,
-              inputFormatters: [
-                FilteringTextInputFormatter.digitsOnly,
-                LengthLimitingTextInputFormatter(10),
-              ],
-              decoration: const InputDecoration(
-                labelText: 'Mobile number (10 digits)',
-                prefixText: '+91 ',
-                prefixIcon: Icon(Icons.phone_outlined),
+              decoration: InputDecoration(
+                labelText: 'Phone number',
+                hintText: regional.phoneHint,
+                prefixIcon: const Icon(Icons.phone_outlined),
               ),
               validator: (v) {
-                final digits = (v ?? '').replaceAll(RegExp(r'[^0-9]'), '');
-                if (digits.length != 10) {
-                  return 'Enter a 10-digit mobile number';
-                }
-                if (!RegExp(r'^[6-9]').hasMatch(digits)) {
-                  return 'Indian mobile numbers start with 6-9';
+                if (v == null || !regional.isValidPhone(v)) {
+                  return regional.phoneErrorMessage;
                 }
                 return null;
               },
@@ -1406,6 +1482,285 @@ class _EmergencySheetState extends State<_EmergencySheet> {
               onPressed: _submit,
               child: const Text('Save contact'),
             ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// U3 S6: resident guardian-sharing controls, added as a section of the
+/// existing profile screen (no new screen). Dues/attendance are edited
+/// here; leave stays edited only on the Leaves screen — exactly one
+/// editor per setting. The review banner shows while an existing link
+/// still carries grandfathered visibility (legacySharingReviewNeeded).
+class GuardianSharingCard extends ConsumerStatefulWidget {
+  const GuardianSharingCard({super.key});
+
+  @override
+  ConsumerState<GuardianSharingCard> createState() =>
+      _GuardianSharingCardState();
+}
+
+class _GuardianSharingCardState extends ConsumerState<GuardianSharingCard> {
+  bool _loading = true;
+  String? _error;
+  bool _saving = false;
+  String _dues = 'hidden';
+  String _attendance = 'hidden';
+  String _leave = 'hidden';
+  bool _reviewNeeded = false;
+  bool _isMinor = false;
+  List<Map<String, dynamic>> _guardians = [];
+
+  @override
+  void initState() {
+    super.initState();
+    Future.microtask(_load);
+  }
+
+  void _applyState(Map<String, dynamic> data) {
+    _dues = data['guardianDuesSharing']?.toString() ?? _dues;
+    _attendance = data['guardianAttendanceSharing']?.toString() ?? _attendance;
+    _leave = data['guardianLeaveSharing']?.toString() ?? _leave;
+    _reviewNeeded = data['legacySharingReviewNeeded'] == true;
+    _isMinor = data['isMinor'] == true;
+  }
+
+  Future<void> _load() async {
+    try {
+      final repo = ref.read(tenantRepositoryProvider);
+      final results = await Future.wait<dynamic>([
+        repo.myPrivacyState(),
+        repo.myGuardians(),
+      ]);
+      if (!mounted) return;
+      setState(() {
+        _applyState(results[0] as Map<String, dynamic>);
+        _guardians = results[1] as List<Map<String, dynamic>>;
+        _loading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = userErrorMessage(e);
+        _loading = false;
+      });
+    }
+  }
+
+  Future<void> _updateDues(String value) async {
+    if (_saving || value == _dues) return;
+    setState(() => _saving = true);
+    try {
+      final data =
+          await ref.read(tenantRepositoryProvider).updateMyDuesPrivacy(value);
+      if (!mounted) return;
+      setState(() {
+        _applyState(data);
+        _saving = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = userErrorMessage(e);
+        _saving = false;
+      });
+    }
+  }
+
+  Future<void> _updateAttendance(String value) async {
+    if (_saving || value == _attendance) return;
+    setState(() => _saving = true);
+    try {
+      final data = await ref
+          .read(tenantRepositoryProvider)
+          .updateMyAttendancePrivacy(value);
+      if (!mounted) return;
+      setState(() {
+        _applyState(data);
+        _saving = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = userErrorMessage(e);
+        _saving = false;
+      });
+    }
+  }
+
+  Future<void> _disconnect(Map<String, dynamic> guardian) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Remove this guardian?'),
+        content: Text(
+          '${guardian['name'] ?? 'This guardian'} will lose access to your '
+          'shared details right away.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Disconnect'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    try {
+      await ref
+          .read(tenantRepositoryProvider)
+          .disconnectMyGuardian(guardian['_id']?.toString() ?? '');
+      if (!mounted) return;
+      final id = guardian['_id']?.toString();
+      setState(() {
+        _guardians = _guardians
+            .map((g) =>
+                g['_id']?.toString() == id ? {...g, 'isActive': false} : g)
+            .toList();
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _error = userErrorMessage(e));
+    }
+  }
+
+  String get _leaveLabel {
+    switch (_leave) {
+      case 'dates_status':
+        return 'Dates and status only';
+      case 'full':
+        return 'Dates, status and reason';
+      default:
+        return 'Do not share';
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Who can see what',
+              style: Theme.of(context)
+                  .textTheme
+                  .titleSmall
+                  ?.copyWith(fontWeight: FontWeight.w800),
+            ),
+            const SizedBox(height: 6),
+            if (_loading)
+              const Text('Loading sharing settings…')
+            else ...[
+              if (_error != null) ...[
+                Text(
+                  _error!,
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.error,
+                    fontSize: 12,
+                  ),
+                ),
+                const SizedBox(height: 8),
+              ],
+              if (_reviewNeeded) ...[
+                Text(
+                  'Your guardian can see your dues, bills and attendance — review',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: Theme.of(context).colorScheme.error),
+                ),
+                const SizedBox(height: 8),
+              ],
+              if (_isMinor) ...[
+                Text(
+                  'Sharing is always on while you are a minor.',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+                const SizedBox(height: 8),
+              ],
+              DropdownButtonFormField<String>(
+                initialValue: _dues,
+                decoration: const InputDecoration(
+                  labelText: 'Share dues & bills with guardian',
+                  border: OutlineInputBorder(),
+                ),
+                items: const [
+                  DropdownMenuItem(
+                      value: 'hidden', child: Text('Do not share')),
+                  DropdownMenuItem(
+                      value: 'summary', child: Text('Total due only')),
+                  DropdownMenuItem(
+                      value: 'full', child: Text('Dues and bill details')),
+                ],
+                onChanged: _saving
+                    ? null
+                    : (value) {
+                        if (value != null) _updateDues(value);
+                      },
+              ),
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String>(
+                initialValue: _attendance,
+                decoration: const InputDecoration(
+                  labelText: 'Share attendance with guardian',
+                  border: OutlineInputBorder(),
+                ),
+                items: const [
+                  DropdownMenuItem(
+                      value: 'hidden', child: Text('Do not share')),
+                  DropdownMenuItem(
+                      value: 'dates_status',
+                      child: Text('Dates and status only')),
+                  DropdownMenuItem(
+                      value: 'full', child: Text('Full attendance')),
+                ],
+                onChanged: _saving
+                    ? null
+                    : (value) {
+                        if (value != null) _updateAttendance(value);
+                      },
+              ),
+              const SizedBox(height: 10),
+              Text(
+                'Leave details are set on the Leaves screen: $_leaveLabel',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+              if (_guardians.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                Text(
+                  'Linked guardians',
+                  style: Theme.of(context)
+                      .textTheme
+                      .bodySmall
+                      ?.copyWith(fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 6),
+                for (final g in _guardians)
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          '${g['name'] ?? 'Guardian'} · ${g['relation'] ?? ''} · ${g['isActive'] == true ? 'Active' : 'Disconnected'}',
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ),
+                      if (g['isActive'] == true)
+                        TextButton(
+                          onPressed: () => _disconnect(g),
+                          child: const Text('Disconnect'),
+                        ),
+                    ],
+                  ),
+              ],
+            ],
           ],
         ),
       ),

@@ -23,6 +23,8 @@ import {
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import type { AmenityDefinition } from '@pg/types';
+import { ServiceStatusChip } from './ServiceStatusIndicator';
+import { SERVICE_STATUS_META, ServiceStatusGlyph } from './StatusGlyphs';
 
 // ── Dynamic icon resolution: lucide name (kebab-case) → component ──
 const ICON_MAP: Record<string, LucideIcon> = {
@@ -52,21 +54,21 @@ function resolveIcon(iconName: string): LucideIcon {
 // ── Status styling (theme-token based, static) ──
 const STATUS_CONFIG = {
   operational: {
-    dot: 'bg-[color:var(--color-success-500)]',
-    bg: 'bg-[color:var(--color-success-50)] border-[color:var(--color-success-200)]',
-    text: 'text-[color:var(--color-success-700)]',
+    dot: 'bg-(--color-success-500)',
+    bg: 'bg-(--color-success-50) border-(--color-success-200)',
+    text: 'text-(--color-success-700)',
     label: 'Operational',
   },
   degraded: {
-    dot: 'bg-[color:var(--color-warning-500)]',
-    bg: 'bg-[color:var(--color-warning-50)] border-[color:var(--color-warning-200)]',
-    text: 'text-[color:var(--color-warning-700)]',
+    dot: 'bg-(--color-warning-500)',
+    bg: 'bg-(--color-warning-50) border-(--color-warning-200)',
+    text: 'text-(--color-warning-700)',
     label: 'Degraded',
   },
   down: {
-    dot: 'bg-[color:var(--color-danger-500)]',
-    bg: 'bg-[color:var(--color-danger-50)] border-[color:var(--color-danger-200)]',
-    text: 'text-[color:var(--color-danger-700)]',
+    dot: 'bg-(--color-danger-500)',
+    bg: 'bg-(--color-danger-50) border-(--color-danger-200)',
+    text: 'text-(--color-danger-700)',
     label: 'Down',
   },
 } as const;
@@ -101,6 +103,7 @@ export function FloorServiceGrid({
   const [loading, setLoading] = useState(() => !!floorId);
   const [error, setError] = useState('');
   const [expanded, setExpanded] = useState(false);
+  const [isClosing, setIsClosing] = useState(false);
   const [prevFloorId, setPrevFloorId] = useState(floorId);
 
   // Fetch amenity definitions once (for label/icon resolution)
@@ -169,8 +172,8 @@ export function FloorServiceGrid({
   // ── Loading State ──
   if (loading) {
     return (
-      <div className="flex items-center gap-2 text-xs text-[color:var(--color-surface-400)]">
-        <div className="h-3 w-3 animate-spin rounded-full border-[length:var(--bw-default)] border-[color:var(--color-surface-300)] border-t-[color:var(--color-brand-500)]" />
+      <div className="flex items-center gap-2 text-xs text-(--color-surface-400)">
+        <div className="h-3 w-3 animate-spin rounded-full border-[length:var(--bw-default)] border-(--color-surface-300) border-t-(--color-brand-500)" />
         Loading services...
       </div>
     );
@@ -179,7 +182,7 @@ export function FloorServiceGrid({
   // ── Error State ──
   if (error && services.length === 0) {
     return (
-      <div className="flex items-center gap-1.5 text-xs text-[color:var(--color-danger-600)]">
+      <div className="flex items-center gap-1.5 text-xs text-(--color-danger-600)">
         <AlertTriangle className="h-3 w-3" />
         {error}
       </div>
@@ -203,44 +206,49 @@ export function FloorServiceGrid({
     return (
       <div className="space-y-1">
         <div className="flex flex-wrap items-center gap-1.5">
-          {visibleServices.map((svc) => {
-            const cfg = STATUS_CONFIG[svc.status] ?? STATUS_CONFIG.operational;
-            const Icon = getIcon(svc.serviceType);
-            return (
-              <div
-                key={svc.serviceType}
-                className="group relative inline-flex items-center gap-1 rounded-[var(--radius-sm)] px-1.5 py-0.5 text-[10px] leading-none font-semibold text-[color:var(--color-text-secondary)]"
-                title={`${resolveLabel(svc.serviceType)}: ${cfg.label}${svc.openComplaintCount ? ` (${svc.openComplaintCount} open complaints)` : ''}`}
-              >
-                <span className={`inline-block h-2 w-2 flex-shrink-0 rounded-full ${cfg.dot}`} />
-                <Icon className="hidden h-3 w-3 text-[color:var(--color-text-muted)] sm:inline" />
-                <span className="hidden sm:inline">{resolveLabel(svc.serviceType)}</span>
-                {svc.openComplaintCount ? (
-                  <span className="inline-flex h-3.5 min-w-[14px] items-center justify-center rounded-full bg-[color:var(--color-danger-100)] px-1 font-mono text-[8px] font-bold text-[color:var(--color-danger-600)]">
-                    {svc.openComplaintCount}
-                  </span>
-                ) : null}
-              </div>
-            );
-          })}
+          {visibleServices.map((svc) => (
+            <ServiceStatusChip
+              key={svc.serviceType}
+              label={resolveLabel(svc.serviceType)}
+              status={svc.status}
+              openComplaintCount={svc.openComplaintCount}
+            />
+          ))}
           {hasMore && (
             <button
+              type="button"
               onClick={(e) => {
                 e.stopPropagation();
-                setExpanded(!expanded);
+                if (expanded && !isClosing) {
+                  setIsClosing(true);
+                } else {
+                  setIsClosing(false);
+                  setExpanded(true);
+                }
               }}
-              className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-[color:var(--color-text-muted)] transition-colors duration-[var(--transition-duration)] hover:text-[color:var(--color-text-secondary)]"
+              className="text-10 control-press inline-flex items-center gap-0.5 font-semibold text-(--color-text-muted) hover:text-(--color-text-secondary)"
             >
-              +{perFloorServices.length - visibleCount} more <ChevronDown className="h-3 w-3" />
+              +{perFloorServices.length - visibleCount} more{' '}
+              <ChevronDown className="h-3 w-3" aria-hidden="true" />
             </button>
           )}
         </div>
 
         {/* Expanded details */}
         {expanded && (
-          <div className="mt-2 space-y-1 rounded-[var(--radius-md)] border-[length:var(--bw-default)] border-[color:var(--border-color)] bg-[color:var(--color-field-bg)] p-2">
+          <div
+            data-state={isClosing ? 'closed' : 'open'}
+            onAnimationEnd={(event) => {
+              if (isClosing && event.target === event.currentTarget) {
+                setExpanded(false);
+                setIsClosing(false);
+              }
+            }}
+            className="motion-pop mt-2 space-y-1 rounded-[var(--radius-md)] border-[length:var(--bw-default)] border-(--border-color) bg-(--color-field-bg) p-2"
+          >
             {perFloorServices.map((svc) => {
               const cfg = STATUS_CONFIG[svc.status] ?? STATUS_CONFIG.operational;
+              const meta = SERVICE_STATUS_META[svc.status] ?? SERVICE_STATUS_META.operational;
               const Icon = getIcon(svc.serviceType);
               return (
                 <div
@@ -248,29 +256,28 @@ export function FloorServiceGrid({
                   className="flex items-center justify-between gap-2 text-xs"
                 >
                   <div className="flex items-center gap-1.5">
-                    <span
-                      className={`inline-block h-2 w-2 flex-shrink-0 rounded-full ${cfg.dot}`}
-                    />
-                    <Icon className="h-3 w-3 text-[color:var(--color-text-muted)]" />
-                    <span className="font-semibold text-[color:var(--color-text-primary)]">
+                    <ServiceStatusGlyph status={svc.status} className="h-3.5 w-3.5" />
+                    <Icon className="h-3 w-3 text-(--color-text-muted)" aria-hidden="true" />
+                    <span className="font-semibold text-(--color-text-primary)">
                       {resolveLabel(svc.serviceType)}
                     </span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <span className={`text-[10px] font-semibold ${cfg.text}`}>{cfg.label}</span>
+                    <span className={`text-10 font-semibold ${cfg.text}`}>{meta.shortLabel}</span>
                     {svc.openComplaintCount ? (
-                      <span className="inline-flex items-center gap-0.5 rounded-full bg-[color:var(--color-danger-100)] px-1.5 py-0.5 font-mono text-[9px] font-bold text-[color:var(--color-danger-600)]">
-                        <AlertTriangle className="h-2.5 w-2.5" />
+                      <span className="text-10 inline-flex min-w-[14px] items-center gap-0.5 rounded-full bg-(--color-danger-100) px-1.5 py-0.5 font-mono font-bold text-(--color-danger-700)">
+                        <AlertTriangle className="h-2.5 w-2.5" aria-hidden="true" />
                         {svc.openComplaintCount}
                       </span>
                     ) : null}
                     {onReportIssue && svc.status !== 'operational' && (
                       <button
+                        type="button"
                         onClick={(e) => {
                           e.stopPropagation();
                           onReportIssue(svc.serviceType);
                         }}
-                        className="rounded px-1 py-0.5 text-[9px] font-semibold text-[color:var(--color-brand-600)] transition-colors duration-[var(--transition-duration)] hover:bg-[color:var(--color-brand-50)]"
+                        className="text-10 rounded px-1 py-0.5 font-semibold text-(--color-brand-600) transition-colors duration-[var(--transition-duration)] hover:bg-(--color-brand-50)"
                       >
                         Report
                       </button>
@@ -290,29 +297,29 @@ export function FloorServiceGrid({
     <div className="space-y-2">
       {/* Header with health summary */}
       {floorLabel && (
-        <div className="flex items-center gap-2">
-          <h4 className="font-display text-sm font-bold text-[color:var(--color-text-primary)]">
+        <div className="flex flex-wrap items-center gap-2">
+          <h4 className="font-display text-sm font-bold text-(--color-text-primary)">
             {floorLabel}
           </h4>
           {anyDown ? (
-            <span className="inline-flex items-center gap-1 rounded-full bg-[color:var(--color-danger-100)] px-2 py-0.5 text-[10px] font-semibold text-[color:var(--color-danger-700)]">
-              <span className="h-1.5 w-1.5 rounded-full bg-[color:var(--color-danger-500)]" />
+            <span className="text-10 inline-flex items-center gap-1 rounded-[var(--radius-sm)] border border-(--color-danger-200) bg-(--color-card-bg) px-2 py-0.5 font-semibold text-(--color-danger-700)">
+              <ServiceStatusGlyph status="down" className="h-3 w-3" />
               Service Issues
             </span>
           ) : anyDegraded ? (
-            <span className="inline-flex items-center gap-1 rounded-full bg-[color:var(--color-warning-100)] px-2 py-0.5 text-[10px] font-semibold text-[color:var(--color-warning-700)]">
-              <span className="h-1.5 w-1.5 rounded-full bg-[color:var(--color-warning-500)]" />
+            <span className="text-10 inline-flex items-center gap-1 rounded-[var(--radius-sm)] border border-(--color-warning-200) bg-(--color-card-bg) px-2 py-0.5 font-semibold text-(--color-warning-700)">
+              <ServiceStatusGlyph status="degraded" className="h-3 w-3" />
               Degraded
             </span>
           ) : (
-            <span className="inline-flex items-center gap-1 rounded-full bg-[color:var(--color-success-100)] px-2 py-0.5 text-[10px] font-semibold text-[color:var(--color-success-700)]">
-              <span className="h-1.5 w-1.5 rounded-full bg-[color:var(--color-success-500)]" />
-              All OK
+            <span className="text-10 inline-flex items-center gap-1 rounded-[var(--radius-sm)] border border-(--color-success-200) bg-(--color-card-bg) px-2 py-0.5 font-semibold text-(--color-success-700)">
+              <ServiceStatusGlyph status="operational" className="h-3 w-3" />
+              No outage
             </span>
           )}
           {totalComplaints > 0 && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-[color:var(--color-danger-100)] px-2 py-0.5 text-[10px] font-semibold text-[color:var(--color-danger-700)]">
-              <AlertTriangle className="h-3 w-3" />
+            <span className="text-10 inline-flex items-center gap-1 rounded-[var(--radius-sm)] border border-(--color-danger-200) bg-(--color-card-bg) px-2 py-0.5 font-semibold text-(--color-danger-700)">
+              <AlertTriangle className="h-3 w-3" aria-hidden="true" />
               {totalComplaints} open
             </span>
           )}
@@ -320,40 +327,15 @@ export function FloorServiceGrid({
       )}
 
       {/* Service cards grid */}
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-        {perFloorServices.map((svc) => {
-          const cfg = STATUS_CONFIG[svc.status] ?? STATUS_CONFIG.operational;
-          const Icon = getIcon(svc.serviceType);
-
-          return (
-            <div
-              key={svc.serviceType}
-              className={`flex items-center gap-2 rounded-[var(--radius-md)] border-[length:var(--bw-default)] px-3 py-2 ${cfg.bg}`}
-            >
-              <span className="flex-shrink-0 opacity-70">
-                <Icon className="h-4 w-4" />
-              </span>
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-1">
-                  <span className={`inline-block h-2 w-2 flex-shrink-0 rounded-full ${cfg.dot}`} />
-                  <span className={`truncate text-xs font-semibold ${cfg.text}`}>
-                    {resolveLabel(svc.serviceType)}
-                  </span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className={`text-[10px] font-medium opacity-80 ${cfg.text}`}>
-                    {cfg.label}
-                  </span>
-                  {svc.openComplaintCount ? (
-                    <span className="inline-flex items-center gap-0.5 rounded-full bg-[color:var(--color-danger-100)] px-1.5 py-0.5 font-mono text-[8px] font-bold text-[color:var(--color-danger-600)]">
-                      {svc.openComplaintCount} open
-                    </span>
-                  ) : null}
-                </div>
-              </div>
-            </div>
-          );
-        })}
+      <div className="flex flex-wrap items-center gap-2">
+        {perFloorServices.map((svc) => (
+          <ServiceStatusChip
+            key={svc.serviceType}
+            label={resolveLabel(svc.serviceType)}
+            status={svc.status}
+            openComplaintCount={svc.openComplaintCount}
+          />
+        ))}
       </div>
     </div>
   );

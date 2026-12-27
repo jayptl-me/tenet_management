@@ -1,17 +1,18 @@
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly } from '../middleware/roles.js';
-import { notFound, parsePagination, conflict } from '../lib/routeUtils.js';
+import { notFound, parsePagination, conflict, buildSearchRegex } from '../lib/routeUtils.js';
 import { DailyMenu } from '../models/dailyMenu.js';
 import { todayInTZ } from '../lib/dates.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
 import { requireFeature } from '../middleware/featureFlags.js';
+import { archiveOrDelete } from '../lib/archive-or-delete.js';
 
 const menus = new Hono();
 // Menus are the mess surface: honor the mess feedback flag like meals routes do.
-menus.use('*', requireFeature('messFeedbackEnabled'));
+menus.use('*', requireFeature('messEnabled'));
 
 // ── Schemas ─────────────────────────────────────────────
 const menuMealItemSchema = z.object({
@@ -30,7 +31,7 @@ const menuDaySchema = z.object({
   }),
 });
 
-function withMenuFlags<T extends { date?: string }>(menu: T) {
+export function withMenuFlags<T extends { date?: string }>(menu: T) {
   const today = todayInTZ();
   const date = menu.date ?? '';
   return {
@@ -48,8 +49,10 @@ menus.get('/today', authGuard, async (c) => {
   return c.json({ success: true, data: withMenuFlags(menu as { date?: string }) });
 });
 
-// ── GET /menus ──────────────────────────────────────────
-menus.get('/', authGuard, async (c) => {
+export function buildMenuFilter(c: Context): {
+  filter: Record<string, unknown>;
+  empty?: boolean;
+} {
   const fromDate = c.req.query('fromDate');
   const toDate = c.req.query('toDate');
   const isActive = c.req.query('isActive');
@@ -88,26 +91,35 @@ menus.get('/', authGuard, async (c) => {
       const dateStr = d.toISOString().slice(0, 10);
       filter.date = dateStr;
     } else {
-      const escaped = trimmed.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      filter.$or = [
-        { 'meals.breakfast.name': { $regex: escaped, $options: 'i' } },
-        { 'meals.lunch.name': { $regex: escaped, $options: 'i' } },
-        { 'meals.dinner.name': { $regex: escaped, $options: 'i' } },
-        { 'meals.snacks.name': { $regex: escaped, $options: 'i' } },
-      ];
+      const searchRegex = buildSearchRegex(trimmed);
+      if (searchRegex) {
+        filter.$or = [
+          { 'meals.breakfast.name': searchRegex },
+          { 'meals.lunch.name': searchRegex },
+          { 'meals.dinner.name': searchRegex },
+          { 'meals.snacks.name': searchRegex },
+        ];
+      }
     }
   }
+
+  return { filter };
+}
+
+// ── GET /menus ──────────────────────────────────────────
+menus.get('/', authGuard, async (c) => {
+  const { filter } = buildMenuFilter(c);
 
   const pagination = parsePagination(c);
   const { sort, order, skip, limit, page } = pagination;
 
   const [raw, total] = await Promise.all([
-    DailyMenu.find(filter)
+    DailyMenu.find({ ...filter, archivedAt: null })
       .sort({ [sort]: order === 'asc' ? 1 : -1 } as Record<string, 1 | -1>)
       .skip(skip)
       .limit(limit)
       .lean(),
-    DailyMenu.countDocuments(filter),
+    DailyMenu.countDocuments({ ...filter, archivedAt: null }),
   ]);
 
   const data = (raw as { date?: string }[]).map((m) => withMenuFlags(m));
@@ -170,7 +182,7 @@ menus.get('/:id', authGuard, async (c) => {
   const id = c.req.param('id');
   // Support date-string lookup as well as ObjectId
   const menu = /^\d{4}-\d{2}-\d{2}$/.test(id)
-    ? await DailyMenu.findOne({ date: id }).lean()
+    ? await DailyMenu.findOne({ date: id, archivedAt: null }).lean()
     : await DailyMenu.findById(id).lean();
   if (!menu) return notFound(c, 'Daily menu');
   return c.json({ success: true, data: withMenuFlags(menu as { date?: string }) });
@@ -247,35 +259,26 @@ menus.put('/:id', authGuard, adminOnly, zValidator('json', menuDaySchema), async
 menus.delete('/:id', authGuard, adminOnly, async (c) => {
   const id = c.req.param('id');
   const adminUserId = (c.get('user') as { sub?: string })?.sub ?? 'system';
-
-  // If param looks like a date, delete by date; otherwise by ObjectId
-  if (/^\d{4}-\d{2}-\d{2}$/.test(id)) {
-    const menu = await DailyMenu.findOneAndDelete({ date: id });
-    if (!menu) return notFound(c, 'Daily menu');
-    await writeAuditLog({
-      userId: adminUserId,
-      action: 'delete',
-      resource: 'daily_menu',
-      resourceId: id,
-      details: { date: id },
-      ip: c.req.header('x-forwarded-for') ?? c.req.header('x-real-ip'),
-      userAgent: c.req.header('user-agent'),
-    });
-    return c.json({ success: true, data: { message: 'Daily menu deleted' } });
-  }
-
-  const menu = await DailyMenu.findByIdAndDelete(id);
+  const menu = /^\d{4}-\d{2}-\d{2}$/.test(id)
+    ? await DailyMenu.findOne({ date: id, archivedAt: null })
+    : await DailyMenu.findById(id);
   if (!menu) return notFound(c, 'Daily menu');
-  await writeAuditLog({
+
+  const today = todayInTZ();
+  const futureDraft = menu.date > today;
+  const result = await archiveOrDelete(menu, {
+    everPublished: !futureDraft,
+    reason: c.req.query('reason'),
     userId: adminUserId,
-    action: 'delete',
     resource: 'daily_menu',
-    resourceId: id,
-    details: { date: (menu as { date?: string })?.date ?? id },
+    details: { date: menu.date },
     ip: c.req.header('x-forwarded-for') ?? c.req.header('x-real-ip'),
     userAgent: c.req.header('user-agent'),
   });
-  return c.json({ success: true, data: { message: 'Daily menu deleted' } });
+  return c.json({
+    success: true,
+    data: { message: result.archived ? 'Daily menu archived' : 'Daily menu deleted' },
+  });
 });
 
 export default menus;

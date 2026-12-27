@@ -1,23 +1,39 @@
 'use client';
 
-import { useState, useEffect, useMemo } from 'react';
-import { ScrollText, Eye, X, Download, Loader2, Search, RotateCcw } from 'lucide-react';
+import { getActiveRegionalProfile } from '@/lib/regional';
+import { Suspense, useState, useEffect, useRef } from 'react';
+import Link from 'next/link';
+import { ScrollText, Eye, X, Search, RotateCcw, ArrowUpRight } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { modalContent } from '@/lib/animations';
 import { api } from '@/lib/api';
+import {
+  downloadCsvExport,
+  formatExportResultMessage,
+  isExportAbortError,
+} from '@/lib/exportDownload';
 import { parseApiError } from '@/lib/errorParser';
 import { errorMessage } from '@/lib/query';
+import {
+  isObjectId,
+  resolveAuditDetailKeyHref,
+  resolveAuditResourceHref,
+} from '@/lib/auditResourceLinks';
 import { useApiBodyQuery } from '@/hooks/useApiQuery';
 import { DataTable } from '@/components/ui/DataTable';
 import { Button } from '@/components/ui/Button';
+import { ExportCsvButton } from '@/components/ui/ExportCsvButton';
+import { toast } from '@/components/ui/Toast';
 import { Input } from '@/components/ui/Input';
 import { DateRangePicker } from '@/components/ui/DateRangePicker';
 import { Select } from '@/components/ui/Select';
-import { StatusBadge } from '@/components/ui/StatusBadge';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { ErrorBanner } from '@/components/ui/ErrorBanner';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { FilterChips } from '@/components/ui/FilterChips';
 import type { DataTableColumn } from '@/components/ui/DataTable';
+import { useModalFocusTrap } from '@/hooks/useModalFocusTrap';
+import { useUrlSearch, useUrlState, useUrlStateWriter } from '@/hooks/useUrlState';
 
 interface AuditLogRow {
   _id: string;
@@ -39,7 +55,11 @@ interface AuditLogsListBody {
 const DEFAULT_ACTIONS = [
   'create',
   'update',
-  'delete',
+  'archive',
+  'withdraw',
+  'void',
+  'release',
+  'claim',
   'login',
   'logout',
   'payment_verify',
@@ -88,7 +108,11 @@ const ACTION_LABELS: Record<
 > = {
   create: { label: 'Created', variant: 'success' },
   update: { label: 'Updated', variant: 'info' },
-  delete: { label: 'Deleted', variant: 'danger' },
+  archive: { label: 'Archived', variant: 'warning' },
+  withdraw: { label: 'Withdrawn', variant: 'warning' },
+  void: { label: 'Voided', variant: 'danger' },
+  release: { label: 'Released', variant: 'success' },
+  claim: { label: 'Claimed', variant: 'info' },
   login: { label: 'Login', variant: 'info' },
   logout: { label: 'Logout', variant: 'neutral' },
   payment_verify: { label: 'Payment Verified', variant: 'success' },
@@ -102,24 +126,170 @@ const ACTION_LABELS: Record<
   reconcile: { label: 'Reconciled', variant: 'info' },
 };
 
+function actionDotClass(variant: 'info' | 'success' | 'danger' | 'warning' | 'neutral') {
+  if (variant === 'success') return 'bg-(--color-success-500)';
+  if (variant === 'warning') return 'bg-(--color-warning-500)';
+  if (variant === 'danger') return 'bg-(--color-danger-500)';
+  if (variant === 'info') return 'bg-(--color-brand-500)';
+  return 'bg-(--color-text-muted)';
+}
+
+function ActionWord({ action, label }: { action: string; label: string }) {
+  return (
+    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-(--color-text-secondary)">
+      <span
+        aria-hidden
+        className={`h-2 w-2 rounded-full ${actionDotClass(actionVariant(action))}`}
+      />
+      {label}
+    </span>
+  );
+}
+
+function actionVariant(action: string): 'info' | 'success' | 'danger' | 'warning' | 'neutral' {
+  return ACTION_LABELS[action]?.variant ?? 'neutral';
+}
+
+function resourceLabel(resource: string) {
+  return (
+    RESOURCE_OPTIONS.find((option) => option.value === resource)?.label ??
+    resource.replace(/_/g, ' ')
+  );
+}
+
+function humanDetailKey(key: string) {
+  return key.replace(/[._-]+/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
+}
+
+function detailScalar(value: unknown): string {
+  if (value === null || value === undefined || value === '') return 'Not recorded';
+  if (typeof value === 'string') return value;
+  if (typeof value === 'number' || typeof value === 'boolean') return String(value);
+  if (Array.isArray(value)) return `${value.length} item${value.length === 1 ? '' : 's'}`;
+  return 'recorded detail';
+}
+
+interface DetailEntry {
+  key: string;
+  label: string;
+  value: string;
+  href: string | null;
+  mono: boolean;
+}
+
+function detailEntries(details: Record<string, unknown>, prefix = '', depth = 0): DetailEntry[] {
+  const rows: DetailEntry[] = [];
+  for (const [key, value] of Object.entries(details)) {
+    const path = prefix ? `${prefix} ${key}` : key;
+    if (
+      value !== null &&
+      typeof value === 'object' &&
+      !Array.isArray(value) &&
+      depth < 2 &&
+      !(value instanceof Date)
+    ) {
+      rows.push(...detailEntries(value as Record<string, unknown>, path, depth + 1));
+    } else {
+      const rendered = detailScalar(value);
+      const href = resolveAuditDetailKeyHref(key, value);
+      rows.push({
+        key: path,
+        label: humanDetailKey(path),
+        value: rendered,
+        href,
+        mono:
+          href !== null ||
+          (typeof value === 'string' && isObjectId(value)) ||
+          typeof value === 'number',
+      });
+    }
+  }
+  return rows;
+}
+
+function RecordIdToken({
+  resource,
+  resourceId,
+  compact = false,
+}: {
+  resource: string;
+  resourceId?: string;
+  compact?: boolean;
+}) {
+  const trimmedId = resourceId?.trim() ?? '';
+  const href = resolveAuditResourceHref(resource, trimmedId);
+
+  if (!trimmedId && !href) {
+    return <span className="text-2xs font-mono text-(--color-text-muted)">—</span>;
+  }
+
+  const label = trimmedId || href || '—';
+
+  if (href) {
+    return (
+      <Link
+        href={href}
+        onClick={(e) => e.stopPropagation()}
+        title={`Open ${resourceLabel(resource)} (${label})`}
+        className={`inline-flex max-w-full items-center gap-1 font-mono text-(--color-brand-600) underline-offset-2 hover:underline ${
+          compact ? 'text-2xs' : 'text-xs break-all'
+        }`}
+      >
+        <span className={compact ? 'max-w-48 truncate' : 'break-all'}>{label}</span>
+        <ArrowUpRight className="h-3 w-3 shrink-0" aria-hidden />
+      </Link>
+    );
+  }
+
+  return (
+    <span
+      title={label}
+      className={`inline-block max-w-full font-mono text-(--color-text-muted) ${
+        compact ? 'text-2xs max-w-48 truncate' : 'text-xs break-all'
+      }`}
+    >
+      {label}
+    </span>
+  );
+}
+
 const AUDIT_LOGS_LIST_KEY = ['audit-logs', 'list'] as const;
 // Stable empty fallback: `?? []` would allocate a fresh array on every render
 // while the query is pending, breaking referential stability for useMemo deps.
 const EMPTY_LOGS: AuditLogRow[] = [];
 
-export default function AuditLogsPage() {
+function AuditLogsContent() {
   const [isExporting, setIsExporting] = useState(false);
-  const [page, setPage] = useState(1);
-  const [perPage, setPerPage] = useState(25);
-  const [actionFilter, setActionFilter] = useState('');
-  const [resourceFilter, setResourceFilter] = useState('');
-  const [searchQuery, setSearchQuery] = useState('');
-  const [userIdFilter, setUserIdFilter] = useState('');
-  const [fromDate, setFromDate] = useState('');
-  const [toDate, setToDate] = useState('');
+  const exportAbortRef = useRef<AbortController | null>(null);
+  const pageState = useUrlState<string>('page', { defaultValue: '1' });
+  const perPageState = useUrlState<string>('perPage', { defaultValue: '25' });
+  const actionState = useUrlState<string>('action', { defaultValue: '' });
+  const resourceState = useUrlState<string>('resource', { defaultValue: '' });
+  const resourceIdState = useUrlState<string>('resourceId', { defaultValue: '' });
+  const fromState = useUrlState<string>('from', { defaultValue: '' });
+  const toState = useUrlState<string>('to', { defaultValue: '' });
+  const searchState = useUrlSearch('search');
+  const { write: writeUrl } = useUrlStateWriter();
+  const page = Math.max(1, Number(pageState.value) || 1);
+  const perPage = Math.max(1, Number(perPageState.value) || 25);
+  const actionFilter = actionState.value;
+  const resourceFilter = resourceState.value;
+  const resourceIdFilter = resourceIdState.value;
+  const searchQuery = searchState.value;
+  const fromDate = fromState.value;
+  const toDate = toState.value;
+  const setPage = (next: number) => writeUrl({ page: next === 1 ? null : String(next) });
+  const setPerPage = (next: number) =>
+    writeUrl({ perPage: next === 25 ? null : String(next), page: null });
+  const setActionFilter = (next: string) => writeUrl({ action: next || null, page: null });
+  const setResourceFilter = (next: string) => writeUrl({ resource: next || null, page: null });
+  const setResourceIdFilter = (next: string) => writeUrl({ resourceId: next || null, page: null });
+  const setFromDate = (next: string) => writeUrl({ from: next || null, page: null });
+  const setToDate = (next: string) => writeUrl({ to: next || null, page: null });
   const [error, setError] = useState('');
   const [selectedLog, setSelectedLog] = useState<AuditLogRow | null>(null);
   const [availableActions, setAvailableActions] = useState<string[]>(DEFAULT_ACTIONS);
+  const detailPanelRef = useModalFocusTrap<HTMLDivElement>(selectedLog != null);
 
   useEffect(() => {
     api
@@ -139,103 +309,81 @@ export default function AuditLogsPage() {
   params.set('limit', String(perPage));
   if (actionFilter) params.set('action', actionFilter);
   if (resourceFilter) params.set('resource', resourceFilter);
-  if (userIdFilter.trim()) params.set('userId', userIdFilter.trim());
+  if (resourceIdFilter) params.set('resourceId', resourceIdFilter);
+  if (searchQuery.trim()) params.set('search', searchQuery.trim());
   if (fromDate) params.set('fromDate', fromDate);
   if (toDate) params.set('toDate', toDate);
 
-  const { data: logsBody, isPending: isLoading, error: queryError } =
-    useApiBodyQuery<AuditLogsListBody>(
-      [
-        ...AUDIT_LOGS_LIST_KEY,
-        page,
-        perPage,
-        actionFilter,
-        resourceFilter,
-        userIdFilter,
-        fromDate,
-        toDate,
-      ],
-      `audit-logs?${params.toString()}`,
-    );
+  const {
+    data: logsBody,
+    isPending: isLoading,
+    error: queryError,
+    refetch: refetchAuditLogs,
+  } = useApiBodyQuery<AuditLogsListBody>(
+    [
+      ...AUDIT_LOGS_LIST_KEY,
+      page,
+      perPage,
+      actionFilter,
+      resourceFilter,
+      resourceIdFilter,
+      searchQuery,
+      fromDate,
+      toDate,
+    ],
+    `audit-logs?${params.toString()}`,
+  );
   const fetchErrorMessage = errorMessage(queryError);
   const logs = logsBody?.data ?? EMPTY_LOGS;
   const total = logsBody?.meta.total ?? 0;
 
+  const handleCancelExport = () => {
+    exportAbortRef.current?.abort();
+  };
+
   const handleExportCsv = async () => {
+    const controller = new AbortController();
+    exportAbortRef.current = controller;
     setIsExporting(true);
     setError('');
     try {
-      const params = new URLSearchParams();
-      params.set('page', '1');
-      params.set('limit', '1000');
-      if (actionFilter) params.set('action', actionFilter);
-      if (resourceFilter) params.set('resource', resourceFilter);
-      if (userIdFilter.trim()) params.set('userId', userIdFilter.trim());
-      if (fromDate) params.set('fromDate', fromDate);
-      if (toDate) params.set('toDate', toDate);
+      const exportParams = new URLSearchParams();
+      if (actionFilter) exportParams.set('action', actionFilter);
+      if (resourceFilter) exportParams.set('resource', resourceFilter);
+      if (resourceIdFilter) exportParams.set('resourceId', resourceIdFilter);
+      if (searchQuery.trim()) exportParams.set('search', searchQuery.trim());
+      if (fromDate) exportParams.set('fromDate', fromDate);
+      if (toDate) exportParams.set('toDate', toDate);
 
-      const res = await api.get(`audit-logs?${params.toString()}`).json<{
-        success: boolean;
-        data: AuditLogRow[];
-      }>();
+      const result = await downloadCsvExport({
+        resource: 'audit-logs',
+        profile: 'summary',
+        params: exportParams,
+        signal: controller.signal,
+      });
 
-      const headers = [
-        'Timestamp',
-        'Action',
-        'Resource',
-        'Resource ID',
-        'User Name',
-        'User Email',
-        'Role',
-        'IP Address',
-        'Details JSON',
-      ];
-      const rows = (res.data || []).map((row) => [
-        new Date(row.timestamp).toISOString(),
-        row.action,
-        row.resource,
-        row.resourceId || '',
-        row.userId?.name || 'System',
-        row.userId?.email || '',
-        row.userId?.role || '',
-        row.ip || '',
-        JSON.stringify(row.details || {}),
-      ]);
-
-      // Formula-injection guard (CWE-1236): prefix =, +, -, @, tab, CR cells.
-      const sanitizeCell = (val: unknown) => {
-        let str = String(val ?? '');
-        if (/^[=+\-@\t\r]/.test(str)) str = `'${str}`;
-        return `"${str.replace(/"/g, '""')}"`;
-      };
-      const csvContent = [
-        headers.join(','),
-        ...rows.map((r) => r.map(sanitizeCell).join(',')),
-      ].join('\n');
-
-      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.setAttribute('href', url);
-      link.setAttribute('download', `audit-logs-${new Date().toISOString().slice(0, 10)}.csv`);
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
-
-      // Best-effort audit log write for the export action
-      api.post('audit-logs/log-export', { json: { resource: 'audit_logs' } }).catch(() => {});
+      const msg = formatExportResultMessage(result, 'audit logs');
+      if (result.rowCount === 0 || result.truncated) {
+        toast.info(msg);
+      } else {
+        toast.success(msg);
+      }
     } catch (err) {
-      setError((await parseApiError(err)).message);
+      if (isExportAbortError(err)) {
+        toast.info('CSV export cancelled.');
+      } else {
+        setError((await parseApiError(err)).message);
+      }
     } finally {
+      if (exportAbortRef.current === controller) {
+        exportAbortRef.current = null;
+      }
       setIsExporting(false);
     }
   };
 
   const handleClearDates = () => {
-    setFromDate('');
-    setToDate('');
-    setPage(1);
+    writeUrl({ from: null, to: null, page: null });
   };
 
   const formatAction = (action: string) => {
@@ -245,49 +393,19 @@ export default function AuditLogsPage() {
     );
   };
 
-  const formatActionVariant = (
-    action: string,
-  ): 'info' | 'success' | 'danger' | 'warning' | 'neutral' => {
-    return ACTION_LABELS[action]?.variant ?? 'neutral';
-  };
-
-  // Client-side quick filter on current page
-  const filteredLogs = useMemo(() => {
-    if (!searchQuery.trim()) return logs;
-    const q = searchQuery.toLowerCase().trim();
-    return logs.filter((row) => {
-      const resourceMatch = row.resource?.toLowerCase().includes(q);
-      const resourceIdMatch = row.resourceId?.toLowerCase().includes(q);
-      const userNameMatch = row.userId?.name?.toLowerCase().includes(q);
-      const userEmailMatch = row.userId?.email?.toLowerCase().includes(q);
-      const ipMatch = row.ip?.toLowerCase().includes(q);
-      const actionMatch = row.action?.toLowerCase().includes(q);
-      return (
-        resourceMatch ||
-        resourceIdMatch ||
-        userNameMatch ||
-        userEmailMatch ||
-        ipMatch ||
-        actionMatch
-      );
-    });
-  }, [logs, searchQuery]);
-
   const columns: DataTableColumn<AuditLogRow>[] = [
     {
       header: 'Action',
-      accessor: (row) => (
-        <StatusBadge variant={formatActionVariant(row.action)} label={formatAction(row.action)} />
-      ),
+      accessor: (row) => <ActionWord action={row.action} label={formatAction(row.action)} />,
     },
     {
       header: 'Resource',
       accessor: (row) => (
-        <div>
-          <span className="font-semibold text-(--color-text-primary)">{row.resource}</span>
-          <p className="text-3xs font-mono text-(--color-text-muted)">
-            {row.resourceId?.slice(0, 12)}…
-          </p>
+        <div className="space-y-0.5">
+          <div className="font-semibold text-(--color-text-primary)">
+            {resourceLabel(row.resource)}
+          </div>
+          <RecordIdToken resource={row.resource} resourceId={row.resourceId} compact />
         </div>
       ),
     },
@@ -314,7 +432,7 @@ export default function AuditLogsPage() {
       header: 'Timestamp',
       accessor: (row) => (
         <span className="text-xs whitespace-nowrap text-(--color-text-secondary)">
-          {new Date(row.timestamp).toLocaleString('en-IN', {
+          {new Date(row.timestamp).toLocaleString(getActiveRegionalProfile().locale, {
             day: '2-digit',
             month: 'short',
             year: 'numeric',
@@ -354,30 +472,30 @@ export default function AuditLogsPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Audit Logs"
+        title="Audit trail"
         description="Track all admin actions across the system"
         action={
-          <Button variant="outline" size="sm" onClick={handleExportCsv} disabled={isExporting}>
-            {isExporting ? (
-              <Loader2 className="h-4 w-4 animate-spin text-(--color-brand-600)" />
-            ) : (
-              <Download className="h-4 w-4" />
-            )}
-            <span>{isExporting ? 'Exporting...' : 'Export CSV'}</span>
-          </Button>
+          <ExportCsvButton
+            exporting={isExporting}
+            onExport={() => void handleExportCsv()}
+            onCancel={handleCancelExport}
+          />
         }
       />
 
-      <ErrorBanner message={fetchErrorMessage || error} />
+      <ErrorBanner
+        message={fetchErrorMessage || error}
+        onRetry={fetchErrorMessage ? () => void refetchAuditLogs() : undefined}
+      />
 
       <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
         <Input
-          placeholder="Search IP, user, ID..."
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
+          placeholder="Search user, action, resource or record ID..."
+          value={searchState.text}
+          onChange={(e) => searchState.onChange(e.target.value)}
           leftIcon={<Search className="h-4 w-4" />}
-          aria-label="Search audit logs"
-          className="w-full sm:w-[220px]"
+          aria-label="Search audit trail"
+          className="w-full sm:w-80"
         />
 
         <Select
@@ -406,16 +524,6 @@ export default function AuditLogsPage() {
           className="w-full sm:w-[190px]"
           aria-label="Filter by resource"
         />
-        <Input
-          placeholder="Filter by user ID..."
-          value={userIdFilter}
-          onChange={(e) => {
-            setUserIdFilter(e.target.value);
-            setPage(1);
-          }}
-          aria-label="Filter by user ID"
-          className="w-full font-mono text-xs sm:w-[200px]"
-        />
         <DateRangePicker
           fromDate={fromDate}
           toDate={toDate}
@@ -438,11 +546,28 @@ export default function AuditLogsPage() {
         )}
       </div>
 
+      <FilterChips
+        chips={
+          resourceIdFilter
+            ? [
+                {
+                  key: 'resourceId',
+                  label: 'Record ID',
+                  value: resourceIdFilter,
+                  onRemove: () => setResourceIdFilter(''),
+                },
+              ]
+            : []
+        }
+      />
+
       <DataTable
         columns={columns}
-        data={filteredLogs}
+        data={logs}
         keyExtractor={(row: AuditLogRow) => row._id}
         isLoading={isLoading}
+        readFailed={fetchErrorMessage !== ''}
+        onRetry={fetchErrorMessage ? () => void refetchAuditLogs() : undefined}
         onRowClick={(row) => setSelectedLog(row)}
         pagination={{
           page,
@@ -457,19 +582,16 @@ export default function AuditLogsPage() {
         emptyState={
           <EmptyState
             icon={<ScrollText className="h-12 w-12" />}
-            title="No audit logs yet"
+            title="No audit entries yet"
             description="Audit logs will appear here as actions are performed"
           />
         }
         mobileCardRenderer={(row) => (
           <div className="cursor-pointer space-y-2" onClick={() => setSelectedLog(row)}>
             <div className="flex items-center justify-between">
-              <StatusBadge
-                variant={formatActionVariant(row.action)}
-                label={formatAction(row.action)}
-              />
+              <ActionWord action={row.action} label={formatAction(row.action)} />
               <span className="text-2xs font-mono text-(--color-text-muted)">
-                {new Date(row.timestamp).toLocaleDateString('en-IN', {
+                {new Date(row.timestamp).toLocaleDateString(getActiveRegionalProfile().locale, {
                   day: '2-digit',
                   month: 'short',
                   hour: '2-digit',
@@ -477,9 +599,11 @@ export default function AuditLogsPage() {
                 })}
               </span>
             </div>
-            <div className="flex items-center gap-2 text-xs text-(--color-text-muted)">
-              <span className="font-semibold text-(--color-text-primary)">{row.resource}</span>
-              <span className="text-3xs font-mono">{row.resourceId?.slice(0, 12)}…</span>
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-(--color-text-muted)">
+              <span className="font-semibold text-(--color-text-primary)">
+                {resourceLabel(row.resource)}
+              </span>
+              <RecordIdToken resource={row.resource} resourceId={row.resourceId} compact />
             </div>
             <div className="flex items-center gap-3 text-xs text-(--color-text-muted)">
               <span>{row.userId?.name ?? 'System'}</span>
@@ -502,6 +626,10 @@ export default function AuditLogsPage() {
               onClick={() => setSelectedLog(null)}
             />
             <motion.div
+              ref={detailPanelRef}
+              role="dialog"
+              aria-modal="true"
+              aria-label="Audit log details"
               variants={modalContent}
               initial="hidden"
               animate="visible"
@@ -510,8 +638,8 @@ export default function AuditLogsPage() {
             >
               <div className="flex items-center justify-between border-b border-b-(--border-color) pb-4">
                 <div className="flex items-center gap-2">
-                  <StatusBadge
-                    variant={formatActionVariant(selectedLog.action)}
+                  <ActionWord
+                    action={selectedLog.action}
                     label={formatAction(selectedLog.action)}
                   />
                   <h3 className="text-base font-semibold text-(--color-text-primary)">
@@ -550,11 +678,17 @@ export default function AuditLogsPage() {
                   <div>
                     <span className="text-xs text-(--color-text-muted)">Resource</span>
                     <p className="font-semibold text-(--color-text-primary)">
-                      {selectedLog.resource}
+                      {resourceLabel(selectedLog.resource)}
                     </p>
-                    <p className="font-mono text-xs text-(--color-text-muted)">
-                      ID: {selectedLog.resourceId}
-                    </p>
+                  </div>
+                  <div>
+                    <span className="text-xs text-(--color-text-muted)">Record ID</span>
+                    <div className="mt-0.5">
+                      <RecordIdToken
+                        resource={selectedLog.resource}
+                        resourceId={selectedLog.resourceId}
+                      />
+                    </div>
                   </div>
                   <div>
                     <span className="text-xs text-(--color-text-muted)">IP Address</span>
@@ -562,28 +696,51 @@ export default function AuditLogsPage() {
                       {selectedLog.ip ?? '—'}
                     </p>
                   </div>
-                </div>
-
-                <div>
-                  <span className="text-xs text-(--color-text-muted)">Timestamp</span>
-                  <p className="text-xs text-(--color-text-secondary)">
-                    {new Date(selectedLog.timestamp).toLocaleString('en-IN', {
-                      day: '2-digit',
-                      month: 'short',
-                      year: 'numeric',
-                      hour: '2-digit',
-                      minute: '2-digit',
-                      second: '2-digit',
-                    })}
-                  </p>
+                  <div>
+                    <span className="text-xs text-(--color-text-muted)">Timestamp</span>
+                    <p className="text-xs text-(--color-text-secondary)">
+                      {new Date(selectedLog.timestamp).toLocaleString(
+                        getActiveRegionalProfile().locale,
+                        {
+                          day: '2-digit',
+                          month: 'short',
+                          year: 'numeric',
+                          hour: '2-digit',
+                          minute: '2-digit',
+                          second: '2-digit',
+                        },
+                      )}
+                    </p>
+                  </div>
                 </div>
 
                 {selectedLog.details && Object.keys(selectedLog.details).length > 0 && (
                   <div>
                     <span className="text-xs text-(--color-text-muted)">Action Details</span>
-                    <pre className="mt-1 max-h-48 overflow-auto rounded-(--radius-md) border border-(--border-color) bg-(--color-surface-100) p-3 font-mono text-xs text-(--color-text-primary)">
-                      {JSON.stringify(selectedLog.details, null, 2)}
-                    </pre>
+                    <div className="mt-1 max-h-48 space-y-2 overflow-auto rounded-(--radius-md) border border-(--border-color) bg-(--color-surface-100) p-3">
+                      {detailEntries(selectedLog.details).map((entry) => (
+                        <div key={entry.key} className="grid grid-cols-[140px_1fr] gap-3 text-xs">
+                          <span className="text-(--color-text-muted)">{entry.label}</span>
+                          {entry.href ? (
+                            <Link
+                              href={entry.href}
+                              className="inline-flex items-center gap-1 font-mono break-all text-(--color-brand-600) underline-offset-2 hover:underline"
+                            >
+                              <span>{entry.value}</span>
+                              <ArrowUpRight className="h-3 w-3 shrink-0" aria-hidden />
+                            </Link>
+                          ) : (
+                            <span
+                              className={`break-words text-(--color-text-primary) ${
+                                entry.mono ? 'font-mono break-all' : ''
+                              }`}
+                            >
+                              {entry.value}
+                            </span>
+                          )}
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 )}
               </div>
@@ -598,5 +755,15 @@ export default function AuditLogsPage() {
         )}
       </AnimatePresence>
     </div>
+  );
+}
+
+export default function AuditLogsPage() {
+  return (
+    <Suspense
+      fallback={<div className="p-6 text-sm text-(--color-text-muted)">Loading audit trail…</div>}
+    >
+      <AuditLogsContent />
+    </Suspense>
   );
 }

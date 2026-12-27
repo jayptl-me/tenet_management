@@ -1,4 +1,5 @@
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
+import mongoose from 'mongoose';
 import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
 import { authGuard } from '../middleware/auth.js';
@@ -9,7 +10,7 @@ import {
   markAsRead,
   markAllAsRead,
   listNotifications,
-  deleteNotification,
+  archiveNotification,
   serializeNotification,
 } from '../services/notification.service.js';
 import { Notification } from '../models/notification.js';
@@ -17,6 +18,23 @@ import { parsePagination, parseId, notFound, badRequest } from '../lib/routeUtil
 import { writeAuditLog } from '../lib/write-audit-log.js';
 
 const notifRoutes = new Hono();
+
+export function buildNotificationFilter(
+  c: Context,
+  adminUserId: string,
+): { filter: Record<string, unknown>; empty?: boolean } {
+  const type = c.req.query('type');
+  const unreadOnly = c.req.query('unreadOnly') === 'true';
+  const statusParam = c.req.query('status');
+  const wantUnreadOnly = statusParam === 'unread' || (unreadOnly && statusParam !== 'all');
+
+  const filter: Record<string, unknown> = { isArchived: { $ne: true }, archivedAt: null };
+  if (type) filter.type = type;
+  if (wantUnreadOnly && mongoose.Types.ObjectId.isValid(adminUserId)) {
+    filter.unreadBy = new mongoose.Types.ObjectId(adminUserId);
+  }
+  return { filter };
+}
 
 notifRoutes.use('*', authGuard);
 
@@ -195,20 +213,15 @@ notifRoutes.get('/:id', async (c) => {
       notification.recipientUserIds.some((uid) => String(uid) === user.sub) ||
       notification.unreadBy.some((uid) => String(uid) === user.sub);
     if (!isRecipient) {
-      return c.json(
-        {
-          success: false,
-          error: {
-            code: 'FORBIDDEN',
-            message: 'You are not authorized to view this notification',
-          },
-        },
-        403,
-      );
+      // G4: someone else's notification answers like a missing one.
+      return notFound(c, 'Notification');
     }
   }
 
-  return c.json({ success: true, data: serializeNotification(notification, user.sub) });
+  return c.json({
+    success: true,
+    data: serializeNotification(notification, user.sub, user.role),
+  });
 });
 
 // ── PUT /api/v1/notifications/:id ────────────────────────
@@ -234,7 +247,10 @@ notifRoutes.put('/:id', adminOnly, zValidator('json', updateSchema), async (c) =
     details: body,
   });
 
-  return c.json({ success: true, data: serializeNotification(notification, user.sub) });
+  return c.json({
+    success: true,
+    data: serializeNotification(notification, user.sub, user.role),
+  });
 });
 
 // ── PATCH /api/v1/notifications/:id/read ─────────────────
@@ -264,27 +280,30 @@ notifRoutes.patch('/:id/read', async (c) => {
 });
 
 // ── DELETE /api/v1/notifications/:id ─────────────────────
+// DELETE is the transport verb; the lifecycle is archive, never hard-delete.
 notifRoutes.delete('/:id', adminOnly, async (c) => {
   const user = c.get('user');
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid notification ID');
 
-  const result = await deleteNotification(id);
+  const archiveReason = c.req.query('reason')?.trim();
+  const result = await archiveNotification(id, user.sub, archiveReason);
 
-  if (result.deletedCount === 0) {
+  if (!result.found) {
     return notFound(c, 'Notification');
   }
 
   await writeAuditLog({
     userId: user.sub,
-    action: 'delete',
+    action: 'archive',
     resource: 'notification',
     resourceId: id,
+    details: { alreadyArchived: result.alreadyArchived, reason: result.archiveReason },
   });
 
   return c.json({
     success: true,
-    message: 'Notification deleted',
+    data: { message: 'Notification archived', archived: true },
   });
 });
 

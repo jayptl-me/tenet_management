@@ -1,9 +1,10 @@
 'use client';
 
+import { getActiveRegionalProfile } from '@/lib/regional';
 import { useState, useEffect } from 'react';
 import { useRouter, useParams } from 'next/navigation';
 import { useForm } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
+import { zodResolver } from '@/lib/zodResolver';
 import { z } from 'zod';
 import { UserRound, Hash, Tag, MessageSquare } from 'lucide-react';
 import { api } from '@/lib/api';
@@ -22,6 +23,7 @@ import { tenantDisplayName, tenantRoomNumber, type PopulatedTenantRef } from '@/
 const CATEGORY_OPTIONS = [
   { value: 'wifi', label: 'Wi-Fi' },
   { value: 'water', label: 'Water' },
+  { value: 'geyser', label: 'Geyser' },
   { value: 'electricity', label: 'Electricity' },
   { value: 'food_quality', label: 'Food Quality' },
   { value: 'cleaning_room', label: 'Cleaning - Room' },
@@ -41,9 +43,15 @@ const categoryValues = CATEGORY_OPTIONS.map((o) => o.value) as [
 const schema = z.object({
   title: z.string().min(5, 'Title must be at least 5 characters').max(200),
   description: z.string().min(10, 'Description must be at least 10 characters').max(2000),
-  category: z.enum(categoryValues),
-  priority: z.enum(['low', 'medium', 'high', 'urgent']),
-  status: z.enum(['open', 'in_progress', 'resolved', 'dismissed']),
+  category: z.enum(categoryValues, {
+    error: () => 'Select a complaint category.',
+  }),
+  priority: z.enum(['low', 'medium', 'high', 'urgent'], {
+    error: () => 'Select a priority.',
+  }),
+  status: z.enum(['open', 'in_progress', 'resolved', 'dismissed'], {
+    error: () => 'Select a complaint status.',
+  }),
   adminNotes: z.string().max(2000).optional(),
   /** One URL per line (max 5). */
   photoUrls: z.string().optional(),
@@ -183,7 +191,7 @@ export default function EditComplaintPage() {
       backHref="/complaints"
       error={submitError}
       isLoading={isLoading}
-      maxWidth="3xl"
+      maxWidth="form"
     >
       <div className="space-y-5">
         {tenant && (
@@ -204,7 +212,9 @@ export default function EditComplaintPage() {
                 label="Reported"
                 value={
                   complaintData?.createdAt
-                    ? new Date(complaintData.createdAt).toLocaleDateString('en-IN')
+                    ? new Date(complaintData.createdAt).toLocaleDateString(
+                        getActiveRegionalProfile().locale,
+                      )
                     : 'N/A'
                 }
               />
@@ -266,7 +276,7 @@ export default function EditComplaintPage() {
                   error={err.priority?.message}
                   {...register('priority')}
                 />
-                <div className="flex flex-wrap gap-1" aria-label="Priority scale">
+                <div role="group" className="flex flex-wrap gap-1" aria-label="Priority scale">
                   {priorityOptions.map((opt) => (
                     <StatusBadge
                       key={opt.value}

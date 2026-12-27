@@ -1,4 +1,4 @@
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
 import mongoose from 'mongoose';
@@ -9,6 +9,9 @@ import { reconcileOccupancy } from '../services/occupancy-reconcile.service.js';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly } from '../middleware/roles.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
+import { archiveOrDelete } from '../lib/archive-or-delete.js';
+import { createNotification } from '../services/notification.service.js';
+import { logger } from '../lib/logger.js';
 import {
   parsePagination,
   parseId,
@@ -16,6 +19,7 @@ import {
   badRequest,
   conflict,
   safeFilter,
+  buildSearchRegex,
 } from '../lib/routeUtils.js';
 
 // ── Zod Schemas ──────────────────────────────────────────
@@ -31,7 +35,7 @@ const createRoomSchema = z.strictObject({
   sharingType: z.union([z.literal(2), z.literal(3), z.literal(4)]),
   monthlyRent: z.number().min(1000).max(50000),
   description: z.string().trim().max(500).optional(),
-  photos: z.array(z.string().url()).optional(),
+  photos: z.array(z.url()).optional(),
   roomAmenities: z.array(roomAmenitySchema).optional(),
 });
 
@@ -41,7 +45,7 @@ const updateRoomSchema = z.strictObject({
   sharingType: z.union([z.literal(2), z.literal(3), z.literal(4)]).optional(),
   monthlyRent: z.number().min(1000).max(50000).optional(),
   description: z.string().trim().max(500).optional(),
-  photos: z.array(z.string().url()).optional(),
+  photos: z.array(z.url()).optional(),
   isActive: z.boolean().optional(),
   roomAmenities: z.array(roomAmenitySchema).optional(),
 });
@@ -120,23 +124,216 @@ function rebuildBedsForSharingType(
   return { beds, remaps };
 }
 
+// ── Resident notifications ────────────────────────────────
+// An amenity that goes degraded or down is the resident's problem, not the
+// operator's: the geyser stops working in the room they sleep in. The
+// recipient is the set of residents of that room, resolved from the room
+// record through the tenant collection, never from a client-supplied id. A
+// failed push is logged and never undoes the room write it follows.
+
+/** Reads the amenity list of a room into amenityKey -> status. */
+function amenityStatuses(raw: unknown): Map<string, string> {
+  const statuses = new Map<string, string>();
+  if (!Array.isArray(raw)) return statuses;
+  for (const entry of raw as Array<Record<string, unknown>>) {
+    const key = String(entry?.amenityKey ?? '');
+    if (key === '') continue;
+    statuses.set(key, String(entry?.status ?? 'operational'));
+  }
+  return statuses;
+}
+
+/** What a resident hears about one amenity, in the words of the resident. */
+function amenitySentence(amenityKey: string, status: string): string {
+  const label = amenityKey.replace(/_/g, ' ');
+  if (status === 'down') return `The ${label} is not working.`;
+  if (status === 'degraded') return `The ${label} is only partly working.`;
+  return `The ${label} is working again.`;
+}
+
+/**
+ * Tells the residents of a room about the amenities that changed state.
+ *
+ * The recipients are the residents of that room, read from the tenant
+ * collection. A room with no resident attached has nobody to tell, so
+ * nothing is sent and the reason is logged. A failed push never undoes the
+ * room write that came before it.
+ */
+async function notifyRoomAmenityChanges(
+  roomId: string,
+  roomNumber: string,
+  before: unknown,
+  after: unknown,
+): Promise<void> {
+  const beforeStatuses = amenityStatuses(before);
+  const afterStatuses = amenityStatuses(after);
+  const changed = [...afterStatuses.entries()].filter(([key, status]) => {
+    const beforeStatus = beforeStatuses.get(key);
+    // A newly listed amenity only matters when it is not working.
+    if (beforeStatus === undefined) return status !== 'operational';
+    return beforeStatus !== status;
+  });
+  if (changed.length === 0) return;
+
+  try {
+    const tenants = await Tenant.find(
+      safeFilter({ roomId: new mongoose.Types.ObjectId(roomId), isActive: true }),
+    )
+      .select('userId')
+      .lean();
+    const userIds = [
+      ...new Set(
+        (tenants as unknown as Array<{ userId?: unknown }>)
+          .map((tenant) => String(tenant.userId ?? ''))
+          .filter((id) => id !== ''),
+      ),
+    ];
+    if (userIds.length === 0) {
+      logger.warn({ roomId }, 'Room amenity notification skipped: no resident lives in the room');
+      return;
+    }
+
+    const sentences = changed.map(([key, status]) => amenitySentence(key, status));
+    await createNotification({
+      targetType: 'individual',
+      targetIds: userIds,
+      title: 'Room amenity update',
+      body: `In room ${roomNumber}: ${sentences.join(' ')}`,
+      type: 'service_update',
+      data: { roomId, roomNumber },
+      sendPush: true,
+    });
+  } catch (err) {
+    logger.error({ err, roomId }, 'Failed to notify residents about a room amenity change');
+  }
+}
+
+/**
+ * Tells the residents of a room that the room has been taken out of service.
+ *
+ * The recipients are the residents of that room, read from the tenant
+ * collection. A room with no resident attached has nobody to tell, so
+ * nothing is sent and the reason is logged. A failed push never undoes the
+ * room write that came before it.
+ */
+async function notifyRoomOutOfService(roomId: string, roomNumber: string): Promise<void> {
+  try {
+    const tenants = await Tenant.find(
+      safeFilter({ roomId: new mongoose.Types.ObjectId(roomId), isActive: true }),
+    )
+      .select('userId')
+      .lean();
+    const userIds = [
+      ...new Set(
+        (tenants as unknown as Array<{ userId?: unknown }>)
+          .map((tenant) => String(tenant.userId ?? ''))
+          .filter((id) => id !== ''),
+      ),
+    ];
+    if (userIds.length === 0) {
+      logger.warn(
+        { roomId },
+        'Room out-of-service notification skipped: no resident lives in the room',
+      );
+      return;
+    }
+
+    await createNotification({
+      targetType: 'individual',
+      targetIds: userIds,
+      title: 'Room out of service',
+      body:
+        `Your room ${roomNumber} has been taken out of service and cannot be used at the moment. ` +
+        `Please contact the office if this affects your stay.`,
+      type: 'service_update',
+      data: { roomId, roomNumber },
+      sendPush: true,
+    });
+  } catch (err) {
+    logger.error({ err, roomId }, 'Failed to notify residents about a room out of service');
+  }
+}
+
+/**
+ * Tells one resident that the bed letter in their room changed.
+ *
+ * The recipient is the tenant the room record points at, read from the
+ * tenant record, never from a client-supplied id. A failed push never undoes
+ * the bed move that came before it.
+ */
+async function notifyBedMove(roomId: string, roomNumber: string, remap: BedRemap): Promise<void> {
+  try {
+    const tenantRaw = await Tenant.findById(remap.tenantId).select('userId').lean();
+    const userId = (tenantRaw as { userId?: unknown } | null)?.userId;
+    if (!tenantRaw || !userId) {
+      logger.warn(
+        { tenantId: remap.tenantId },
+        'Bed move notification skipped: tenant has no user',
+      );
+      return;
+    }
+
+    await createNotification({
+      targetType: 'individual',
+      targetIds: [String(userId)],
+      title: 'Your bed changed',
+      body:
+        `Your bed in room ${roomNumber} changed from bed ${remap.fromBedId} ` +
+        `to bed ${remap.toBedId}.`,
+      type: 'service_update',
+      data: {
+        roomId,
+        roomNumber,
+        tenantId: remap.tenantId,
+        fromBedId: remap.fromBedId,
+        toBedId: remap.toBedId,
+      },
+      sendPush: true,
+    });
+  } catch (err) {
+    logger.error({ err, tenantId: remap.tenantId }, 'Failed to notify tenant about a bed move');
+  }
+}
+
+/**
+ * True when the room just left service: it was in service before (or the
+ * record never said otherwise) and it is out of service now.
+ */
+function wentOutOfService(before: unknown, after: unknown): boolean {
+  return after === false && before !== false;
+}
+
 // ── Router ───────────────────────────────────────────────
 
 const router = new Hono();
 
-// GET / — paginated list with filters
-router.get('/', authGuard, async (c) => {
-  const { page, limit } = parsePagination(c);
+export function buildRoomFilter(c: Context): {
+  filter: Record<string, unknown>;
+  empty?: boolean;
+} {
   const floorId = c.req.query('floorId');
   const sharingType = c.req.query('sharingType');
   const isActive = c.req.query('isActive');
   const roomNumber = c.req.query('roomNumber');
 
-  const filter: Record<string, unknown> = {};
+  const filter: Record<string, unknown> = { archivedAt: null };
   if (floorId) filter.floorId = floorId;
   if (sharingType) filter.sharingType = Number(sharingType);
   if (isActive !== undefined) filter.isActive = isActive === 'true';
-  if (roomNumber) filter.roomNumber = { $regex: roomNumber, $options: 'i' };
+  const roomNumberRegex = buildSearchRegex(roomNumber);
+  if (roomNumberRegex) filter.roomNumber = roomNumberRegex;
+
+  return { filter };
+}
+
+// GET / — paginated list with filters
+router.get('/', authGuard, adminOnly, async (c) => {
+  const { page, limit } = parsePagination(c);
+  const { filter } = buildRoomFilter(c);
+  const includeOccupantCounts = (c.req.query('include') ?? '')
+    .split(',')
+    .map((part) => part.trim())
+    .includes('occupantCounts');
 
   const sortParam = c.req.query('sort') ?? '-createdAt';
   const orderParam = c.req.query('order') ?? 'desc';
@@ -173,10 +370,20 @@ router.get('/', authGuard, async (c) => {
           _id: null,
           totalRooms: { $sum: 1 },
           activeRooms: { $sum: { $cond: [{ $eq: ['$isActive', true] }, 1, 0] } },
-          totalBeds: { $sum: '$bedCount' },
-          occupiedBeds: { $sum: '$occupiedBeds' },
+          totalBeds: {
+            $sum: { $cond: [{ $eq: ['$isActive', true] }, '$bedCount', 0] },
+          },
+          occupiedBeds: {
+            $sum: { $cond: [{ $eq: ['$isActive', true] }, '$occupiedBeds', 0] },
+          },
           potentialRent: {
-            $sum: { $cond: [{ $eq: ['$isActive', true] }, '$monthlyRent', 0] },
+            $sum: {
+              $cond: [
+                { $eq: ['$isActive', true] },
+                { $multiply: ['$monthlyRent', '$bedCount'] },
+                0,
+              ],
+            },
           },
         },
       },
@@ -230,6 +437,30 @@ router.get('/', authGuard, async (c) => {
       tenantNameMap.set(String(doc._id), name);
     }
   }
+  let occupantCountMap: Map<string, number> | null = null;
+  if (includeOccupantCounts) {
+    occupantCountMap = new Map<string, number>();
+    const roomObjIds = (data as unknown as Array<{ _id?: unknown }>)
+      .map((r) => String(r._id ?? ''))
+      .filter((id) => mongoose.Types.ObjectId.isValid(id))
+      .map((id) => new mongoose.Types.ObjectId(id));
+    if (roomObjIds.length > 0) {
+      const occupantRows = (await Tenant.aggregate([
+        {
+          $match: {
+            roomId: { $in: roomObjIds },
+            isActive: true,
+            archivedAt: null,
+          },
+        },
+        { $group: { _id: '$roomId', count: { $sum: 1 } } },
+      ])) as Array<{ _id: unknown; count?: number }>;
+      for (const row of occupantRows) {
+        occupantCountMap.set(String(row._id), row.count ?? 0);
+      }
+    }
+  }
+
   const enriched = (data as unknown as Array<Record<string, unknown>>).map((room) => {
     const beds = (room.beds as Array<Record<string, unknown>> | undefined) ?? [];
     return {
@@ -238,6 +469,9 @@ router.get('/', authGuard, async (c) => {
         const tid = bed.tenantId ? String(bed.tenantId) : null;
         return { ...bed, tenantName: tid ? (tenantNameMap.get(tid) ?? null) : null };
       }),
+      ...(occupantCountMap
+        ? { activeOccupantCount: occupantCountMap.get(String(room._id)) ?? 0 }
+        : {}),
     };
   });
 
@@ -246,18 +480,6 @@ router.get('/', authGuard, async (c) => {
     data: enriched,
     meta: { total, page, limit, totalPages: Math.ceil(total / limit), stats },
   });
-});
-
-// GET /available — rooms with vacant beds
-router.get('/available', authGuard, async (c) => {
-  const rooms = await Room.find({
-    isActive: true,
-    'beds.isOccupied': false,
-  })
-    .populate('floor')
-    .lean();
-
-  return c.json({ success: true, data: rooms });
 });
 
 // GET /reconcile-occupancy — dry-run drift report (admin only)
@@ -298,6 +520,22 @@ router.get('/:id', authGuard, async (c) => {
   const room = await Room.findById(id).populate('floor').lean();
   if (!room) return notFound(c, 'Room');
 
+  const authUser = c.get('user');
+  const isAdmin = authUser.role === 'admin';
+  if (!isAdmin) {
+    if (authUser.role !== 'tenant') {
+      // G4: loaded-first routes answer 404 to every non-entitled caller.
+      return notFound(c, 'Room');
+    }
+    const callerTenant = await Tenant.findOne(safeFilter({ userId: authUser.sub }))
+      .select('_id roomId')
+      .lean();
+    if (!callerTenant || String(callerTenant.roomId) !== String(room._id)) {
+      // G4: a neighbour's room answers like a missing one.
+      return notFound(c, 'Room');
+    }
+  }
+
   // Look up tenant names for occupied beds
   if (room.beds && room.beds.length > 0) {
     const tenantIds = room.beds
@@ -315,23 +553,38 @@ router.get('/:id', authGuard, async (c) => {
         .lean();
 
       const tenantNameMap = new Map<string, string>();
+      const tenantDetailMap = new Map<string, { moveInDate?: unknown; monthlyRent?: unknown }>();
       for (const t of tenants) {
-        const tenantDoc = t as unknown as { _id: string; userId?: { name?: string } | null };
+        const tenantDoc = t as unknown as {
+          _id: string;
+          userId?: { name?: string } | null;
+          moveInDate?: unknown;
+          monthlyRent?: unknown;
+        };
         const tenantId = tenantDoc._id.toString();
         const userName =
           tenantDoc?.userId && typeof tenantDoc.userId === 'object'
             ? (tenantDoc.userId as { name: string }).name
             : 'Unknown';
         tenantNameMap.set(tenantId, userName);
+        tenantDetailMap.set(tenantId, {
+          moveInDate: tenantDoc.moveInDate,
+          monthlyRent: tenantDoc.monthlyRent,
+        });
       }
 
       (room as unknown as Record<string, unknown>).beds = room.beds.map(
         (bed: { tenantId?: unknown; bedId: string; isOccupied: boolean }) => {
           const bedTenantId = bed.tenantId ? bed.tenantId.toString() : null;
-          return {
-            ...bed,
-            tenantName: bedTenantId ? (tenantNameMap.get(bedTenantId) ?? null) : null,
-          };
+          if (isAdmin) {
+            return {
+              ...bed,
+              tenantName: bedTenantId ? (tenantNameMap.get(bedTenantId) ?? null) : null,
+              tenantMoveInDate: bedTenantId ? tenantDetailMap.get(bedTenantId)?.moveInDate : null,
+              tenantMonthlyRent: bedTenantId ? tenantDetailMap.get(bedTenantId)?.monthlyRent : null,
+            };
+          }
+          return { ...bed };
         },
       );
     }
@@ -431,6 +684,22 @@ router.put('/:id', authGuard, adminOnly, zValidator('json', updateRoomSchema), a
           newSharingType,
         );
 
+        // The model validator for the bed count compares the number of beds
+        // with the room's sharing type. In an update, a validator sees the
+        // query and not the room, so that comparison can never match and the
+        // write is refused with "Number of beds must equal sharing type"
+        // before a single bed moves. The same rule is enforced here, on the
+        // bed list this write is about to store, so nothing is lost by running
+        // this one update without the model validators.
+        if (rebuiltBeds.length !== newSharingType) {
+          throw Object.assign(
+            new Error(
+              `Cannot change sharing type to ${newSharingType}: the rebuilt bed list holds ${rebuiltBeds.length} bed(s).`,
+            ),
+            { code: 'BEDS_SHARING_TYPE_MISMATCH' },
+          );
+        }
+
         // Apply all changes atomically via findOneAndUpdate inside transaction
         // to prevent race conditions on concurrent sharingType changes.
         const updateData: Record<string, unknown> = {
@@ -456,7 +725,7 @@ router.put('/:id', authGuard, adminOnly, zValidator('json', updateRoomSchema), a
             updated = await Room.findOneAndUpdate(
               { _id: id, sharingType: oldSharingType },
               updateData,
-              { returnDocument: 'after', runValidators: true, session },
+              { returnDocument: 'after', runValidators: false, session },
             );
             if (!updated) {
               throw Object.assign(
@@ -499,6 +768,26 @@ router.put('/:id', authGuard, adminOnly, zValidator('json', updateRoomSchema), a
           },
         });
 
+        // The residents of the room live with its amenities: a geyser that
+        // goes down has to reach them, not only the operator.
+        await notifyRoomAmenityChanges(
+          id,
+          String(updated?.roomNumber ?? ''),
+          existingRoom.roomAmenities,
+          updated?.roomAmenities,
+        );
+
+        // A bed that moved is the bed the resident sleeps in from now on.
+        // The room record says which tenant it belongs to.
+        for (const remap of remaps) {
+          await notifyBedMove(id, String(updated?.roomNumber ?? ''), remap);
+        }
+
+        // The room left service: the people living in it have to know.
+        if (wentOutOfService(existingRoom.isActive, updated?.isActive)) {
+          await notifyRoomOutOfService(id, String(updated?.roomNumber ?? ''));
+        }
+
         return c.json({ success: true, data: updated });
       } catch (err: unknown) {
         const e = err as { code?: string; message?: string };
@@ -514,6 +803,13 @@ router.put('/:id', authGuard, adminOnly, zValidator('json', updateRoomSchema), a
             c,
             'Room sharing type was changed by another admin. Please reload and try again.',
             'CONCURRENT_MODIFICATION',
+          );
+        }
+        if (e?.code === 'BEDS_SHARING_TYPE_MISMATCH') {
+          return conflict(
+            c,
+            e.message ?? 'The rebuilt bed list does not match the new sharing type',
+            'BEDS_SHARING_TYPE_MISMATCH',
           );
         }
         throw err;
@@ -552,6 +848,25 @@ router.put('/:id', authGuard, adminOnly, zValidator('json', updateRoomSchema), a
     },
   });
 
+  // The residents of the room live with its amenities: a geyser that goes
+  // down has to reach them, not only the operator.
+  await notifyRoomAmenityChanges(
+    id,
+    String((room as { roomNumber?: string }).roomNumber ?? ''),
+    (before as { roomAmenities?: unknown }).roomAmenities,
+    (room as { roomAmenities?: unknown }).roomAmenities,
+  );
+
+  // The room left service: the people living in it have to know.
+  if (
+    wentOutOfService(
+      (before as { isActive?: unknown }).isActive,
+      (room as { isActive?: unknown }).isActive,
+    )
+  ) {
+    await notifyRoomOutOfService(id, String((room as { roomNumber?: string }).roomNumber ?? ''));
+  }
+
   return c.json({ success: true, data: room });
 });
 
@@ -571,31 +886,28 @@ router.delete('/:id', authGuard, adminOnly, async (c) => {
   if (activeCount > 0) {
     return conflict(
       c,
-      `Cannot delete room: ${activeCount} active tenant(s) still occupy this room. Please check them out first.`,
+      `Cannot archive room: ${activeCount} active tenant(s) still occupy this room. Please check them out first.`,
       'ACTIVE_TENANTS',
     );
   }
 
-  const room = await Room.findByIdAndUpdate(
-    id,
-    { isActive: false },
-    { returnDocument: 'after' },
-  ).lean();
-
+  const room = await Room.findById(id);
   if (!room) return notFound(c, 'Room');
 
-  // Soft-delete skips document middleware; recompute Floor.totalRooms explicitly
-  await recomputeFloorTotalRooms((room as { floorId?: unknown }).floorId);
-
-  await writeAuditLog({
+  room.isActive = false;
+  await room.save();
+  await archiveOrDelete(room, {
     userId: user.sub,
-    action: 'delete',
     resource: 'room',
-    resourceId: id,
-    details: {
-      roomNumber: (room as { roomNumber?: string }).roomNumber,
-    },
+    reason: c.req.query('reason'),
+    details: { roomNumber: room.roomNumber },
   });
+
+  // Archive skips document middleware; recompute Floor.totalRooms explicitly
+  await recomputeFloorTotalRooms(room.floorId);
+
+  // The room left service. Anyone still living in it has to hear it.
+  await notifyRoomOutOfService(id, String((room as { roomNumber?: string }).roomNumber ?? ''));
 
   return c.json({ success: true, data: room });
 });

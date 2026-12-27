@@ -1,7 +1,8 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { useRouter } from 'next/navigation';
+import { getActiveRegionalProfile } from '@/lib/regional';
+import { useState, Suspense } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   Plus,
@@ -18,6 +19,12 @@ import { api } from '@/lib/api';
 import { parseApiError } from '@/lib/errorParser';
 import { errorMessage } from '@/lib/query';
 import { useApiBodyQuery, useApiQuery } from '@/hooks/useApiQuery';
+import {
+  useUrlSearch,
+  useUrlState,
+  useUrlStateWriter,
+  readUrlDateRange,
+} from '@/hooks/useUrlState';
 import { DataTable } from '@/components/ui/DataTable';
 import { Button } from '@/components/ui/Button';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
@@ -32,6 +39,7 @@ import { ErrorBanner } from '@/components/ui/ErrorBanner';
 import { EmptyState } from '@/components/ui/EmptyState';
 import type { DataTableColumn } from '@/components/ui/DataTable';
 import type { IEnquiryStats } from '@pg/types';
+import { toast } from '@/components/ui/Toast';
 
 interface EnquiryRow {
   _id: string;
@@ -88,6 +96,14 @@ const SOURCE_OPTIONS = [
   { value: 'other', label: 'Other' },
 ];
 
+/**
+ * The values each filter may take in the address bar. A parameter outside the
+ * list is ignored, so a broken link leaves the list unfiltered instead of
+ * filtering it down to nothing.
+ */
+const STATUS_FILTERS = STATUS_OPTIONS.map((option) => option.value).filter((v) => v !== '');
+const SOURCE_FILTERS = SOURCE_OPTIONS.map((option) => option.value).filter((v) => v !== '');
+
 interface EnquiriesListBody {
   success: boolean;
   data: EnquiryRow[];
@@ -98,59 +114,72 @@ const ENQUIRIES_KEY = ['enquiries'] as const;
 const ENQUIRIES_STATS_KEY = ['enquiries', 'stats'] as const;
 
 export default function EnquiriesPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex min-h-[60vh] items-center justify-center">
+          <div className="h-8 w-8 animate-spin rounded-full border-[length:var(--bw-strong)] border-(--border-color) border-t-(--color-brand-500)" />
+        </div>
+      }
+    >
+      <EnquiriesContent />
+    </Suspense>
+  );
+}
+
+function EnquiriesContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const queryClient = useQueryClient();
+
+  // The filters live in the address bar: the "new leads" triage link lands
+  // filtered, and the view can be shared, bookmarked and cited.
+  const statusState = useUrlState<string>('status', { defaultValue: '', allowed: STATUS_FILTERS });
+  const sourceState = useUrlState<string>('source', { defaultValue: '', allowed: SOURCE_FILTERS });
+  const searchState = useUrlSearch('search');
+  const { write: writeUrl } = useUrlStateWriter();
+
+  const search = searchState.value;
+  const statusFilter = statusState.value;
+  const sourceFilter = sourceState.value;
+
+  const urlDates = readUrlDateRange(searchParams);
+  const fromDate = urlDates.fromDate;
+  const toDate = urlDates.toDate;
+
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = useState(25);
-  const [search, setSearch] = useState('');
-  const [debouncedSearch, setDebouncedSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState('');
-  const [sourceFilter, setSourceFilter] = useState('');
-  const [fromDate, setFromDate] = useState('');
-  const [toDate, setToDate] = useState('');
   const [error, setError] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<EnquiryRow | null>(null);
   const [deleting, setDeleting] = useState(false);
-
-  // Debounce search term
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setDebouncedSearch(search);
-      setPage(1);
-    }, 300);
-    return () => clearTimeout(timer);
-  }, [search]);
 
   const params = new URLSearchParams();
   params.set('page', String(page));
   params.set('limit', String(perPage));
   if (statusFilter) params.set('status', statusFilter);
   if (sourceFilter) params.set('source', sourceFilter);
-  if (debouncedSearch) params.set('search', debouncedSearch);
+  if (search) params.set('search', search);
   if (fromDate) params.set('fromDate', fromDate);
   if (toDate) params.set('toDate', toDate);
 
-  const { data: listBody, isPending: isLoading, error: queryError } =
-    useApiBodyQuery<EnquiriesListBody>(
-      [
-        ...ENQUIRIES_KEY,
-        'list',
-        page,
-        perPage,
-        statusFilter,
-        sourceFilter,
-        debouncedSearch,
-        fromDate,
-        toDate,
-      ],
-      `enquiries?${params.toString()}`,
-    );
+  const {
+    data: listBody,
+    isPending: isLoading,
+    error: queryError,
+    refetch: refetchEnquiries,
+  } = useApiBodyQuery<EnquiriesListBody>(
+    [...ENQUIRIES_KEY, 'list', page, perPage, statusFilter, sourceFilter, search, fromDate, toDate],
+    `enquiries?${params.toString()}`,
+  );
   const fetchErrorMessage = errorMessage(queryError);
   const enquiries = listBody?.data ?? [];
   const total = listBody?.meta.total ?? 0;
 
-  // Non-critical background stats failure stays silent, like before.
-  const { data: stats } = useApiQuery<IEnquiryStats>(ENQUIRIES_STATS_KEY, 'enquiries/stats');
+  const { data: stats, error: statsError } = useApiQuery<IEnquiryStats>(
+    ENQUIRIES_STATS_KEY,
+    'enquiries/stats',
+  );
+  const statsErrorMessage = errorMessage(statsError);
 
   const handleDelete = async () => {
     if (!deleteTarget) return;
@@ -158,6 +187,7 @@ export default function EnquiriesPage() {
     try {
       await api.delete(`enquiries/${deleteTarget._id}`).json();
       setDeleteTarget(null);
+      toast.success(`Archived the enquiry from ${deleteTarget.name}.`);
       setError('');
       await queryClient.invalidateQueries({ queryKey: ENQUIRIES_KEY });
     } catch (err) {
@@ -170,12 +200,23 @@ export default function EnquiriesPage() {
   const hasActiveFilters = Boolean(search || statusFilter || sourceFilter || fromDate || toDate);
 
   const handleClearFilters = () => {
-    setSearch('');
-    setStatusFilter('');
-    setSourceFilter('');
-    setFromDate('');
-    setToDate('');
+    // One write, one address bar: writing the filters one by one would let a
+    // later write be built on an address bar that does not carry the earlier one.
+    searchState.cancel();
+    writeUrl({
+      search: null,
+      status: null,
+      source: null,
+      fromDate: null,
+      toDate: null,
+      date: null,
+    });
     setPage(1);
+  };
+
+  /** Writes the date range into the address bar. */
+  const handleDateRangeChange = (nextFrom: string, nextTo: string) => {
+    writeUrl({ fromDate: nextFrom || null, toDate: nextTo || null, date: null });
   };
 
   const columns: DataTableColumn<EnquiryRow>[] = [
@@ -249,7 +290,7 @@ export default function EnquiriesPage() {
     {
       header: 'Date',
       accessor: (row) =>
-        new Date(row.createdAt).toLocaleDateString('en-IN', {
+        new Date(row.createdAt).toLocaleDateString(getActiveRegionalProfile().locale, {
           day: '2-digit',
           month: 'short',
           year: 'numeric',
@@ -262,6 +303,7 @@ export default function EnquiriesPage() {
           onView={() => router.push(`/enquiries/${row._id}`)}
           onEdit={() => router.push(`/enquiries/${row._id}/edit`)}
           onDelete={() => setDeleteTarget(row)}
+          deleteLabel="Archive"
         />
       ),
       className: 'w-[130px]',
@@ -317,21 +359,28 @@ export default function EnquiriesPage() {
         </div>
       )}
 
-      <ErrorBanner message={fetchErrorMessage || error} />
+      <ErrorBanner
+        message={fetchErrorMessage || error}
+        onRetry={fetchErrorMessage ? () => void refetchEnquiries() : undefined}
+      />
+      {!fetchErrorMessage && statsErrorMessage ? <ErrorBanner message={statsErrorMessage} /> : null}
 
       {/* ── Filter Bar ────────────────────────────────────────── */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="relative flex-1 sm:max-w-xs">
           <Input
             placeholder="Search by name, phone, email..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            value={searchState.text}
+            onChange={(e) => {
+              searchState.onChange(e.target.value);
+              setPage(1);
+            }}
             leftIcon={<Search className="h-4 w-4 text-(--color-text-muted)" />}
             aria-label="Search enquiries"
           />
-          {search && (
+          {searchState.text && (
             <button
-              onClick={() => setSearch('')}
+              onClick={() => searchState.clear()}
               className="absolute top-1/2 right-3 -translate-y-1/2 text-(--color-text-muted) hover:text-(--color-text-primary)"
               aria-label="Clear search"
             >
@@ -346,34 +395,34 @@ export default function EnquiriesPage() {
             options={STATUS_OPTIONS}
             value={statusFilter}
             onChange={(e) => {
-              setStatusFilter(e.target.value);
+              statusState.setValue(e.target.value);
               setPage(1);
             }}
-            className="w-full sm:w-[180px]"
+            className="w-full sm:w-45"
           />
           <Select
             aria-label="Filter by source"
             options={SOURCE_OPTIONS}
             value={sourceFilter}
             onChange={(e) => {
-              setSourceFilter(e.target.value);
+              sourceState.setValue(e.target.value);
               setPage(1);
             }}
-            className="w-full sm:w-[180px]"
+            className="w-full sm:w-45"
           />
           <DateRangePicker
             compact
             fromDate={fromDate}
             toDate={toDate}
             onFromChange={(value) => {
-              setFromDate(value);
+              handleDateRangeChange(value, toDate);
               setPage(1);
             }}
             onToChange={(value) => {
-              setToDate(value);
+              handleDateRangeChange(fromDate, value);
               setPage(1);
             }}
-            className="w-full sm:w-[300px]"
+            className="w-full sm:w-75"
           />
           {hasActiveFilters && (
             <Button
@@ -406,16 +455,18 @@ export default function EnquiriesPage() {
           },
         }}
         emptyState={
-          <EmptyState
-            icon={<MessageSquareMore className="h-12 w-12" />}
-            title="No enquiries found"
-            description={
-              search || statusFilter || sourceFilter || fromDate || toDate
-                ? 'Try adjusting your search or filters'
-                : 'When people reach out or walk in, record them here'
-            }
-            action={{ label: 'New Enquiry', onClick: () => router.push('/enquiries/new') }}
-          />
+          fetchErrorMessage ? null : (
+            <EmptyState
+              icon={<MessageSquareMore className="h-12 w-12" />}
+              title="No enquiries found"
+              description={
+                search || statusFilter || sourceFilter || fromDate || toDate
+                  ? 'Try adjusting your search or filters'
+                  : 'When people reach out or walk in, record them here'
+              }
+              action={{ label: 'New Enquiry', onClick: () => router.push('/enquiries/new') }}
+            />
+          )
         }
         mobileCardRenderer={(row) => (
           <div className="space-y-2">
@@ -432,7 +483,7 @@ export default function EnquiriesPage() {
               <span className="capitalize">{row.source.replace(/_/g, ' ')}</span>
               <span>{formatPreferredSharing(row.preferredSharing)}</span>
               <span>
-                {new Date(row.createdAt).toLocaleDateString('en-IN', {
+                {new Date(row.createdAt).toLocaleDateString(getActiveRegionalProfile().locale, {
                   day: '2-digit',
                   month: 'short',
                 })}
@@ -443,6 +494,7 @@ export default function EnquiriesPage() {
                 onView={() => router.push(`/enquiries/${row._id}`)}
                 onEdit={() => router.push(`/enquiries/${row._id}/edit`)}
                 onDelete={() => setDeleteTarget(row)}
+                deleteLabel="Archive"
               />
             </div>
           </div>
@@ -451,8 +503,9 @@ export default function EnquiriesPage() {
 
       <ConfirmModal
         open={!!deleteTarget}
-        title="Delete Enquiry"
-        message={`Are you sure you want to delete enquiry from "${deleteTarget?.name}"? This action cannot be undone.`}
+        title="Archive Enquiry"
+        message={`Archive the enquiry from "${deleteTarget?.name}"? It leaves the active enquiry list and stays on file for the office.`}
+        confirmLabel="Archive enquiry"
         loading={deleting}
         onConfirm={handleDelete}
         onCancel={() => setDeleteTarget(null)}

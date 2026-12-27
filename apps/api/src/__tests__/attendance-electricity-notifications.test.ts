@@ -2,13 +2,14 @@
  * Comprehensive tests for Attendance, Electricity Billing, Notifications, and Audit export logging.
  * Verifies strict logical execution, edge cases, and state transitions.
  */
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { Hono } from 'hono';
 import { Floor } from '../models/floor.js';
 import { Room } from '../models/room.js';
 import { User } from '../models/user.js';
 import { Tenant } from '../models/tenant.js';
 import { AppConfig } from '../models/appConfig.js';
+import { AttendanceRecord } from '../models/attendanceRecord.js';
 import { invalidateFeatureFlagCache } from '../middleware/featureFlags.js';
 import { signAccessToken } from '../lib/jwt.js';
 import { globalErrorHandler } from '../middleware/errorHandler.js';
@@ -16,6 +17,17 @@ import attendanceRoutes from '../routes/attendance.js';
 import electricityRoutes from '../routes/electricity.js';
 import notificationRoutes from '../routes/notifications.js';
 import auditRoutes from '../routes/audit.js';
+
+// The flow assertions must not depend on the wall-clock hour of the machine
+// running the suite. Keep the timezone date helpers real and pin only the
+// business-hour read inside the 5 AM-11 PM check-in window.
+vi.mock('../lib/dates.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../lib/dates.js')>();
+  return {
+    ...actual,
+    currentHourInTZ: () => 12,
+  };
+});
 
 type AnyDoc = Record<string, unknown>;
 
@@ -71,7 +83,7 @@ async function seedTestTenant() {
 
   const n = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
   const floor = await Floor.create({
-    floorNumber: 50 + (Date.now() % 40),
+    floorNumber: 50000 + Math.floor(Math.random() * 400000),
     label: `Test Floor ${n}`,
     totalRooms: 1,
   });
@@ -97,6 +109,9 @@ async function seedTestTenant() {
     moveInDate: new Date('2026-01-01'),
     monthlyRent: 8500,
     isActive: true,
+    verificationProfile: {
+      dob: new Date('1995-01-01T00:00:00.000Z'),
+    },
   });
   const adminUser = await User.create({
     name: 'Admin Tester',
@@ -131,7 +146,139 @@ async function seedTestTenant() {
 }
 
 describe('Attendance, Electricity & Notification Functional Flow Tests', () => {
+  it('Attendance trust flow: adults self-report, minors require geofence and admin review', async () => {
+    // The file-level currentHourInTZ mock above keeps this inside the 5 AM-11 PM IST window on every host.
+    await AppConfig.findOneAndUpdate(
+      {},
+      {
+        $set: {
+          attendanceGeofence: {
+            latitude: 18.5204,
+            longitude: 73.8567,
+            radiusMeters: 150,
+            maxAccuracyMeters: 100,
+          },
+        },
+      },
+      { upsert: true },
+    );
+
+    const adult = await seedTestTenant();
+    const adultRes = await req('POST', '/api/v1/attendance/check-in', {
+      token: adult.tenantToken,
+      body: { tenantId: String(adult.tenant._id), method: 'app' },
+    });
+    expect(adultRes.status).toBe(201);
+    expect((adultRes.json.data as AnyDoc).verificationStatus).toBe('not_required');
+    expect((adultRes.json.data as AnyDoc).locationProof).toBeUndefined();
+
+    const minorSeed = await seedTestTenant();
+    await Tenant.findByIdAndUpdate(minorSeed.tenant._id, {
+      $set: { 'verificationProfile.dob': new Date('2012-01-01T00:00:00.000Z') },
+    });
+
+    const missingConsent = await req('POST', '/api/v1/attendance/check-in', {
+      token: minorSeed.tenantToken,
+      body: { tenantId: String(minorSeed.tenant._id), method: 'app' },
+    });
+    expect(missingConsent.status).toBe(403);
+    expect((missingConsent.json.error as AnyDoc).code).toBe('LOCATION_CONSENT_REQUIRED');
+
+    await Tenant.findByIdAndUpdate(minorSeed.tenant._id, {
+      $set: {
+        attendanceLocationConsent: {
+          version: 'attendance-geofence-v1',
+          givenAt: new Date(),
+        },
+      },
+    });
+
+    const missingLocation = await req('POST', '/api/v1/attendance/check-in', {
+      token: minorSeed.tenantToken,
+      body: { tenantId: String(minorSeed.tenant._id), method: 'app' },
+    });
+    expect(missingLocation.status).toBe(400);
+    expect((missingLocation.json.error as AnyDoc).code).toBe('LOCATION_REQUIRED');
+
+    const outside = await req('POST', '/api/v1/attendance/check-in', {
+      token: minorSeed.tenantToken,
+      body: {
+        tenantId: String(minorSeed.tenant._id),
+        method: 'app',
+        location: { latitude: 19.076, longitude: 72.8777, accuracyMeters: 20 },
+      },
+    });
+    expect(outside.status).toBe(403);
+    expect((outside.json.error as AnyDoc).code).toBe('OUTSIDE_ATTENDANCE_GEOFENCE');
+
+    const inaccurate = await req('POST', '/api/v1/attendance/check-in', {
+      token: minorSeed.tenantToken,
+      body: {
+        tenantId: String(minorSeed.tenant._id),
+        method: 'app',
+        location: { latitude: 18.5204, longitude: 73.8567, accuracyMeters: 2774481 },
+      },
+    });
+    expect(inaccurate.status).toBe(400);
+    expect((inaccurate.json.error as AnyDoc).code).toBe('LOCATION_ACCURACY_TOO_LOW');
+    expect((inaccurate.json.error as AnyDoc).message).toContain('front desk');
+
+    const inside = await req('POST', '/api/v1/attendance/check-in', {
+      token: minorSeed.tenantToken,
+      body: {
+        tenantId: String(minorSeed.tenant._id),
+        method: 'app',
+        location: {
+          latitude: 18.5204,
+          longitude: 73.8567,
+          accuracyMeters: 20,
+          capturedAt: '2026-05-10T10:00:00.000Z',
+        },
+      },
+    });
+    expect(inside.status).toBe(201);
+    const record = inside.json.data as AnyDoc;
+    expect(record.verificationStatus).toBe('pending_review');
+    expect((record.locationProof as AnyDoc).insideGeofence).toBe(true);
+    expect(record.locationProof).not.toHaveProperty('latitude');
+    expect(record.locationProof).not.toHaveProperty('longitude');
+
+    const checkout = await req('POST', '/api/v1/attendance/check-out', {
+      token: minorSeed.tenantToken,
+      body: {
+        tenantId: String(minorSeed.tenant._id),
+        location: { latitude: 18.5204, longitude: 73.8567, accuracyMeters: 20 },
+      },
+    });
+    expect(checkout.status).toBe(200);
+    const checkoutData = checkout.json.data as AnyDoc;
+    expect((checkoutData.locationProof as AnyDoc).insideGeofence).toBe(true);
+    expect((checkoutData.checkOutLocationProof as AnyDoc).insideGeofence).toBe(true);
+    expect(checkoutData.checkOutLocationProof).not.toHaveProperty('latitude');
+    expect(checkoutData.checkOutLocationProof).not.toHaveProperty('longitude');
+
+    const rejectedWithoutNotes = await req(
+      'POST',
+      `/api/v1/attendance/${String(record.id ?? record._id)}/verify`,
+      { token: minorSeed.adminToken, body: { decision: 'rejected' } },
+    );
+    expect(rejectedWithoutNotes.status).toBe(400);
+
+    const verified = await req(
+      'POST',
+      `/api/v1/attendance/${String(record.id ?? record._id)}/verify`,
+      {
+        token: minorSeed.adminToken,
+        body: { decision: 'verified', notes: 'Desk confirmed arrival' },
+      },
+    );
+    expect(verified.status).toBe(200);
+    expect((verified.json.data as AnyDoc).verificationStatus).toBe('verified');
+  });
+
   it('Attendance flow: check-in, check-out, summary, and manual recording', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-03T04:30:00.000Z')); // 10:00 IST, inside the check-in window
     const { tenant, tenantToken, adminToken } = await seedTestTenant();
 
     // 1. Tenant Check-in (or check-out)
@@ -139,15 +286,14 @@ describe('Attendance, Electricity & Notification Functional Flow Tests', () => {
       token: tenantToken,
       body: { tenantId: String(tenant._id), method: 'app' },
     });
-    // Check-in returns 201 on success (or 400 if outside check-in window in local TZ)
-    expect([200, 201, 400]).toContain(checkInRes.status);
+    expect(checkInRes.status).toBe(201);
 
     // 2. Tenant Check-out
     const checkOutRes = await req('POST', '/api/v1/attendance/check-out', {
       token: tenantToken,
       body: { tenantId: String(tenant._id) },
     });
-    expect([200, 400]).toContain(checkOutRes.status);
+    expect(checkOutRes.status).toBe(200);
 
     // 3. Admin queries today attendance board
     const todayRes = await req('GET', '/api/v1/attendance/today', {
@@ -155,6 +301,7 @@ describe('Attendance, Electricity & Notification Functional Flow Tests', () => {
     });
     expect(todayRes.status).toBe(200);
     expect(todayRes.json.success).toBe(true);
+    expect((todayRes.json.data as AnyDoc).summary).toHaveProperty('pendingReview');
 
     // 4. Admin manual attendance entry
     const manualRes = await req('POST', '/api/v1/attendance/manual', {
@@ -169,6 +316,7 @@ describe('Attendance, Electricity & Notification Functional Flow Tests', () => {
     });
     expect(manualRes.status).toBe(201);
     expect(manualRes.json.success).toBe(true);
+    vi.useRealTimers();
   });
 
   it('Electricity Billing flow: create bill with room entries, calculate share, and query list', async () => {
@@ -208,6 +356,132 @@ describe('Attendance, Electricity & Notification Functional Flow Tests', () => {
     });
     expect(detailRes.status).toBe(200);
     expect(detailRes.json.success).toBe(true);
+  });
+
+  it('Attendance return flow: a resident who checked out can check in again', async () => {
+    const { tenant, tenantToken } = await seedTestTenant();
+
+    const firstIn = await req('POST', '/api/v1/attendance/check-in', {
+      token: tenantToken,
+      body: { tenantId: String(tenant._id), method: 'app' },
+    });
+    expect(firstIn.status).toBe(201);
+
+    const firstOut = await req('POST', '/api/v1/attendance/check-out', {
+      token: tenantToken,
+      body: { tenantId: String(tenant._id) },
+    });
+    expect(firstOut.status).toBe(200);
+
+    const secondIn = await req('POST', '/api/v1/attendance/check-in', {
+      token: tenantToken,
+      body: { tenantId: String(tenant._id), method: 'app' },
+    });
+    expect(secondIn.status).toBe(200);
+    const secondData = secondIn.json.data as AnyDoc;
+    expect(secondData.checkOut).toBeNull();
+    expect((secondData.sessions as unknown[]).length).toBe(2);
+
+    const secondOut = await req('POST', '/api/v1/attendance/check-out', {
+      token: tenantToken,
+      body: { tenantId: String(tenant._id) },
+    });
+    expect(secondOut.status).toBe(200);
+    const finalSessions = (secondOut.json.data as AnyDoc).sessions as AnyDoc[];
+    expect(finalSessions[1].checkOut).toBeTruthy();
+  });
+
+  it('office-entered 09:00 is stored as 09:00 in the business timezone', async () => {
+    const { tenant, adminToken } = await seedTestTenant();
+    const res = await req('POST', '/api/v1/attendance/manual', {
+      token: adminToken,
+      body: {
+        tenantId: String(tenant._id),
+        date: '2026-12-02',
+        checkIn: '09:00',
+        status: 'present',
+        method: 'manual',
+      },
+    });
+    expect(res.status).toBe(201);
+    const row = await AttendanceRecord.findOne({ tenantId: tenant._id, date: '2026-12-02' }).lean();
+    expect(row?.checkIn?.toISOString()).toBe('2026-12-02T03:30:00.000Z');
+  });
+
+  it('saving the same office attendance record twice does not move its time', async () => {
+    const { tenant, adminToken } = await seedTestTenant();
+    const created = await req('POST', '/api/v1/attendance/manual', {
+      token: adminToken,
+      body: {
+        tenantId: String(tenant._id),
+        date: '2026-12-03',
+        checkIn: '09:00',
+        status: 'present',
+        method: 'manual',
+      },
+    });
+    expect(created.status).toBe(201);
+    const first = await AttendanceRecord.findOne({
+      tenantId: tenant._id,
+      date: '2026-12-03',
+    }).lean();
+    expect(first?.checkIn).toBeTruthy();
+    const shownInIst = new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Asia/Kolkata',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    }).format(first!.checkIn!);
+    expect(shownInIst).toBe('09:00');
+
+    const id = String(first!._id);
+    for (let i = 0; i < 2; i += 1) {
+      const edit = await req('PUT', `/api/v1/attendance/${id}`, {
+        token: adminToken,
+        body: { checkInTime: shownInIst },
+      });
+      expect(edit.status).toBe(200);
+    }
+    const finalRow = await AttendanceRecord.findById(id).lean();
+    expect(finalRow?.checkIn?.toISOString()).toBe('2026-12-03T03:30:00.000Z');
+  });
+
+  it('rejects an unparseable office-entered attendance time on manual creation', async () => {
+    const { tenant, adminToken } = await seedTestTenant();
+    const res = await req('POST', '/api/v1/attendance/manual', {
+      token: adminToken,
+      body: {
+        tenantId: String(tenant._id),
+        date: '2026-12-05',
+        checkIn: 'not-a-time',
+        status: 'present',
+        method: 'manual',
+      },
+    });
+    expect(res.status).toBe(400);
+    const row = await AttendanceRecord.findOne({ tenantId: tenant._id, date: '2026-12-05' }).lean();
+    expect(row).toBeNull();
+  });
+
+  it('rejects an unparseable office-entered attendance time instead of clearing it', async () => {
+    const { tenant, adminToken } = await seedTestTenant();
+    const created = await req('POST', '/api/v1/attendance/manual', {
+      token: adminToken,
+      body: {
+        tenantId: String(tenant._id),
+        date: '2026-12-04',
+        checkIn: '09:00',
+        status: 'present',
+        method: 'manual',
+      },
+    });
+    expect(created.status).toBe(201);
+    const row = await AttendanceRecord.findOne({ tenantId: tenant._id, date: '2026-12-04' }).lean();
+    const edit = await req('PUT', `/api/v1/attendance/${String(row?._id)}`, {
+      token: adminToken,
+      body: { checkInTime: 'not-a-time' },
+    });
+    expect(edit.status).toBe(400);
   });
 
   it('Notification & Audit log flow: create, deliver to tenant, read/unread status, and audit log tracking', async () => {

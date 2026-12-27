@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -8,6 +8,8 @@ import '../../../core/theme/app_theme.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../shared/widgets/portal_widgets.dart';
 import 'home_screen.dart';
+import '../../../core/utils/user_error_message.dart';
+import '../../../core/widgets/toast.dart';
 
 class TenantNotificationsScreen extends ConsumerStatefulWidget {
   const TenantNotificationsScreen({super.key});
@@ -59,7 +61,7 @@ class _TenantNotificationsScreenState
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString().replaceFirst('Exception: ', '');
+        _error = userErrorMessage(e);
         _loading = false;
       });
     }
@@ -80,7 +82,14 @@ class _TenantNotificationsScreenState
         }).toList();
       });
     } catch (_) {
-      // best-effort
+      if (mounted) {
+        setState(() => _error = 'Unable to mark notification read');
+        Toast.show(
+          context,
+          'Unable to mark notification read',
+          type: ToastType.error,
+        );
+      }
     }
   }
 
@@ -92,11 +101,19 @@ class _TenantNotificationsScreenState
         _notifications =
             _notifications.map((n) => {...n, 'isRead': true}).toList();
       });
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('All notifications marked as read')),
+      Toast.show(
+        context,
+        'All notifications marked as read',
+        type: ToastType.success,
       );
     } catch (_) {
-      // best-effort
+      if (mounted) {
+        Toast.show(
+          context,
+          'Unable to mark all notifications read',
+          type: ToastType.error,
+        );
+      }
     }
   }
 
@@ -118,7 +135,8 @@ class _TenantNotificationsScreenState
             Expanded(
               child: Text(
                 title,
-                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                style:
+                    const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
               ),
             ),
           ],
@@ -148,8 +166,10 @@ class _TenantNotificationsScreenState
             TextButton.icon(
               onPressed: () {
                 Clipboard.setData(ClipboardData(text: '$title\n\n$body'));
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Notification copied to clipboard')),
+                Toast.show(
+                  context,
+                  'Notification copied to clipboard',
+                  type: ToastType.success,
                 );
               },
               icon: const Icon(Icons.copy, size: 16),
@@ -181,24 +201,26 @@ class _TenantNotificationsScreenState
 
     if (type == 'emergency') {
       _showNotificationDialog(n);
-    } else if (type == 'payment_reminder' && invoiceId != null && invoiceId.isNotEmpty) {
+    } else if (type == 'payment_reminder' &&
+        invoiceId != null &&
+        invoiceId.isNotEmpty) {
       context.go('/tenant/invoices/$invoiceId');
     } else if (type == 'payment_verified') {
       context.go('/tenant/payments');
     } else if (type == 'complaint_update' &&
         complaintId != null &&
         complaintId.isNotEmpty) {
-      context.go('/tenant/complaints/$complaintId');
+      context.push('/tenant/complaints/$complaintId');
     } else if (type == 'electricity_bill') {
-      context.go('/tenant/electricity');
+      context.push('/tenant/electricity');
     } else if (type == 'announcement') {
-      context.go('/tenant/notices');
+      context.push('/tenant/notices');
     } else if (type == 'service_update') {
-      context.go('/tenant/services');
+      context.push('/tenant/services');
     } else if (type == 'meal_feedback') {
-      context.go('/tenant/meals');
+      context.push('/tenant/meals');
     } else if (type == 'welcome') {
-      context.go('/tenant/profile');
+      context.push('/tenant/profile');
     } else {
       _showNotificationDialog(n);
     }
@@ -211,6 +233,7 @@ class _TenantNotificationsScreenState
 
     return Scaffold(
       appBar: AppBar(
+        leading: const TenantBackButton(),
         title: const Text('Notifications'),
         actions: [
           if (hasUnread)
@@ -228,13 +251,16 @@ class _TenantNotificationsScreenState
                 padding: const EdgeInsets.all(16),
                 children: [
                   if (_error != null) ...[
-                    ErrorBanner(message: _error!),
+                    ErrorBanner(message: _error!, onRetry: _load),
                     const SizedBox(height: 12),
                   ],
-                  if (_notifications.isEmpty)
+                  if (_notifications.isEmpty && _error == null)
                     const EmptyState(
-                        message: 'No notifications',
-                        icon: Icons.notifications_none)
+                      message: 'No notifications',
+                      hint: 'Updates about your stay, payments and requests '
+                          'will arrive here. No action needed.',
+                      icon: Icons.notifications_none,
+                    )
                   else
                     ..._notifications.map((n) {
                       final isRead = n['isRead'] == true;
@@ -242,20 +268,24 @@ class _TenantNotificationsScreenState
 
                       return Card(
                         margin: const EdgeInsets.only(bottom: 10),
-                        color: isEmergency ? AppTheme.danger.withValues(alpha: 0.04) : null,
+                        color: isEmergency
+                            ? AppTheme.danger.withValues(alpha: 0.04)
+                            : null,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(12),
                           side: BorderSide(
-                            color: isEmergency ? AppTheme.danger : cs.outlineVariant,
+                            color: isEmergency
+                                ? AppTheme.danger
+                                : cs.outlineVariant,
                             width: isEmergency ? 1.5 : 0.5,
                           ),
                         ),
                         child: ListTile(
                           onTap: () => _handleTap(n),
-                          trailing: const Icon(
+                          trailing: Icon(
                             Icons.chevron_right,
                             size: 18,
-                            color: AppTheme.muted,
+                            color: AppTheme.mutedFor(context),
                           ),
                           title: Row(
                             children: [
@@ -264,7 +294,9 @@ class _TenantNotificationsScreenState
                                   width: 8,
                                   height: 8,
                                   decoration: BoxDecoration(
-                                    color: isEmergency ? AppTheme.danger : cs.primary,
+                                    color: isEmergency
+                                        ? AppTheme.danger
+                                        : cs.primary,
                                     shape: BoxShape.circle,
                                   ),
                                 ),
@@ -272,15 +304,17 @@ class _TenantNotificationsScreenState
                               if (isEmergency) ...[
                                 Container(
                                   margin: const EdgeInsets.only(right: 6),
-                                  padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 5, vertical: 1.5),
                                   decoration: BoxDecoration(
                                     color: AppTheme.danger,
                                     borderRadius: BorderRadius.circular(4),
                                   ),
-                                  child: const Text(
+                                  child: Text(
                                     'ALERT',
                                     style: TextStyle(
-                                      color: Colors.white,
+                                      color:
+                                          Theme.of(context).colorScheme.onError,
                                       fontSize: 9,
                                       fontWeight: FontWeight.bold,
                                     ),

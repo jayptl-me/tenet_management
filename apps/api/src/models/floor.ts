@@ -1,5 +1,6 @@
 import { Schema, model, type Document, type Model } from 'mongoose';
 import type { AmenityCount } from '@pg/types/floor';
+import { standardToJson } from './toJsonTransform.js';
 
 export interface IFloorDocument extends Document {
   id: string;
@@ -12,6 +13,9 @@ export interface IFloorDocument extends Document {
     washingMachines: number;
     fridges: number;
   };
+  archivedAt: Date | null;
+  archivedBy: Schema.Types.ObjectId | null;
+  archiveReason?: string;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -21,7 +25,6 @@ const floorSchema = new Schema<IFloorDocument>(
     floorNumber: {
       type: Number,
       required: [true, 'Floor number is required'],
-      unique: true,
       min: [0, 'Floor number cannot be negative'],
       validate: {
         validator: Number.isInteger,
@@ -79,23 +82,45 @@ const floorSchema = new Schema<IFloorDocument>(
         max: 5,
       },
     },
+    archivedAt: {
+      type: Date,
+      default: null,
+    },
+    archivedBy: {
+      type: Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+    },
+    archiveReason: {
+      type: String,
+      trim: true,
+      maxlength: 500,
+      default: '',
+    },
   },
   {
     timestamps: true,
-    toJSON: {
-      virtuals: true,
-      transform(_doc, ret: Record<string, unknown>) {
-        ret.id = String(ret._id ?? '');
-        delete ret._id;
-        delete ret.__v;
-        return ret;
-      },
-    },
+    toJSON: standardToJson,
     toObject: { virtuals: true },
   },
 );
 
+floorSchema.index(
+  { floorNumber: 1 },
+  {
+    unique: true,
+    name: 'active_floor_number_unique',
+    partialFilterExpression: { archivedAt: null },
+  },
+);
 floorSchema.index({ 'amenityCounts.amenityKey': 1 });
-floorSchema.index({ label: 1 }, { unique: true });
+floorSchema.index(
+  { label: 1 },
+  {
+    unique: true,
+    name: 'active_floor_label_unique',
+    partialFilterExpression: { archivedAt: null },
+  },
+);
 
 export const Floor: Model<IFloorDocument> = model<IFloorDocument>('Floor', floorSchema);

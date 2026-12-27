@@ -1,4 +1,5 @@
 import { Schema, model, type Document, type Model } from 'mongoose';
+import { standardToJson } from './toJsonTransform.js';
 
 export interface ILaundrySlotDocument extends Document {
   id: string;
@@ -8,6 +9,9 @@ export interface ILaundrySlotDocument extends Document {
   items?: number;
   status: string;
   notes?: string;
+  archivedAt: Date | null;
+  archivedBy: Schema.Types.ObjectId | null;
+  archiveReason?: string;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -44,23 +48,37 @@ const laundrySlotSchema = new Schema<ILaundrySlotDocument>(
       maxlength: 300,
       default: '',
     },
+    archivedAt: {
+      type: Date,
+      default: null,
+    },
+    archivedBy: {
+      type: Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+    },
+    archiveReason: {
+      type: String,
+      trim: true,
+      maxlength: 500,
+      default: '',
+    },
   },
   {
     timestamps: true,
-    toJSON: {
-      virtuals: true,
-      transform(_doc, ret: Record<string, unknown>) {
-        ret.id = String(ret._id ?? '');
-        delete ret._id;
-        delete ret.__v;
-        return ret;
-      },
-    },
+    toJSON: standardToJson,
     toObject: { virtuals: true },
   },
 );
 
-laundrySlotSchema.index({ tenantId: 1, slotDate: 1, slotTime: 1 }, { unique: true });
+laundrySlotSchema.index(
+  { tenantId: 1, slotDate: 1, slotTime: 1 },
+  {
+    unique: true,
+    name: 'active_tenant_laundry_slot_unique',
+    partialFilterExpression: { archivedAt: null },
+  },
+);
 laundrySlotSchema.index({ slotDate: 1, status: 1 });
 
 // Virtual: populate tenant -> user + room for display

@@ -1,22 +1,22 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { useRouter, useParams } from 'next/navigation';
-import { useForm } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
+import { useParams } from 'next/navigation';
+import { useMemo } from 'react';
+import { useForm, useWatch } from 'react-hook-form';
+import { zodResolver } from '@/lib/zodResolver';
 import { z } from 'zod';
-import { Clock, Shirt, UserRound, Hash } from 'lucide-react';
+import { Shirt, UserRound, Hash, Info, TriangleAlert } from 'lucide-react';
 import { api } from '@/lib/api';
 import { parseApiError } from '@/lib/errorParser';
 import { Input } from '@/components/ui/Input';
 import { DatePicker } from '@/components/ui/DatePicker';
+import { TimePicker } from '@/components/ui/TimePicker';
 import { Select } from '@/components/ui/Select';
 import { Textarea } from '@/components/ui/Textarea';
-import { FormPage } from '@/components/ui/FormPage';
-import { FormCard } from '@/components/ui/FormCard';
-import { FormActions } from '@/components/ui/FormActions';
-import { FormSection, FormGrid, FormFullWidth } from '@/components/ui/FormSection';
-import { DetailCard, DetailList, DetailRow } from '@/components/ui/DetailCard';
+import { CrudFormPage } from '@/components/ui/CrudFormPage';
+import { FormSection, FormGrid } from '@/components/ui/FormSection';
+import { DetailCard } from '@/components/ui/DetailCard';
+import { useApiQuery } from '@/hooks/useApiQuery';
 
 const schema = z.object({
   slotDate: z.string().min(1, 'Date is required'),
@@ -38,163 +38,218 @@ const STATUS_OPTIONS = [
   { value: 'cancelled', label: 'Cancelled' },
 ];
 
+interface LaundryTenant {
+  _id: string;
+  bedId?: string | null;
+  user?: { name?: string; phone?: string };
+  room?: { roomNumber?: string; floor?: { label?: string } | null };
+}
+
 interface LaundryDetail {
   _id: string;
+  tenant?: LaundryTenant;
   slotDate: string;
   slotTime: string;
   items?: number;
   status: string;
   notes?: string;
-  tenantId?: {
-    _id?: string;
-    userId?: { name?: string; phone?: string };
-    roomId?: { roomNumber?: string };
-    bedId?: string;
-  };
   createdAt: string;
 }
 
+/**
+ * The office's own words for a refusal.
+ *
+ * The shared parser maps every 400 to one generic sentence, and the laundry
+ * route puts the reason in the message of the response. The office has to
+ * read the reason.
+ */
+async function serverMessage(err: unknown): Promise<string> {
+  if (err && typeof err === 'object' && 'response' in err) {
+    const res = (err as { response?: unknown }).response;
+    if (res instanceof Response) {
+      try {
+        const body = (await res.json()) as { error?: { message?: string } };
+        const message = body?.error?.message;
+        if (typeof message === 'string' && message.trim() !== '') return message;
+      } catch {
+        // The body was not a JSON envelope: the shared parser takes over.
+      }
+    }
+  }
+  return (await parseApiError(err)).message;
+}
+
+/** Entity -> form values. Module-level so the shell's bridge effect stays stable. */
+function mapSlotToValues(d: LaundryDetail): FormData {
+  return {
+    slotDate: d.slotDate ? String(d.slotDate).slice(0, 10) : '',
+    slotTime: d.slotTime ?? '',
+    items: d.items && d.items > 0 ? d.items : 1,
+    status: (d.status as FormData['status']) ?? 'booked',
+    notes: d.notes ?? '',
+  };
+}
+
 export default function EditLaundrySlotPage() {
-  const router = useRouter();
   const params = useParams();
   const id = params.id as string;
-  const [isLoading, setIsLoading] = useState(true);
-  const [submitError, setSubmitError] = useState('');
-  const [slotData, setSlotData] = useState<LaundryDetail | null>(null);
 
-  const {
-    register,
-    handleSubmit,
-    reset,
-    formState: { errors, isSubmitting },
-  } = useForm<FormData>({
+  const form = useForm<FormData>({
     resolver: zodResolver(schema),
   });
-
-  useEffect(() => {
-    if (!id) return;
-    api
-      .get(`laundry-slots/${id}`)
-      .json<{ success: boolean; data: LaundryDetail }>()
-      .then((res) => {
-        setSlotData(res.data);
-        const d = res.data;
-        reset({
-          slotDate: d.slotDate ? String(d.slotDate).slice(0, 10) : '',
-          slotTime: d.slotTime ?? '',
-          items: d.items && d.items > 0 ? d.items : 1,
-          status: (d.status as FormData['status']) ?? 'booked',
-          notes: d.notes ?? '',
-        });
-        setIsLoading(false);
-      })
-      .catch(async (err) => {
-        setSubmitError((await parseApiError(err)).message);
-        setIsLoading(false);
-      });
-  }, [id, reset]);
-
-  const onSubmit = async (data: FormData) => {
-    setSubmitError('');
-    try {
-      await api.put(`laundry-slots/${id}`, { json: data }).json();
-      router.push('/laundry');
-    } catch (err) {
-      setSubmitError((await parseApiError(err)).message);
-    }
-  };
-
-  const tenant = slotData?.tenantId;
+  const watchedSlotDate = useWatch({ control: form.control, name: 'slotDate' }) ?? '';
+  const watchedSlotTime = useWatch({ control: form.control, name: 'slotTime' }) ?? '';
+  const { errors } = form.formState;
   const err = errors as Record<string, { message?: string }>;
 
+  // Same cache identity as the shell's `load`: one request shared between the
+  // form reset and the preflight panel below.
+  const slotQuery = useApiQuery<LaundryDetail>(['laundry-slots', id], `laundry-slots/${id}`);
+
+  const tenant = slotQuery.data?.tenant;
+  const recordStatus = slotQuery.data?.status ?? '';
+
+  /**
+   * A closed slot can only be reopened.
+   *
+   * The office refuses every move out of completed or cancelled that does not
+   * land on booked (apps/api/src/routes/laundry.ts:359-374), so the moves it
+   * would refuse are shown but cannot be picked.
+   */
+  const isClosed = recordStatus === 'completed' || recordStatus === 'cancelled';
+  // A stable reference: the picker syncs itself to the native select when the
+  // options change, so a new array on every render would sync on every render.
+  const statusOptions = useMemo(
+    () =>
+      STATUS_OPTIONS.map((option) => ({
+        ...option,
+        disabled: isClosed && option.value !== 'booked',
+      })),
+    [isClosed],
+  );
+
   return (
-    <FormPage
-      title="Edit Laundry Slot"
-      description="Update booking time, item count, and status"
-      backHref="/laundry"
-      error={submitError}
-      isLoading={isLoading}
-      maxWidth="3xl"
-    >
-      <div className="space-y-5">
-        {tenant && (
-          <DetailCard title="Booked by" icon={<UserRound />}>
-            <DetailList>
-              <DetailRow label="Name" value={tenant.userId?.name ?? 'N/A'} />
-              <DetailRow
-                label="Room"
-                value={
+    <CrudFormPage
+      title="Edit the laundry slot"
+      description="Move the place, change the load, or close the slot"
+      backHref={`/laundry/${id}`}
+      redirectTo={`/laundry/${id}`}
+      mode="edit"
+      maxWidth="form"
+      form={form}
+      load={{
+        queryKey: ['laundry-slots', id],
+        path: `laundry-slots/${id}`,
+        mapToValues: mapSlotToValues,
+      }}
+      preflight={
+        <DetailCard title="The slot you are changing" icon={<UserRound />}>
+          {/* One strip, three facts, one line of consequence (Jay's 5 Dec review, laundry edit,
+              taste 4/4: "replace the three paragraphs with one line", "move Resident, Room, Phone
+              into a 3-column strip"). The long explanation is gone: the refusals it described are
+              already printed by the fields that can raise them. */}
+          <dl className="grid grid-cols-1 gap-px overflow-hidden rounded-(--radius-md) bg-(--border-color) sm:grid-cols-3">
+            {[
+              { label: 'Resident', value: tenant?.user?.name ?? 'Unknown resident' },
+              {
+                label: 'Room',
+                value: (
                   <span className="inline-flex items-center gap-1.5">
                     <Hash className="h-3.5 w-3.5 text-(--color-text-muted)" />
-                    {tenant.roomId?.roomNumber ?? 'N/A'} · Bed {tenant.bedId ?? 'N/A'}
+                    {tenant?.room?.roomNumber ?? 'unknown'} · Bed {tenant?.bedId ?? 'unknown'}
                   </span>
-                }
-              />
-              <DetailRow label="Phone" value={tenant.userId?.phone ?? 'N/A'} />
-            </DetailList>
-          </DetailCard>
-        )}
+                ),
+              },
+              { label: 'Phone', value: tenant?.user?.phone ?? 'not reported' },
+            ].map((row) => (
+              <div key={row.label} className="min-w-0 bg-(--color-card-bg) px-3 py-2.5">
+                <dt className="text-2xs font-medium text-(--color-text-secondary)">{row.label}</dt>
+                <dd className="truncate text-sm font-semibold text-(--color-text-primary)">
+                  {row.value}
+                </dd>
+              </div>
+            ))}
+          </dl>
+          <p className="text-2xs mt-3 font-medium text-(--color-text-secondary)">
+            Every save writes an audit entry. The resident is told only when the slot becomes
+            confirmed.
+          </p>
+        </DetailCard>
+      }
+      submit={async ({ values }) => {
+        try {
+          await api.put(`laundry-slots/${id}`, { json: values }).json();
+        } catch (err) {
+          throw new Error(await serverMessage(err));
+        }
+      }}
+    >
+      <FormSection
+        title="The place"
+        description="When the slot is and how many items the resident brings"
+      >
+        <FormGrid>
+          <DatePicker
+            label="Slot date"
+            error={err.slotDate?.message}
+            name="slotDate"
+            value={watchedSlotDate}
+            onChange={(value) => form.setValue('slotDate', value, { shouldValidate: true })}
+          />
+          <TimePicker
+            label="Slot time"
+            error={err.slotTime?.message}
+            name="slotTime"
+            value={watchedSlotTime}
+            onChange={(value) => form.setValue('slotTime', value, { shouldValidate: true })}
+          />
+          <Input
+            label="Item count"
+            type="number"
+            min={1}
+            error={err.items?.message}
+            leftIcon={<Shirt className="h-4 w-4" />}
+            {...form.register('items')}
+          />
+          <Select
+            label="Status"
+            options={statusOptions}
+            error={err.status?.message}
+            helperText={
+              isClosed
+                ? `This slot is ${recordStatus}. The office refuses every move out of it except reopening it to booked, so the other moves cannot be picked.`
+                : 'The office refuses a move out of a closed slot that does not land on booked.'
+            }
+            {...form.register('status')}
+          />
+        </FormGrid>
+      </FormSection>
 
-        <FormCard
-          onSubmit={handleSubmit(onSubmit)}
-          footer={
-            <FormActions
-              loading={isSubmitting}
-              cancelHref="/laundry"
-              submitLabel="Save Changes"
-              divided={false}
-            />
-          }
-        >
-          <FormSection
-            title="Slot details"
-            description="When the laundry slot is booked and how many items"
-          >
-            <FormGrid>
-              <DatePicker
-                label="Slot date"
-                error={err.slotDate?.message}
-                {...register('slotDate')}
-              />
-              <Input
-                label="Slot time"
-                type="time"
-                error={err.slotTime?.message}
-                leftIcon={<Clock className="h-4 w-4" />}
-                {...register('slotTime')}
-              />
-              <Input
-                label="Item count"
-                type="number"
-                min={1}
-                error={err.items?.message}
-                leftIcon={<Shirt className="h-4 w-4" />}
-                {...register('items')}
-              />
-              <Select
-                label="Status"
-                options={STATUS_OPTIONS}
-                error={err.status?.message}
-                {...register('status')}
-              />
-            </FormGrid>
-          </FormSection>
+      <FormSection title="Notes" description="Optional remarks for this booking" divided>
+        <FormGrid cols={1}>
+          <Textarea
+            label="Notes"
+            rows={3}
+            placeholder="Optional notes..."
+            error={err.notes?.message}
+            {...form.register('notes')}
+          />
+        </FormGrid>
+      </FormSection>
 
-          <FormSection title="Notes" description="Optional remarks for this booking" divided>
-            <FormGrid cols={1}>
-              <FormFullWidth>
-                <Textarea
-                  label="Notes"
-                  rows={3}
-                  placeholder="Optional notes..."
-                  error={err.notes?.message}
-                  {...register('notes')}
-                />
-              </FormFullWidth>
-            </FormGrid>
-          </FormSection>
-        </FormCard>
-      </div>
-    </FormPage>
+      <p className="text-2xs flex items-start gap-1.5 font-medium text-(--color-text-muted)">
+        <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+        The resident who holds this slot is {tenant?.user?.name ?? 'not named on the record'}. The
+        save tells them only when it moves the slot to confirmed.
+      </p>
+
+      {isClosed && (
+        <p className="text-2xs flex items-start gap-1.5 font-semibold text-(--color-warning-800)">
+          <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+          This slot is {recordStatus}. The only move the office takes is back to booked, and the
+          save is refused when the day of the slot has passed.
+        </p>
+      )}
+    </CrudFormPage>
   );
 }

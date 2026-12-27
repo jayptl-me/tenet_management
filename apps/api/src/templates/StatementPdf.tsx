@@ -1,5 +1,13 @@
 import React from 'react';
 import { Document, Page, View, Text, StyleSheet } from '@react-pdf/renderer';
+import {
+  formatCurrencyAmount,
+  formatRegionalDate,
+  formatRegionalMonth,
+  resolveRegionalProfile,
+  type IRegionalProfile,
+} from '@pg/types';
+import type { StatementInvoiceRow, StatementTotals } from '../services/statement.service.js';
 
 // ── Styles ──────────────────────────────────────────────
 const styles = StyleSheet.create({
@@ -129,6 +137,13 @@ const styles = StyleSheet.create({
     textAlign: 'right',
     fontFamily: 'Courier',
   },
+  totalsNote: {
+    fontSize: 8,
+    color: '#999999',
+    width: 250,
+    textAlign: 'right',
+    marginTop: 2,
+  },
   grandTotalRow: {
     flexDirection: 'row',
     justifyContent: 'flex-end',
@@ -175,54 +190,27 @@ const styles = StyleSheet.create({
 
 // ── Helpers ─────────────────────────────────────────────
 
-function formatINR(amount: number): string {
-  return new Intl.NumberFormat('en-IN', {
-    style: 'currency',
-    currency: 'INR',
-    minimumFractionDigits: 2,
-  }).format(amount);
+function formatAmount(amount: number, regional: IRegionalProfile): string {
+  return formatCurrencyAmount(amount, regional, { alwaysShowDecimals: true });
 }
 
-function formatDate(dateStr: string | Date | null | undefined): string {
+/** A statement amount that may be unknown. Never print an unknown as zero. */
+function formatAmountOrUnavailable(amount: number | null, regional: IRegionalProfile): string {
+  return amount == null ? 'unavailable' : formatAmount(amount, regional);
+}
+
+function formatDate(dateStr: string | Date | null | undefined, regional: IRegionalProfile): string {
   if (!dateStr) return '--';
-  const d = typeof dateStr === 'string' ? new Date(dateStr) : dateStr;
-  if (Number.isNaN(d.getTime())) return '--';
-  return d.toLocaleDateString('en-IN', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-  });
+  return formatRegionalDate(dateStr, regional);
 }
 
-function getMonthLabel(month: string): string {
-  const [y, m] = month.split('-');
-  const months = [
-    'Jan',
-    'Feb',
-    'Mar',
-    'Apr',
-    'May',
-    'Jun',
-    'Jul',
-    'Aug',
-    'Sep',
-    'Oct',
-    'Nov',
-    'Dec',
-  ];
-  return `${months[parseInt(m ?? '1', 10) - 1] ?? '?'} ${y}`;
+function getMonthLabel(month: string, regional: IRegionalProfile): string {
+  return formatRegionalMonth(month, regional);
 }
 
 // ── Types ───────────────────────────────────────────────
 
-export interface StatementInvoiceRow {
-  invoiceNumber: string;
-  month: string;
-  totalAmount: number;
-  paidAmount: number;
-  remaining: number;
-  status: string;
-}
+export type { StatementInvoiceRow, StatementTotals };
 
 export interface StatementPaymentRow {
   amount: number;
@@ -243,12 +231,7 @@ export interface StatementData {
   depositPaid: number;
   invoices: StatementInvoiceRow[];
   payments: StatementPaymentRow[];
-  totals: {
-    invoiced: number;
-    paid: number;
-    outstanding: number;
-    depositHeld: number;
-  };
+  totals: StatementTotals;
   generatedAt: string | Date;
 }
 
@@ -264,6 +247,9 @@ export function StatementPdf({ statement, appConfig }: StatementPdfProps) {
   const roomInfo = (statement.tenant.roomId as Record<string, unknown> | null) ?? {};
 
   const pgName = (appConfig.pgName as string) ?? 'PG Management';
+  const regional = resolveRegionalProfile(
+    appConfig.regional as Partial<IRegionalProfile> | undefined,
+  );
   const address = appConfig.address as Record<string, unknown> | undefined;
   const addressLine = address
     ? [address.line1, address.line2, address.city, address.state, address.pincode]
@@ -274,8 +260,10 @@ export function StatementPdf({ statement, appConfig }: StatementPdfProps) {
   const pgEmail = (appConfig.email as string) ?? '';
 
   const stayLabel = statement.stay.isActive
-    ? `Active since ${formatDate(statement.stay.moveInDate)}`
-    : `${formatDate(statement.stay.moveInDate)} to ${formatDate(statement.stay.moveOutDate)}`;
+    ? `Active since ${formatDate(statement.stay.moveInDate, regional)}`
+    : `${formatDate(statement.stay.moveInDate, regional)} to ${formatDate(statement.stay.moveOutDate, regional)}`;
+
+  const unavailableCount = statement.totals.unknownInvoices;
 
   return React.createElement(
     Document,
@@ -307,7 +295,7 @@ export function StatementPdf({ statement, appConfig }: StatementPdfProps) {
           React.createElement(
             Text,
             { style: styles.subtitle },
-            `Generated ${formatDate(statement.generatedAt)}`,
+            `Generated ${formatDate(statement.generatedAt, regional)}`,
           ),
         ),
       ),
@@ -343,7 +331,11 @@ export function StatementPdf({ statement, appConfig }: StatementPdfProps) {
           React.createElement(Text, { style: styles.infoLabel }, 'Stay Period'),
           React.createElement(Text, { style: styles.infoValue }, stayLabel),
           React.createElement(Text, { style: styles.infoLabel }, 'Monthly Rent'),
-          React.createElement(Text, { style: styles.infoValue }, formatINR(statement.monthlyRent)),
+          React.createElement(
+            Text,
+            { style: styles.infoValue },
+            formatAmount(statement.monthlyRent, regional),
+          ),
           React.createElement(Text, { style: styles.infoLabel }, 'Status'),
           React.createElement(
             Text,
@@ -392,10 +384,22 @@ export function StatementPdf({ statement, appConfig }: StatementPdfProps) {
               React.createElement(
                 View,
                 { style: styles.tableRow },
-                React.createElement(Text, { style: styles.cellText }, getMonthLabel(inv.month)),
+                React.createElement(
+                  Text,
+                  { style: styles.cellText },
+                  getMonthLabel(inv.month, regional),
+                ),
                 React.createElement(Text, { style: styles.cellMono }, inv.invoiceNumber),
-                React.createElement(Text, { style: styles.cellMono }, formatINR(inv.totalAmount)),
-                React.createElement(Text, { style: styles.cellMono }, formatINR(inv.remaining)),
+                React.createElement(
+                  Text,
+                  { style: styles.cellMono },
+                  formatAmountOrUnavailable(inv.totalAmount, regional),
+                ),
+                React.createElement(
+                  Text,
+                  { style: styles.cellMono },
+                  formatAmountOrUnavailable(inv.remaining, regional),
+                ),
                 React.createElement(Text, { style: styles.cellMuted }, inv.status.toUpperCase()),
               ),
             ),
@@ -435,9 +439,17 @@ export function StatementPdf({ statement, appConfig }: StatementPdfProps) {
               React.createElement(
                 View,
                 { key: `payment-${i}`, style: styles.tableRow },
-                React.createElement(Text, { style: styles.cellText }, formatDate(p.paidAt ?? null)),
+                React.createElement(
+                  Text,
+                  { style: styles.cellText },
+                  formatDate(p.paidAt ?? null, regional),
+                ),
                 React.createElement(Text, { style: styles.cellMuted }, p.method.replace(/_/g, ' ')),
-                React.createElement(Text, { style: styles.cellMono }, formatINR(p.amount)),
+                React.createElement(
+                  Text,
+                  { style: styles.cellMono },
+                  formatAmount(p.amount, regional),
+                ),
                 React.createElement(Text, { style: styles.cellMuted }, p.status.toUpperCase()),
               ),
             ),
@@ -453,14 +465,18 @@ export function StatementPdf({ statement, appConfig }: StatementPdfProps) {
           React.createElement(
             Text,
             { style: styles.totalValue },
-            formatINR(statement.totals.invoiced),
+            formatAmount(statement.totals.invoiced, regional),
           ),
         ),
         React.createElement(
           View,
           { style: styles.totalRow },
           React.createElement(Text, { style: styles.totalLabel }, 'Total paid'),
-          React.createElement(Text, { style: styles.totalValue }, formatINR(statement.totals.paid)),
+          React.createElement(
+            Text,
+            { style: styles.totalValue },
+            formatAmount(statement.totals.paid, regional),
+          ),
         ),
         React.createElement(
           View,
@@ -469,19 +485,39 @@ export function StatementPdf({ statement, appConfig }: StatementPdfProps) {
           React.createElement(
             Text,
             { style: styles.totalValue },
-            formatINR(statement.totals.depositHeld),
+            formatAmount(statement.totals.depositHeld, regional),
           ),
         ),
         React.createElement(
           View,
           { style: styles.grandTotalRow },
-          React.createElement(Text, { style: styles.grandTotalLabel }, 'Outstanding'),
+          React.createElement(
+            Text,
+            { style: styles.grandTotalLabel },
+            unavailableCount > 0
+              ? `Outstanding (excludes ${unavailableCount} unavailable)`
+              : 'Outstanding',
+          ),
           React.createElement(
             Text,
             { style: styles.grandTotalValue },
-            formatINR(statement.totals.outstanding),
+            formatAmount(statement.totals.outstanding, regional),
           ),
         ),
+        unavailableCount > 0
+          ? React.createElement(
+              Text,
+              { style: styles.totalsNote },
+              `${unavailableCount} invoice(s) have an unavailable total; their amount is not included above.`,
+            )
+          : null,
+        (statement.totals.draftInvoices ?? 0) > 0
+          ? React.createElement(
+              Text,
+              { style: styles.totalsNote },
+              `${statement.totals.draftInvoices} draft invoice(s) are excluded from the totals above; they have not been issued.`,
+            )
+          : null,
       ),
       React.createElement(
         View,

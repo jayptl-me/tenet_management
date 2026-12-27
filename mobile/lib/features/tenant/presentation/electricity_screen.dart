@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -6,9 +6,12 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/network/open_bytes.dart';
 import '../../shared/widgets/portal_widgets.dart';
 import 'home_screen.dart';
+import '../../../core/utils/user_error_message.dart';
 
 class TenantElectricityScreen extends ConsumerStatefulWidget {
-  const TenantElectricityScreen({super.key});
+  const TenantElectricityScreen({super.key, this.initialMonth});
+
+  final String? initialMonth;
 
   @override
   ConsumerState<TenantElectricityScreen> createState() =>
@@ -58,13 +61,19 @@ class _TenantElectricityScreenState
       setState(() {
         _roomNumber = data['roomNumber']?.toString();
         _readings = parsed;
-        _selectedIndex = 0;
+        final requestedMonth = widget.initialMonth;
+        final requestedIndex = requestedMonth == null
+            ? -1
+            : parsed.indexWhere(
+                (reading) => reading['month']?.toString() == requestedMonth,
+              );
+        _selectedIndex = requestedIndex >= 0 ? requestedIndex : 0;
         _loading = false;
       });
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString().replaceFirst('Exception: ', '');
+        _error = userErrorMessage(e);
         _loading = false;
       });
     }
@@ -80,7 +89,8 @@ class _TenantElectricityScreenState
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Electricity & Submeter'),
+        leading: const TenantBackButton(),
+        title: const Text('Electricity'),
         actions: [
           IconButton(
             tooltip: 'Refresh',
@@ -102,17 +112,17 @@ class _TenantElectricityScreenState
                   children: [
                     Text(
                       _roomNumber != null && _roomNumber!.isNotEmpty
-                          ? 'Room $_roomNumber Submeter'
-                          : 'Room Submeter',
+                          ? 'Room $_roomNumber electricity share'
+                          : 'Your electricity share',
                       style: Theme.of(context).textTheme.titleLarge?.copyWith(
                             fontWeight: FontWeight.w800,
                           ),
                     ),
                     const SizedBox(height: 4),
-                    const Text(
-                      'Monthly electricity units and share breakdown.',
+                    Text(
+                      'What your room used and what you owe.',
                       style: TextStyle(
-                        color: AppTheme.muted,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -130,14 +140,16 @@ class _TenantElectricityScreenState
             ),
             const SizedBox(height: 16),
             if (_error != null) ...[
-              ErrorBanner(message: _error!),
+              ErrorBanner(message: _error!, onRetry: _load),
               const SizedBox(height: 12),
             ],
             if (_loading)
               const SkeletonList(cardCount: 3, height: 120)
-            else if (_readings.isEmpty)
+            else if (_readings.isEmpty && _error == null)
               const EmptyState(
                 message: 'No electricity readings found for your room.',
+                hint: 'A meter reading has not been recorded for your room '
+                    'yet. Nothing to do here.',
                 icon: Icons.electric_meter_outlined,
               )
             else ...[
@@ -151,13 +163,21 @@ class _TenantElectricityScreenState
                     separatorBuilder: (_, __) => const SizedBox(width: 8),
                     itemBuilder: (context, i) {
                       final item = _readings[i];
-                      final month = item['month']?.toString() ?? '--';
+                      final month =
+                          formatMonthLabel(item['month']?.toString() ?? '');
                       final isSelected = i == _selectedIndex;
                       return ChoiceChip(
                         label: Text(month),
                         selected: isSelected,
                         onSelected: (selected) {
-                          if (selected) setState(() => _selectedIndex = i);
+                          if (!selected) return;
+                          setState(() => _selectedIndex = i);
+                          final selectedMonth = item['month']?.toString();
+                          context.go(
+                            selectedMonth == null || i == 0
+                                ? '/tenant/electricity'
+                                : '/tenant/electricity?month=$selectedMonth',
+                          );
                         },
                       );
                     },
@@ -178,7 +198,14 @@ class _TenantElectricityScreenState
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             Text(
-                              selectedReading['month']?.toString() ?? 'Bill',
+                              formatMonthLabel(selectedReading['month']
+                                              ?.toString() ??
+                                          '') ==
+                                      ''
+                                  ? 'Bill'
+                                  : formatMonthLabel(
+                                      selectedReading['month']?.toString() ??
+                                          ''),
                               style: Theme.of(context)
                                   .textTheme
                                   .titleMedium
@@ -203,13 +230,15 @@ class _TenantElectricityScreenState
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const Text(
+                              Text(
                                 'YOUR SHARE',
                                 style: TextStyle(
                                   fontSize: 11,
                                   fontWeight: FontWeight.w800,
                                   letterSpacing: 0.8,
-                                  color: AppTheme.muted,
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .onSurfaceVariant,
                                 ),
                               ),
                               const SizedBox(height: 4),
@@ -224,7 +253,7 @@ class _TenantElectricityScreenState
                               ),
                               const SizedBox(height: 4),
                               Text(
-                                '${selectedReading['occupantCount'] ?? 1} occupant(s) sharing ${formatMoney(selectedReading['roomTotalAmount'] as num?)} total',
+                                'Split between ${selectedReading['occupantCount'] ?? 1} resident${(selectedReading['occupantCount'] ?? 1) == 1 ? '' : 's'} · room total ${formatMoney(selectedReading['roomTotalAmount'] as num?)}',
                                 style: TextStyle(
                                   fontSize: 13,
                                   color: cs.onSurfaceVariant,
@@ -299,20 +328,20 @@ class _TenantElectricityScreenState
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Row(
+                          Row(
                             children: [
                               Icon(Icons.info_outline,
-                                  size: 16, color: AppTheme.muted),
+                                  size: 16, color: AppTheme.mutedFor(context)),
                               SizedBox(width: 6),
                               Text(
-                                'Bill reconciliation note',
+                                'Why this bill needs attention',
                                 style: TextStyle(fontWeight: FontWeight.w800),
                               ),
                             ],
                           ),
                           const SizedBox(height: 8),
                           Text(
-                            'Room readings total ${formatMoney(selectedReading['computedRoomTotal'] as num? ?? selectedReading['roomTotalAmount'] as num?)} vs bill total. Variance: ${formatMoney(selectedReading['variance'] as num?)}.',
+                            'The room reading and the office bill differ by ${formatMoney(selectedReading['variance'] as num?)}. The room reading total is ${formatMoney(selectedReading['computedRoomTotal'] as num? ?? selectedReading['roomTotalAmount'] as num?)}.',
                             style: const TextStyle(fontSize: 13, height: 1.4),
                           ),
                           if ('${selectedReading['varianceReason'] ?? ''}'
@@ -320,9 +349,11 @@ class _TenantElectricityScreenState
                             const SizedBox(height: 6),
                             Text(
                               selectedReading['varianceReason'].toString(),
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 13,
-                                color: AppTheme.muted,
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .onSurfaceVariant,
                                 height: 1.4,
                               ),
                             ),
@@ -333,23 +364,21 @@ class _TenantElectricityScreenState
                   ),
                   const SizedBox(height: 12),
                 ],
-                if ('${selectedReading['billImageUrl'] ?? ''}'
-                    .isNotEmpty) ...[
+                if ('${selectedReading['billImageUrl'] ?? ''}'.isNotEmpty) ...[
                   Builder(builder: (context) {
-                    final proofUrl =
-                        selectedReading['billImageUrl'].toString();
-                    final isPdf =
-                        proofUrl.toLowerCase().contains('.pdf');
+                    final proofUrl = selectedReading['billImageUrl'].toString();
+                    final isPdf = proofUrl.toLowerCase().contains('.pdf');
                     return Card(
                       child: Padding(
                         padding: const EdgeInsets.all(16),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Row(
+                            Row(
                               children: [
                                 Icon(Icons.receipt_long_outlined,
-                                    size: 16, color: AppTheme.muted),
+                                    size: 16,
+                                    color: AppTheme.mutedFor(context)),
                                 SizedBox(width: 6),
                                 Text(
                                   'Bill proof',
@@ -364,24 +393,18 @@ class _TenantElectricityScreenState
                                 child: Image.network(
                                   proofUrl,
                                   fit: BoxFit.contain,
-                                  errorBuilder: (_, __, ___) =>
-                                      const Text(
+                                  errorBuilder: (_, __, ___) => const Text(
                                     'Preview unavailable — open the proof externally.',
-                                    style: TextStyle(
-                                        fontSize: 12, height: 1.4),
+                                    style: TextStyle(fontSize: 12, height: 1.4),
                                   ),
                                 ),
                               ),
                             const SizedBox(height: 8),
                             OutlinedButton.icon(
-                              onPressed: () =>
-                                  launchExternalUri(proofUrl),
-                              icon: const Icon(
-                                  Icons.open_in_new,
-                                  size: 16),
-                              label: Text(isPdf
-                                  ? 'Open bill PDF'
-                                  : 'Open full image'),
+                              onPressed: () => launchExternalUri(proofUrl),
+                              icon: const Icon(Icons.open_in_new, size: 16),
+                              label: Text(
+                                  isPdf ? 'Open bill PDF' : 'Open full image'),
                             ),
                           ],
                         ),
@@ -411,7 +434,7 @@ class _TenantElectricityScreenState
                       onTap: () => setState(() => _selectedIndex = idx),
                       leading: const Icon(Icons.calendar_today_outlined),
                       title: Text(
-                        r['month']?.toString() ?? '--',
+                        formatMonthLabel(r['month']?.toString() ?? ''),
                         style: const TextStyle(fontWeight: FontWeight.w700),
                       ),
                       subtitle: Text(
@@ -430,9 +453,11 @@ class _TenantElectricityScreenState
                           ),
                           Text(
                             r['status']?.toString() ?? '',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 11,
-                              color: AppTheme.muted,
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .onSurfaceVariant,
                             ),
                           ),
                         ],
@@ -466,14 +491,14 @@ class _TenantElectricityScreenState
         children: [
           Row(
             children: [
-              Icon(icon, size: 14, color: AppTheme.muted),
+              Icon(icon, size: 14, color: AppTheme.mutedFor(context)),
               const SizedBox(width: 4),
               Expanded(
                 child: Text(
                   label,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12,
-                    color: AppTheme.muted,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
                     fontWeight: FontWeight.w600,
                   ),
                   overflow: TextOverflow.ellipsis,

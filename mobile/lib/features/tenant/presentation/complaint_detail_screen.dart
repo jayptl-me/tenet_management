@@ -1,9 +1,11 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart';
 
-import '../../../core/theme/app_theme.dart';
 import '../../shared/widgets/portal_widgets.dart';
 import 'home_screen.dart';
+import '../../../core/utils/user_error_message.dart';
+import '../../../core/widgets/toast.dart';
 
 class TenantComplaintDetailScreen extends ConsumerStatefulWidget {
   const TenantComplaintDetailScreen({super.key, required this.complaintId});
@@ -47,7 +49,7 @@ class _TenantComplaintDetailScreenState
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString().replaceFirst('Exception: ', '');
+        _error = userErrorMessage(e);
         _loading = false;
       });
     }
@@ -55,86 +57,45 @@ class _TenantComplaintDetailScreenState
 
   Future<void> _showAddPhotoDialog(int currentCount) async {
     if (currentCount >= 5) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Maximum 5 photos already attached.')),
-      );
-      return;
-    }
-
-    final controller = TextEditingController();
-    final url = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Add photo evidence'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Attach a photo URL (HTTPS) to provide more context (${5 - currentCount} remaining).',
-              style: const TextStyle(fontSize: 13),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: controller,
-              decoration: const InputDecoration(
-                labelText: 'Photo URL',
-                hintText: 'https://...',
-                prefixIcon: Icon(Icons.link, size: 18),
-              ),
-              autofocus: true,
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () {
-              final text = controller.text.trim();
-              if (text.isNotEmpty) {
-                Navigator.pop(ctx, text);
-              }
-            },
-            child: const Text('Add'),
-          ),
-        ],
-      ),
-    );
-
-    if (url == null || url.isEmpty || !mounted) return;
-
-    if (!url.startsWith('https://') && !url.startsWith('http://')) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Invalid URL. Expected http:// or https://')),
-      );
+      Toast.show(context, 'Maximum 5 photos already attached.');
       return;
     }
 
     try {
-      await ref.read(tenantRepositoryProvider).appendComplaintPhotos(
-            widget.complaintId,
-            [url],
-          );
+      final picked = await ImagePicker().pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 1800,
+        imageQuality: 85,
+      );
+      if (picked == null || !mounted) return;
+      final bytes = await picked.readAsBytes();
+      final repository = ref.read(tenantRepositoryProvider);
+      final url = await repository.uploadComplaintPhoto(
+        filename: picked.name,
+        bytes: bytes,
+        contentType: picked.mimeType,
+      );
+      await repository.appendComplaintPhotos(widget.complaintId, [url]);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Photo attached successfully')),
+      Toast.show(
+        context,
+        'Photo attached successfully',
+        type: ToastType.success,
       );
       await _load();
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
-      );
+      Toast.show(context, userErrorMessage(e), type: ToastType.error);
     }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Complaint')),
+      appBar: AppBar(
+        leading: const TenantBackButton(),
+        title: const Text('Complaint'),
+      ),
       body: RefreshIndicator(
         onRefresh: _load,
         child: _loading
@@ -143,7 +104,7 @@ class _TenantComplaintDetailScreenState
                 padding: const EdgeInsets.all(16),
                 children: [
                   if (_error != null) ...[
-                    ErrorBanner(message: _error!),
+                    ErrorBanner(message: _error!, onRetry: _load),
                     const SizedBox(height: 12),
                   ],
                   if (_complaint != null) _buildContent(context, _complaint!),
@@ -196,9 +157,8 @@ class _TenantComplaintDetailScreenState
                   ],
                 ),
                 const SizedBox(height: 12),
-                _kv(context, 'Category',
-                    (c['category']?.toString() ?? '--').replaceAll('_', ' ')),
-                _kv(context, 'Priority', c['priority']?.toString() ?? '--'),
+                _kv(context, 'Category', humanStatusLabel(c['category'])),
+                _kv(context, 'Priority', humanStatusLabel(c['priority'])),
                 if (roomNumber != null) _kv(context, 'Room', roomNumber),
                 _kv(context, 'Created', formatDate(c['createdAt'])),
                 if (c['updatedAt'] != null)
@@ -253,12 +213,15 @@ class _TenantComplaintDetailScreenState
               padding: const EdgeInsets.all(16),
               child: Row(
                 children: [
-                  const Icon(Icons.photo_outlined, color: AppTheme.muted),
+                  Icon(Icons.photo_outlined,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant),
                   const SizedBox(width: 8),
-                  const Expanded(
+                  Expanded(
                     child: Text(
                       'No photos attached yet.',
-                      style: TextStyle(color: AppTheme.muted),
+                      style: TextStyle(
+                          color:
+                              Theme.of(context).colorScheme.onSurfaceVariant),
                     ),
                   ),
                   if (c['status'] != 'resolved' && c['status'] != 'dismissed')

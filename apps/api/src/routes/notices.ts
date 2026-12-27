@@ -1,16 +1,23 @@
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly } from '../middleware/roles.js';
-import { notFound, badRequest, parseId, parsePagination } from '../lib/routeUtils.js';
+import {
+  notFound,
+  badRequest,
+  parseId,
+  parsePagination,
+  buildSearchRegex,
+} from '../lib/routeUtils.js';
 import { NoticePost } from '../models/noticePost.js';
 import { Tenant } from '../models/tenant.js';
 import { Room } from '../models/room.js';
 import { Guardian } from '../models/guardian.js';
-import { requireFeature } from '../middleware/featureFlags.js';
+import { requireFeature, requireGuardianPortal } from '../middleware/featureFlags.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
 import { createNotification } from '../services/notification.service.js';
+import { archiveOrDelete } from '../lib/archive-or-delete.js';
 
 const notices = new Hono();
 notices.use('*', requireFeature('noticeBoardEnabled'));
@@ -106,23 +113,33 @@ const updateNoticeSchema = z
     },
   );
 
+export function buildNoticeFilter(c: Context): {
+  filter: Record<string, unknown>;
+  empty?: boolean;
+} {
+  const targetType = c.req.query('targetType');
+  const search = c.req.query('search')?.trim();
+
+  const filter: Record<string, unknown> = { archivedAt: null };
+  if (targetType && ['all', 'floor', 'room', 'individual'].includes(targetType)) {
+    filter.targetType = targetType;
+  }
+  const searchRegex = buildSearchRegex(search);
+  if (searchRegex) {
+    filter.title = searchRegex;
+  }
+
+  return { filter };
+}
+
 // ── GET /notices ────────────────────────────────────────
-notices.get('/', authGuard, async (c) => {
+notices.get('/', authGuard, requireGuardianPortal(), async (c) => {
   const user = c.get('user');
 
   // Admin list with pagination (admin UI uses this endpoint)
   if (user.role === 'admin') {
     const pagination = parsePagination(c);
-    const targetType = c.req.query('targetType');
-    const search = c.req.query('search');
-
-    const filter: Record<string, unknown> = {};
-    if (targetType && ['all', 'floor', 'room', 'individual'].includes(targetType)) {
-      filter.targetType = targetType;
-    }
-    if (search) {
-      filter.title = { $regex: search, $options: 'i' };
-    }
+    const { filter } = buildNoticeFilter(c);
 
     const [data, total] = await Promise.all([
       NoticePost.find(filter)
@@ -171,13 +188,14 @@ notices.get('/', authGuard, async (c) => {
 
   const { page, limit, skip } = parsePagination(c);
   const [data, total] = await Promise.all([
-    NoticePost.find({ $or: orConditions })
+    NoticePost.find({ $or: orConditions, archivedAt: null })
       .sort({ pinned: -1, createdAt: -1 })
       .skip(skip)
       .limit(limit)
-      .populate('author', 'name email')
+      // F1-22: this branch only serves tenant/guardian feeds — author name, no email.
+      .populate('author', 'name')
       .lean(),
-    NoticePost.countDocuments({ $or: orConditions }),
+    NoticePost.countDocuments({ $or: orConditions, archivedAt: null }),
   ]);
 
   return c.json({
@@ -188,15 +206,18 @@ notices.get('/', authGuard, async (c) => {
 });
 
 // ── GET /notices/:id ────────────────────────────────────
-notices.get('/:id', authGuard, async (c) => {
+notices.get('/:id', authGuard, requireGuardianPortal(), async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid notice ID');
 
-  const notice = await NoticePost.findById(id).populate('author', 'name email').lean();
-  if (!notice) return notFound(c, 'Notice');
-
   const user = c.get('user');
+  // F1-22: staff email rides admin payloads only.
+  const notice = await NoticePost.findById(id)
+    .populate('author', user.role === 'admin' ? 'name email' : 'name')
+    .lean();
+  if (!notice) return notFound(c, 'Notice');
   if (user.role !== 'admin') {
+    if (notice.archivedAt) return notFound(c, 'Notice');
     const ctx = await resolvePortalTargetContext({ sub: user.sub, role: user.role });
     const targetIds = notice.targetIds ?? [];
     const isAudience =
@@ -254,6 +275,15 @@ notices.put('/:id', authGuard, adminOnly, zValidator('json', updateNoticeSchema)
   const body = c.req.valid('json');
   const user = c.get('user');
 
+  const existing = await NoticePost.findById(id).select('targetType targetIds').lean();
+  if (!existing) return notFound(c, 'Notice');
+
+  const effectiveTargetType = body.targetType ?? existing.targetType;
+  const effectiveTargetIds = body.targetIds ?? existing.targetIds ?? [];
+  if (effectiveTargetType !== 'all' && effectiveTargetIds.length === 0) {
+    return badRequest(c, 'At least one target ID is required when audience is not All');
+  }
+
   const notice = await NoticePost.findByIdAndUpdate(id, body, {
     returnDocument: 'after',
     runValidators: true,
@@ -280,17 +310,17 @@ notices.delete('/:id', authGuard, adminOnly, async (c) => {
   if (!id) return badRequest(c, 'Invalid notice ID');
 
   const user = c.get('user');
-  const notice = await NoticePost.findByIdAndDelete(id);
+  const notice = await NoticePost.findById(id);
   if (!notice) return notFound(c, 'Notice');
 
-  await writeAuditLog({
+  await archiveOrDelete(notice, {
+    everPublished: true,
+    reason: c.req.query('reason'),
     userId: user.sub,
-    action: 'delete',
     resource: 'notice',
-    resourceId: id,
   });
 
-  return c.json({ success: true, data: { message: 'Notice deleted' } });
+  return c.json({ success: true, data: { message: 'Notice archived' } });
 });
 
 export default notices;

@@ -1,4 +1,7 @@
 'use client';
+// Public copy: promises may be stated, measurements may not be invented.
+
+import { formatCurrency } from '@/lib/format';
 
 import { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
@@ -29,7 +32,13 @@ import {
 import { motion } from 'motion/react';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
-import { normalizeInPhone } from '@/lib/phone';
+import { Select } from '@/components/ui/Select';
+import {
+  normalizePhone,
+  getRegionalPhonePlaceholder,
+  isValidPhone,
+  getRegionalPhoneError,
+} from '@/lib/phone';
 import { fadeInUp, staggerContainer, fadeScaleIn } from '@/lib/animations';
 import type { IAppConfigPublic } from '@pg/types';
 
@@ -158,6 +167,8 @@ export default function LandingPage() {
   const [messageText, setMessageText] = useState('');
   const [config, setConfig] = useState<IAppConfigPublic | null>(null);
   const [scrolled, setScrolled] = useState(false);
+  // Mount-stable clock read (react/purity): the footer year must not recompute per render.
+  const [copyrightYear] = useState(() => new Date().getFullYear());
 
   useEffect(() => {
     fetch(`${process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000/api/v1'}/app-config`)
@@ -175,13 +186,13 @@ export default function LandingPage() {
     return () => window.removeEventListener('scroll', handleScroll);
   }, []);
 
-  const pgName = config?.pgName || 'Apex PG';
+  const pgName = config?.pgName || 'PG Management';
   const headline = config?.landingHeroHeadline || 'Premium PG Living, Effortlessly Managed';
   const subline =
     config?.landingHeroSubline ||
     'Safe, comfortable, and well-managed paying guest accommodations with transparent billing, real-time updates, and zero hassle.';
-  const phone = config?.phone || '+91 98765 43210';
-  const email = config?.email || 'hello@apexpg.com';
+  const phone = config?.phone || getRegionalPhonePlaceholder();
+  const email = config?.email || 'hello@pgmanagement.local';
   const address = config?.address || {
     line1: '123 Main Road',
     city: 'Bangalore',
@@ -196,23 +207,8 @@ export default function LandingPage() {
     sharing3: 6500,
     sharing4: 5000,
   };
-  const testimonials = config?.testimonials?.length
-    ? config.testimonials
-    : [
-        {
-          name: 'Rahul Sharma',
-          occupation: 'Software Engineer',
-          rating: 5,
-          quote: 'Best PG experience in Bangalore! Super clean rooms, and the food is great.',
-        },
-        {
-          name: 'Priya Mehta',
-          occupation: 'Product Designer',
-          rating: 4,
-          quote:
-            'Highly recommend! The management is very responsive, and the amenities are well-maintained.',
-        },
-      ];
+  const testimonials = config?.testimonials ?? [];
+  const hasTestimonials = testimonials.length > 0;
   const mapsEmbedUrl = config?.googleMapsEmbedUrl;
   const social = config?.socialLinks;
   const heroBgUrl = config?.heroImageUrl;
@@ -235,10 +231,10 @@ export default function LandingPage() {
     const message = (form.elements.namedItem('message') as HTMLTextAreaElement).value;
     const sharingEl = form.elements.namedItem('preferredSharing') as HTMLSelectElement | null;
     const preferredSharing = (sharingEl?.value || '2') as '2' | '3' | '4' | 'single';
-    const phone = normalizeInPhone(phoneRaw);
+    const phone = normalizePhone(phoneRaw);
 
-    if (!/^\+91[6-9]\d{9}$/.test(phone)) {
-      setFormError('Please enter a valid 10-digit Indian mobile number.');
+    if (!isValidPhone(phone)) {
+      setFormError(getRegionalPhoneError());
       setIsSubmitting(false);
       return;
     }
@@ -275,7 +271,7 @@ export default function LandingPage() {
 
   const handleTenantApp = () => {
     if (TENANT_APP_URL) {
-      window.open(TENANT_APP_URL, '_noopener');
+      window.open(TENANT_APP_URL, '_blank', 'noopener,noreferrer');
     }
   };
 
@@ -301,7 +297,13 @@ export default function LandingPage() {
 
           {/* Desktop nav */}
           <nav className="hidden items-center gap-1 md:flex">
-            {['amenities', 'rooms', 'gallery', 'testimonials', 'contact'].map((link) => (
+            {[
+              'amenities',
+              'rooms',
+              'gallery',
+              ...(hasTestimonials ? ['testimonials'] : []),
+              'contact',
+            ].map((link) => (
               <a
                 key={link}
                 href={`#${link}`}
@@ -331,7 +333,13 @@ export default function LandingPage() {
         {/* Mobile nav */}
         {mobileOpen && (
           <div className="space-y-1 border-t border-t-(--border-color) bg-(--color-surface-100) px-4 py-4 md:hidden">
-            {['amenities', 'rooms', 'gallery', 'testimonials', 'contact'].map((link) => (
+            {[
+              'amenities',
+              'rooms',
+              'gallery',
+              ...(hasTestimonials ? ['testimonials'] : []),
+              'contact',
+            ].map((link) => (
               <a
                 key={link}
                 href={`#${link}`}
@@ -432,13 +440,9 @@ export default function LandingPage() {
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.5, delay: 0.5, ease: [0.16, 1, 0.3, 1] }}
-            className="mx-auto mt-12 grid max-w-md grid-cols-3 gap-4"
+            className="mx-auto mt-12 flex max-w-md justify-center"
           >
-            {[
-              { val: '99%', label: 'Occupancy' },
-              { val: '4.8', label: 'Avg Rating' },
-              { val: '24x7', label: 'Security' },
-            ].map((s, i) => (
+            {[{ val: '24x7', label: 'Security' }].map((s, i) => (
               <div
                 key={i}
                 className="rounded-xl border border-white/10 bg-white/5 px-2 py-3 backdrop-blur-sm"
@@ -456,7 +460,7 @@ export default function LandingPage() {
       {/* ── Amenities ─────────────────────────────── */}
       <Section id="amenities" className="mx-auto max-w-6xl px-4 py-20 md:py-28">
         <motion.div variants={fadeInUp} className="mb-12 text-center">
-          <p className="text-2xs mb-2 font-bold tracking-widest text-(--color-brand-500) uppercase">
+          <p className="text-2xs mb-2 font-bold tracking-widest text-(--color-brand-600) uppercase">
             Amenities
           </p>
           <h2 className="text-3xl font-bold tracking-tight md:text-4xl">Everything included</h2>
@@ -488,7 +492,7 @@ export default function LandingPage() {
       >
         <div className="mx-auto max-w-6xl px-4">
           <motion.div variants={fadeInUp} className="mb-12 text-center">
-            <p className="text-2xs mb-2 font-bold tracking-widest text-(--color-brand-500) uppercase">
+            <p className="text-2xs mb-2 font-bold tracking-widest text-(--color-brand-600) uppercase">
               Pricing
             </p>
             <h2 className="text-3xl font-bold tracking-tight md:text-4xl">
@@ -542,7 +546,9 @@ export default function LandingPage() {
                     </p>
 
                     <div className="my-5">
-                      <span className="text-3xl font-bold tabular-nums">₹{price}</span>
+                      <span className="text-3xl font-bold tabular-nums">
+                        {formatCurrency(price)}
+                      </span>
                       <span className="text-13 font-medium text-(--color-text-muted)">
                         {' '}
                         / month
@@ -579,7 +585,7 @@ export default function LandingPage() {
       {/* ── Gallery ──────────────────────────────── */}
       <Section id="gallery" className="mx-auto max-w-6xl px-4 py-20 md:py-28">
         <motion.div variants={fadeInUp} className="mb-12 text-center">
-          <p className="text-2xs mb-2 font-bold tracking-widest text-(--color-brand-500) uppercase">
+          <p className="text-2xs mb-2 font-bold tracking-widest text-(--color-brand-600) uppercase">
             Gallery
           </p>
           <h2 className="text-3xl font-bold tracking-tight md:text-4xl">See it for yourself</h2>
@@ -651,7 +657,7 @@ export default function LandingPage() {
         <div className="mx-auto max-w-6xl px-4">
           <div className="grid grid-cols-1 items-center gap-12 md:grid-cols-2">
             <motion.div variants={fadeInUp}>
-              <p className="text-2xs mb-2 font-bold tracking-widest text-(--color-brand-500) uppercase">
+              <p className="text-2xs mb-2 font-bold tracking-widest text-(--color-brand-600) uppercase">
                 About Us
               </p>
               <h2 className="text-3xl font-bold tracking-tight md:text-4xl">Why {pgName}?</h2>
@@ -667,11 +673,11 @@ export default function LandingPage() {
               </p>
               <div className="text-13 mt-6 flex items-center gap-6 font-semibold text-(--color-text-muted)">
                 <span className="flex items-center gap-1.5">
-                  <MapPin className="h-4 w-4 text-(--color-brand-500)" />
+                  <MapPin className="h-4 w-4 text-(--color-brand-600)" />
                   Prime Location
                 </span>
                 <span className="flex items-center gap-1.5">
-                  <Phone className="h-4 w-4 text-(--color-brand-500)" />
+                  <Phone className="h-4 w-4 text-(--color-brand-600)" />
                   24×7 Support
                 </span>
               </div>
@@ -681,12 +687,8 @@ export default function LandingPage() {
               variants={fadeScaleIn}
               className="rounded-xl border border-(--color-brand-400) bg-(--color-brand-500) p-8 text-center text-white shadow-(--shadow-lg)"
             >
-              <p className="text-5xl font-bold">500+</p>
-              <p className="text-13 mt-1 font-medium text-(--color-brand-100)">Happy Residents</p>
               <div className="mt-8 grid grid-cols-2 gap-3">
                 {[
-                  { val: '99%', label: 'Occupancy' },
-                  { val: '4.8', label: 'Avg Rating' },
                   { val: '24×7', label: 'Security' },
                   { val: '3', label: 'Meals/Day' },
                 ].map((s, i) => (
@@ -704,44 +706,46 @@ export default function LandingPage() {
       </Section>
 
       {/* ── Testimonials ──────────────────────────── */}
-      <Section id="testimonials" className="mx-auto max-w-6xl px-4 py-20 md:py-28">
-        <motion.div variants={fadeInUp} className="mb-12 text-center">
-          <p className="text-2xs mb-2 font-bold tracking-widest text-(--color-brand-500) uppercase">
-            Testimonials
-          </p>
-          <h2 className="text-3xl font-bold tracking-tight md:text-4xl">Loved by residents</h2>
-          <p className="text-15 mx-auto mt-3 max-w-lg leading-relaxed text-(--color-text-secondary)">
-            Real feedback from working professionals and students at {pgName}.
-          </p>
-        </motion.div>
+      {hasTestimonials && (
+        <Section id="testimonials" className="mx-auto max-w-6xl px-4 py-20 md:py-28">
+          <motion.div variants={fadeInUp} className="mb-12 text-center">
+            <p className="text-2xs mb-2 font-bold tracking-widest text-(--color-brand-600) uppercase">
+              Testimonials
+            </p>
+            <h2 className="text-3xl font-bold tracking-tight md:text-4xl">Loved by residents</h2>
+            <p className="text-15 mx-auto mt-3 max-w-lg leading-relaxed text-(--color-text-secondary)">
+              Real feedback from working professionals and students at {pgName}.
+            </p>
+          </motion.div>
 
-        <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
-          {testimonials.map((t, i) => (
-            <motion.div
-              key={i}
-              variants={fadeInUp}
-              className="flex flex-col rounded-xl border border-(--border-color) bg-(--color-surface-100) p-6 shadow-(--shadow-md) transition-all duration-(--transition-duration) hover:shadow-(--shadow-lg)"
-            >
-              <div className="mb-3 flex gap-0.5 text-(--color-warning-500)">
-                {Array.from({ length: t.rating }).map((_, idx) => (
-                  <Star key={idx} className="h-4 w-4" fill="currentColor" />
-                ))}
-              </div>
-              <p className="text-15 flex-1 leading-relaxed text-(--color-text-secondary) italic">
-                &ldquo;{t.quote}&rdquo;
-              </p>
-              <div className="mt-4 flex items-center justify-between border-t border-t-(--color-surface-200) pt-4">
-                <span className="text-13 font-bold text-(--color-text-primary)">{t.name}</span>
-                {t.occupation && (
-                  <span className="text-12 font-medium text-(--color-text-muted)">
-                    {t.occupation}
-                  </span>
-                )}
-              </div>
-            </motion.div>
-          ))}
-        </div>
-      </Section>
+          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
+            {testimonials.map((t, i) => (
+              <motion.div
+                key={i}
+                variants={fadeInUp}
+                className="flex flex-col rounded-xl border border-(--border-color) bg-(--color-surface-100) p-6 shadow-(--shadow-md) transition-all duration-(--transition-duration) hover:shadow-(--shadow-lg)"
+              >
+                <div className="mb-3 flex gap-0.5 text-(--color-warning-500)">
+                  {Array.from({ length: t.rating }).map((_, idx) => (
+                    <Star key={idx} className="h-4 w-4" fill="currentColor" />
+                  ))}
+                </div>
+                <p className="text-15 flex-1 leading-relaxed text-(--color-text-secondary) italic">
+                  &ldquo;{t.quote}&rdquo;
+                </p>
+                <div className="mt-4 flex items-center justify-between border-t border-t-(--color-surface-200) pt-4">
+                  <span className="text-13 font-bold text-(--color-text-primary)">{t.name}</span>
+                  {t.occupation && (
+                    <span className="text-12 font-medium text-(--color-text-muted)">
+                      {t.occupation}
+                    </span>
+                  )}
+                </div>
+              </motion.div>
+            ))}
+          </div>
+        </Section>
+      )}
 
       {/* ── Contact ───────────────────────────────── */}
       <Section
@@ -752,7 +756,7 @@ export default function LandingPage() {
           <div className="grid grid-cols-1 gap-12 md:grid-cols-2">
             <motion.div variants={fadeInUp} className="space-y-6">
               <div>
-                <p className="text-2xs mb-2 font-bold tracking-widest text-(--color-brand-500) uppercase">
+                <p className="text-2xs mb-2 font-bold tracking-widest text-(--color-brand-600) uppercase">
                   Contact
                 </p>
                 <h2 className="text-3xl font-bold tracking-tight">Get in touch</h2>
@@ -772,7 +776,7 @@ export default function LandingPage() {
                   />
                 ) : (
                   <div className="flex h-full w-full flex-col items-center justify-center p-8 text-center">
-                    <MapPin className="mb-2 h-8 w-8 text-(--color-brand-500)" />
+                    <MapPin className="mb-2 h-8 w-8 text-(--color-brand-600)" />
                     <span className="text-13 font-semibold text-(--color-text-primary)">
                       {address.line1}
                     </span>
@@ -785,11 +789,11 @@ export default function LandingPage() {
 
               <div className="text-13 flex flex-col gap-2 font-medium text-(--color-text-secondary)">
                 <span className="flex items-center gap-2">
-                  <Phone className="h-4 w-4 text-(--color-brand-500)" />
+                  <Phone className="h-4 w-4 text-(--color-brand-600)" />
                   {phone}
                 </span>
                 <span className="flex items-center gap-2">
-                  <Mail className="h-4 w-4 text-(--color-brand-500)" />
+                  <Mail className="h-4 w-4 text-(--color-brand-600)" />
                   {email}
                 </span>
               </div>
@@ -814,7 +818,7 @@ export default function LandingPage() {
                     label="Phone Number"
                     name="phone"
                     type="tel"
-                    placeholder="+91 98765 43210"
+                    placeholder={getRegionalPhonePlaceholder()}
                     required
                   />
                   <Input
@@ -823,25 +827,18 @@ export default function LandingPage() {
                     type="email"
                     placeholder="john@example.com"
                   />
-                  <div className="flex flex-col gap-1.5">
-                    <label
-                      htmlFor="preferredSharing"
-                      className="text-13 font-semibold text-(--color-text-primary)"
-                    >
-                      Preferred sharing
-                    </label>
-                    <select
-                      id="preferredSharing"
-                      name="preferredSharing"
-                      defaultValue="2"
-                      className="w-full rounded-lg border border-(--border-color) bg-(--color-surface-50) px-3.5 py-2 text-sm font-medium text-(--color-text-primary) focus:border-(--color-brand-500) focus:ring-2 focus:ring-(--color-brand-400) focus:outline-none"
-                    >
-                      <option value="2">2 Sharing</option>
-                      <option value="3">3 Sharing</option>
-                      <option value="4">4 Sharing</option>
-                      <option value="single">Single</option>
-                    </select>
-                  </div>
+                  <Select
+                    id="preferredSharing"
+                    name="preferredSharing"
+                    label="Preferred sharing"
+                    defaultValue="2"
+                    options={[
+                      { value: '2', label: '2 Sharing' },
+                      { value: '3', label: '3 Sharing' },
+                      { value: '4', label: '4 Sharing' },
+                      { value: 'single', label: 'Single' },
+                    ]}
+                  />
                   <div className="flex flex-col gap-1.5">
                     <label
                       htmlFor="message"
@@ -879,18 +876,20 @@ export default function LandingPage() {
           <div className="flex flex-col items-center justify-between gap-4 md:flex-row">
             <span className="text-lg font-bold tracking-tight text-white">{pgName}</span>
             <nav className="text-13 flex items-center gap-6 font-medium">
-              {['amenities', 'rooms', 'gallery', 'testimonials'].map((link) => (
-                <a
-                  key={link}
-                  href={`#${link}`}
-                  className="transition-colors duration-(--transition-duration) hover:text-white"
-                >
-                  {link.charAt(0).toUpperCase() + link.slice(1)}
-                </a>
-              ))}
+              {['amenities', 'rooms', 'gallery', ...(hasTestimonials ? ['testimonials'] : [])].map(
+                (link) => (
+                  <a
+                    key={link}
+                    href={`#${link}`}
+                    className="transition-colors duration-(--transition-duration) hover:text-white"
+                  >
+                    {link.charAt(0).toUpperCase() + link.slice(1)}
+                  </a>
+                ),
+              )}
             </nav>
             <p className="text-12">
-              &copy; {new Date().getFullYear()} {pgName}. All rights reserved.
+              &copy; {copyrightYear} {pgName}. All rights reserved.
             </p>
           </div>
           {social && (

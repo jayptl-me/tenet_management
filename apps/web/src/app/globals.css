@@ -1,6 +1,3 @@
-/* ── Fonts (all 8 families, display:swap for all themes) ──── */
-@import url('https://fonts.googleapis.com/css2?family=Syne:wght@400;500;600;700;800&family=DM+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&family=Poppins:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700;800&family=Fira+Code:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500;600;700&display=swap');
-
 @import 'tailwindcss';
 
 /* ── Dark Variant Wiring ────────────────────────────────
@@ -10,6 +7,7 @@
 @custom-variant dark (&:where([data-mode='dark'], [data-mode='dark'] *));
 
 /* ── Theme CSS Files ────────────────────────────────────── */
+@import '../themes/clay.css';
 @import '../themes/brutalist.css';
 @import '../themes/neumorphic.css';
 @import '../themes/soft-ui.css';
@@ -17,38 +15,38 @@
 @import '../themes/custom.css';
 
 /* ═════════════════════════════════════════════════════════
-   DEFAULT TOKEN VALUES (fallback — SaaS light mode)
+   DEFAULT TOKEN VALUES (fallback — Soft Clay light mode)
    These serve as universal fallback before theme CSS loads.
    ═════════════════════════════════════════════════════════ */
 :root {
   /* Native controls (scrollbars, inputs, pickers) follow the mode */
   color-scheme: light;
 
-  /* Brand — Indigo (SaaS) */
-  --color-brand-50: #eef2ff;
-  --color-brand-100: #e0e7ff;
-  --color-brand-200: #c7d2fe;
-  --color-brand-300: #a5b4fc;
-  --color-brand-400: #818cf8;
-  --color-brand-500: #6366f1;
-  --color-brand-600: #4f46e5;
-  --color-brand-700: #4338ca;
-  --color-brand-800: #3730a3;
-  --color-brand-900: #312e81;
-  --color-brand-950: #1e1b4b;
+  /* Brand — Soft Clay terracotta */
+  --color-brand-50: #fbf1ec;
+  --color-brand-100: #f6e0d7;
+  --color-brand-200: #edc3b4;
+  --color-brand-300: #e4a38e;
+  --color-brand-400: #d97f62;
+  --color-brand-500: #b4553a;
+  --color-brand-600: #99422f;
+  --color-brand-700: #7d3526;
+  --color-brand-800: #62281d;
+  --color-brand-900: #4a1e16;
+  --color-brand-950: #32140e;
 
-  /* Surface — Zinc neutral (SaaS) */
-  --color-surface-50: #fafafa;
-  --color-surface-100: #f4f4f5;
-  --color-surface-200: #e4e4e7;
-  --color-surface-300: #d4d4d8;
-  --color-surface-400: #a1a1aa;
-  --color-surface-500: #71717a;
-  --color-surface-600: #52525b;
-  --color-surface-700: #3f3f46;
-  --color-surface-800: #27272a;
-  --color-surface-900: #18181b;
-  --color-surface-950: #09090b;
+  /* Surface — Warm clay neutrals */
+  --color-surface-50: #f3ede6;
+  --color-surface-100: #eadfd5;
+  --color-surface-200: #e7ddd3;
+  --color-surface-300: #d8cabe;
+  --color-surface-400: #c5b4a6;
+  --color-surface-500: #6b6259;
+  --color-surface-600: #5b534d;
+  --color-surface-700: #49413b;
+  --color-surface-800: #3d3530;
+  --color-surface-900: #2b2521;
+  --color-surface-950: #221d19;
 
   /* Semantic: Danger — Red */
   --color-danger-50: #fef2f2;
@@ -89,27 +87,27 @@
   /* Borders */
   --bw-default: 1px;
   --bw-strong: 1.5px;
-  --border-color: #e4e4e7;
+  --border-color: #e7ddd3;
 
   /* Radii */
-  --radius-sm: 6px;
-  --radius-md: 8px;
-  --radius-lg: 12px;
-  --radius-xl: 16px;
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 18px;
+  --radius-xl: 22px;
   --radius-full: 9999px;
 
   /* Shadows */
   --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.04), 0 1px 2px rgba(0, 0, 0, 0.06);
-  --shadow-card-hover: 0 4px 12px rgba(99, 102, 241, 0.08), 0 2px 4px rgba(0, 0, 0, 0.06);
+  --shadow-card-hover: 0 4px 12px rgba(180, 85, 58, 0.1), 0 2px 4px rgba(0, 0, 0, 0.06);
   --shadow-button: 0 1px 2px rgba(0, 0, 0, 0.04);
-  --shadow-button-pressed: 0 0 0 1px rgba(99, 102, 241, 0.3), 0 1px 2px rgba(0, 0, 0, 0.04);
+  --shadow-button-pressed: 0 0 0 1px rgba(180, 85, 58, 0.3), 0 1px 2px rgba(0, 0, 0, 0.04);
   --shadow-dropdown: 0 8px 24px rgba(0, 0, 0, 0.08), 0 2px 8px rgba(0, 0, 0, 0.04);
   --shadow-modal: 0 24px 64px rgba(0, 0, 0, 0.12), 0 4px 16px rgba(0, 0, 0, 0.06);
 
   /* Typography */
-  --font-display: 'Inter', 'SF Pro Display', system-ui, sans-serif;
-  --font-body: 'Inter', 'SF Pro Text', system-ui, sans-serif;
-  --font-mono: 'JetBrains Mono', 'Fira Code', 'SF Mono', monospace;
+  --font-display: var(--font-inter), 'SF Pro Display', system-ui, sans-serif;
+  --font-body: var(--font-inter), 'SF Pro Text', system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), var(--font-fira-code), 'SF Mono', monospace;
 
   /* Transition */
   --transition-duration: 150ms;
@@ -183,9 +181,9 @@
   --color-neutral-200: #e5e5e5;
   --color-neutral-300: #d4d4d4;
   --color-neutral-400: #a3a3a3;
-  --color-neutral-500: #737373;
-  --color-neutral-600: #525252;
-  --color-neutral-700: #404040;
+  --color-neutral-500: #6b6259;
+  --color-neutral-600: #5b534d;
+  --color-neutral-700: #49413b;
   --color-neutral-800: #262626;
   --color-neutral-900: #171717;
 
@@ -221,23 +219,66 @@
   --duration-instant: 50ms;
   --duration-glacial: 700ms;
 
+  /* ── Missing motion steps (U-3, Jay 4 Dec) ──────────────────────────────
+     The ladder above already names press (80ms), hover (120ms), surface
+     (200ms) and page (300ms). Two jobs had no step of their own: an exit, and
+     a large panel. Exit is 0.6x the enter, so closing never feels as heavy as
+     opening; the large step is the calendar and the sheets. */
+  --duration-exit: 120ms;
+  --duration-large: 240ms;
+
   /* ── Motion Easing (NEW) ───────────────────────────────── */
   --ease-spring: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-bounce: cubic-bezier(0.68, -0.55, 0.265, 1.55);
+
+  /* Arriving: decisive deceleration, no bounce. Every control's default.
+     M3 emphasized-decelerate, the curve shipped for things that enter. */
+  --ease-out-soft: cubic-bezier(0.05, 0.7, 0.1, 1);
+  /* Leaving: acceleration, so a closing panel gets out of the way. */
+  --ease-in-soft: cubic-bezier(0.3, 0, 0.8, 0.15);
+  /* Jay's settle: one small overshoot (~5%), never a wobble or a boing.
+     The y1 above 1 is the overshoot; nothing here may exceed 1.5. */
+  --ease-overshoot: cubic-bezier(0.34, 1.3, 0.5, 1);
 
   /* ── Interaction Scale Tokens (NEW) ────────────────────── */
   --scale-hover: 1.02;
   --scale-press: 0.98;
   --translate-hover: -2px;
 
-  /* ── Extended Typography Tokens (NEW) ──────────────────── */
-  --text-5xl: 3rem;
-  --text-2xs: 0.6875rem;
-  --text-3xs: 0.625rem;
+  /* ── TYPE SCALE (canonical: numeric) ────────────────────────
+     ONE scale for the whole admin app. The canonical names are
+     numeric: every step states the pixel size it renders, so a
+     size is read off the token and never guessed.
+
+       --text-10  10px  floor for dense labels (nothing below 10px)
+       --text-11  11px
+       --text-12  12px
+       --text-13  13px
+       --text-14  14px
+       --text-15  15px
+       --text-16  16px
+       --text-lg  17px   --text-xl  20px   --text-2xl 24px
+       --text-3xl 30px   --text-4xl 36px   --text-5xl 48px
+
+     The semantic names are ALIASES of this scale (see the alias
+     block below): --text-3xs, --text-2xs, --text-xs, --text-sm
+     and --text-base render at exactly the same size as the
+     canonical token they point at, so a page may use either name.
+
+     Mechanical guard: bun run check:type-scale                  */
+  --text-10: 0.625rem;
+  --text-11: 0.6875rem;
   --text-12: 0.75rem;
   --text-13: 0.8125rem;
+  --text-14: 0.875rem;
   --text-15: 0.9375rem;
   --text-16: 1rem;
+  --text-lg: 1.0625rem;
+  --text-xl: 1.25rem;
+  --text-2xl: 1.5rem;
+  --text-3xl: 1.875rem;
+  --text-4xl: 2.25rem;
+  --text-5xl: 3rem;
   --tracking-label: 0.08em;
   --text-body-lg: 1.0625rem;
   --leading-tight: 1.2;
@@ -381,15 +422,16 @@
   --tooltip-radius: var(--radius-md);
   --tooltip-padding: 6px 10px;
 
-  /* ── Font sizes (rational scale) ─────────────────────────── */
-  --text-xs: 0.75rem;
-  --text-sm: 0.8125rem;
-  --text-base: 0.9375rem;
-  --text-lg: 1.0625rem;
-  --text-xl: 1.25rem;
-  --text-2xl: 1.5rem;
-  --text-3xl: 1.875rem;
-  --text-4xl: 2.25rem;
+  /* ── Semantic aliases into the canonical type scale ─────────
+     These names are aliases, not a second scale: each one renders
+     at the same size as the canonical token it points at, so
+     `text-xs` and `text-12` are the same 12px. The canonical
+     numeric scale lives in the TYPE SCALE block above.            */
+  --text-3xs: var(--text-10);
+  --text-2xs: var(--text-11);
+  --text-xs: var(--text-12);
+  --text-sm: var(--text-13);
+  --text-base: var(--text-15);
 
   /* ── Letter spacing ──────────────────────────────────────── */
   --tracking-tight: -0.02em;
@@ -422,6 +464,7 @@
   --glass-border-dark: rgba(255, 255, 255, 0.08);
 
   /* Border default for dark */
+  --border-color: rgba(255, 255, 255, 0.08);
   --border-color-default: rgba(255, 255, 255, 0.08);
   --border-color-strong: rgba(255, 255, 255, 0.14);
 
@@ -474,14 +517,33 @@
   --font-body: var(--font-body);
   --font-mono: var(--font-mono);
 
-  /* Micro type sizes (font-size only, no line-height companion). */
+  /* Micro type sizes (font-size only, no line-height companion).
+     Every step of the canonical scale is registered here so the
+     matching `text-*` utility exists. */
   --text-3xs: var(--text-3xs);
   --text-2xs: var(--text-2xs);
+  --text-10: var(--text-10);
+  --text-11: var(--text-11);
   --text-12: var(--text-12);
   --text-13: var(--text-13);
+  --text-14: var(--text-14);
   --text-15: var(--text-15);
   --text-16: var(--text-16);
+  /* The display ramp. It was declared in :root but never registered here, so
+     `text-lg` and the rest resolved to Tailwind's own defaults (18px for
+     text-lg) instead of the scale this file declares (17px). Two scales, and
+     the declared one was the one nobody saw. */
+  --text-lg: var(--text-lg);
+  --text-xl: var(--text-xl);
+  --text-2xl: var(--text-2xl);
+  --text-3xl: var(--text-3xl);
+  --text-4xl: var(--text-4xl);
+  --text-5xl: var(--text-5xl);
   --tracking-label: var(--tracking-label);
+  /* The width of a page's context rail. The shell's ContentFrame sets it per
+     usage; this is the default, so a page that builds its own grid does not
+     have to hardcode a length. */
+  --content-rail-width: 320px;
 
   --color-brand-50: var(--color-brand-50);
   --color-brand-100: var(--color-brand-100);
@@ -573,6 +635,9 @@
   --color-neutral-800: var(--color-neutral-800);
   --color-neutral-900: var(--color-neutral-900);
 
+  /* Radius scale. --radius-xs is registered so `rounded-xs` is the
+     theme radius (4px), not Tailwind's default 2px. */
+  --radius-xs: var(--radius-xs);
   --radius-sm: var(--radius-sm);
   --radius-md: var(--radius-md);
   --radius-lg: var(--radius-lg);
@@ -633,6 +698,188 @@
   }
   to {
     transform: translateX(0);
+  }
+}
+
+/* ── Control motion: one gesture for every surface that appears ────────────
+   Jay, 4 Dec: "Each component should open with its proper motion, butter
+   smooth motion. Opening, closing, hovering, any interaction throughout any UI
+   shall be fluid."
+
+   A menu hangs from the control that opened it; a dialog arrives in the middle
+   of the screen. Only transform and opacity animate here - animating width,
+   height or top re-lays-out the page on every frame, which is exactly what
+   makes a stock dropdown stutter. Exit is shorter and shallower than entry, so
+   the second click never feels heavy. */
+
+@keyframes motion-pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* The exit never fades an opaque panel over live text. Measured 2026-12-05 on
+   /payments/new: at mid-close the list sat at half opacity and the form beneath
+   printed through it - "Select Payable Invoice", "Settlement Details" and the
+   payment time all legible between the rows. The panel now collapses from its
+   bottom edge and gives up only its last fifth of opacity, so no frame of the
+   exit shows two texts at once. Same 120ms and the same in-soft curve. */
+@keyframes motion-pop-out {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    clip-path: inset(0 0 0 0);
+  }
+  78% {
+    opacity: 1;
+    transform: translateY(1px) scale(0.99);
+    clip-path: inset(0 0 62% 0);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(2px) scale(0.98);
+    clip-path: inset(0 0 100% 0);
+  }
+}
+
+/* The time / date-time picker panel: the large-surface rung. 240ms in, 120ms
+   out, a 4px rise, the same two curves as everything else - no new number. */
+@keyframes motion-picker-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* Same rule as the dropdown's exit above: a picker panel is opaque and often
+   sits over a form, so it collapses from its bottom edge instead of fading its
+   whole surface over the text behind it. Rung unchanged: 120ms, in-soft. */
+@keyframes motion-picker-out {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    clip-path: inset(0 0 0 0);
+  }
+  78% {
+    opacity: 1;
+    transform: translateY(1px) scale(0.995);
+    clip-path: inset(0 0 62% 0);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(2px) scale(0.99);
+    clip-path: inset(0 0 100% 0);
+  }
+}
+
+/* A popover, menu, dropdown or combobox panel hanging from its trigger. Radix
+   publishes the anchor edge, so the panel grows out of the button rather than
+   out of its own centre - the detail that separates custom from stock. */
+.motion-pop {
+  transform-origin: var(
+    --radix-select-content-transform-origin,
+    var(--radix-popper-transform-origin, top center)
+  );
+}
+.motion-pop[data-state='open'] {
+  animation: motion-pop-in var(--duration-surface) var(--ease-out-soft);
+}
+.motion-pop[data-state='closed'] {
+  animation: motion-pop-out var(--duration-exit) var(--ease-in-soft);
+}
+
+/* A picker panel is the large surface: it drives the calendar and the time row
+   together, so it gets the 240ms rung. Origin comes from Radix's real anchor. */
+.motion-picker {
+  transform-origin: var(--radix-popover-content-transform-origin, top center);
+}
+.motion-picker[data-state='open'] {
+  animation: motion-picker-in var(--duration-large) var(--ease-out-soft);
+}
+.motion-picker[data-state='closed'] {
+  animation: motion-picker-out var(--duration-exit) var(--ease-in-soft);
+}
+
+/* ── M-4 · Toasts: sonner's box, our card, our motion ──────────────────────
+   Sonner owns the outer <li>, where a toast sits in the stack, and when the
+   node leaves the DOM. We own the card and how it arrives and leaves. Two
+   rules it sets are load-bearing and are respected here rather than replaced:
+   the stacking offset travels in `--y`, so every transform below reads
+   `var(--y)` first (drop it and every toast lands on one point); and the node
+   is unmounted 200ms after it is marked removed, so the exit below runs on the
+   ladder's exit rung, well inside that window, and is never clipped. */
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: var(--y) translateY(10px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: var(--y) translateY(0) scale(1);
+  }
+}
+
+@keyframes toast-out {
+  from {
+    opacity: 1;
+    transform: var(--y) translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: var(--y) translateY(6px) scale(0.985);
+  }
+}
+
+/* Fill is `backwards` on entry so sonner keeps its own stack transition once
+   ours has played; `forwards` on exit so the last frame holds until unmount.
+   Sonner moves `--y` to its "gone" position the moment a toast is marked
+   removed, so the exit holds the resting offset: reading the gone value would
+   make the card jump before it fades. */
+.pg-toast {
+  width: 100%;
+}
+.pg-toast[data-mounted='true'] {
+  animation: toast-in var(--duration-large) var(--ease-overshoot) backwards;
+}
+.pg-toast[data-removed='true'] {
+  --y: translateY(0);
+  animation: toast-out var(--duration-exit) var(--ease-in-soft) forwards;
+}
+/* ── end M-4 · Toasts ──────────────────────────────────────────────────── */
+
+/* The press that answers: 3% in and back, on its own class so a base
+   transition cannot silently override it. */
+.control-press {
+  transition:
+    transform var(--duration-press) var(--ease-out-soft),
+    background-color var(--duration-hover) var(--ease-out-soft),
+    border-color var(--duration-hover) var(--ease-out-soft),
+    box-shadow var(--duration-hover) var(--ease-out-soft),
+    color var(--duration-hover) var(--ease-out-soft);
+}
+.control-press:active:not(:disabled):not([data-disabled]) {
+  transform: scale(0.97);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .control-press:active:not(:disabled):not([data-disabled]) {
+    transform: none;
+  }
+  /* A toast under reduced motion is a still frame: it appears where it
+     belongs and it is gone. No travel, no fade, no stacking slide. */
+  .pg-toast[data-mounted='true'],
+  .pg-toast[data-removed='true'] {
+    animation: none;
+    transition: none;
   }
 }
 
@@ -752,5 +999,16 @@ progress {
   scrollbar-width: none;
   &::-webkit-scrollbar {
     display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }

@@ -14,8 +14,36 @@ import { DailyMenu } from '../models/dailyMenu.js';
 import { Enquiry } from '../models/enquiry.js';
 import { AppConfig } from '../models/appConfig.js';
 import { reconcileOccupancy } from '../services/occupancy-reconcile.service.js';
+import { archiveOrDelete } from '../lib/archive-or-delete.js';
 import { env } from '../lib/env.js';
 import { logger } from '../lib/logger.js';
+
+const explicitReseed =
+  process.argv.includes('--reseed') || process.env.DASHBOARD_TELEMETRY_RESEED === 'true';
+
+async function archiveTelemetryRows(
+  model: any,
+  resource: string,
+  adminId: string,
+  label: string,
+): Promise<void> {
+  const rows = await model.find({ archivedAt: null });
+  if (rows.length === 0) return;
+  if (!explicitReseed) {
+    throw new Error(
+      `${label} already exist. Re-run with --reseed or DASHBOARD_TELEMETRY_RESEED=true to archive this fixture set before replacing it.`,
+    );
+  }
+  for (const row of rows) {
+    await archiveOrDelete(row, {
+      userId: adminId,
+      resource,
+      reason: 'dashboard telemetry fixture reseed',
+      details: { fixture: 'dashboard-telemetry', reseed: true },
+    });
+  }
+  logger.info({ count: rows.length, resource }, 'Prior telemetry fixture rows archived');
+}
 
 async function run(): Promise<void> {
   await connectDatabase();
@@ -61,8 +89,8 @@ async function run(): Promise<void> {
         'Geyser',
       ],
       features: {
-        attendanceEnabled: true,
         laundryEnabled: true,
+        messEnabled: true,
         messFeedbackEnabled: true,
         visitorManagementEnabled: true,
         guardianPortalEnabled: true,
@@ -243,7 +271,7 @@ async function run(): Promise<void> {
     'washing_machine',
     'fridge',
   ];
-  await ServiceStatus.deleteMany({});
+  await archiveTelemetryRows(ServiceStatus, 'service', String(admin._id), 'Service statuses');
   const serviceDocs = [];
   for (let fIdx = 0; fIdx < floors.length; fIdx++) {
     const floor = floors[fIdx];
@@ -266,7 +294,7 @@ async function run(): Promise<void> {
 
   // 7. Seed Complaints (28 realistic records with diverse categories, aging, priorities, statuses)
   logger.info('Seeding realistic complaints with SLA aging and category breakdown...');
-  await Complaint.deleteMany({});
+  await archiveTelemetryRows(Complaint, 'complaint', String(admin._id), 'Complaints');
 
   const now = new Date();
   const complaintsData = [
@@ -555,8 +583,8 @@ async function run(): Promise<void> {
 
   // 8. Seed 14 Days of Daily Menus & Meal Feedbacks
   logger.info('Seeding 14 days of authentic Daily Menus & Meal Feedback...');
-  await DailyMenu.deleteMany({});
-  await MealFeedback.deleteMany({});
+  await archiveTelemetryRows(DailyMenu, 'menu', String(admin._id), 'Daily menus');
+  await archiveTelemetryRows(MealFeedback, 'meal_feedback', String(admin._id), 'Meal feedback');
 
   const menuCycle = [
     {
@@ -766,8 +794,6 @@ async function run(): Promise<void> {
 
   // 9. Seed Invoices & Payments for 6 Months (Revenue Trend & Payment Funnel)
   logger.info('Seeding 6 months of invoices and payments...');
-  await Invoice.deleteMany({});
-  await Payment.deleteMany({});
 
   const months: string[] = [];
   for (let i = 5; i >= 0; i--) {
@@ -777,9 +803,40 @@ async function run(): Promise<void> {
   }
   const currentMonth = months[months.length - 1];
 
+  const legacyFixtureInvoiceNumbers: string[] = [];
+  let legacyFixtureCounter = 1;
+  for (const mStr of months) {
+    for (let tIdx = 0; tIdx < tenants.length; tIdx++) {
+      legacyFixtureInvoiceNumbers.push(
+        `INV-${mStr.replace('-', '')}-${String(legacyFixtureCounter++).padStart(3, '0')}`,
+      );
+    }
+  }
+  const priorFixtureInvoices = await Invoice.find({
+    $or: [{ captureSeed: true }, { invoiceNumber: { $in: legacyFixtureInvoiceNumbers } }],
+  })
+    .select('_id invoiceNumber')
+    .lean();
+  const priorFixtureInvoiceIds = priorFixtureInvoices.map((invoice) => invoice._id);
+  if (priorFixtureInvoiceIds.length > 0) {
+    const archiveReason = 'dashboard telemetry fixture reseed';
+    await Invoice.collection.updateMany(
+      { _id: { $in: priorFixtureInvoiceIds } },
+      { $set: { archivedAt: now, archiveReason, status: 'cancelled' } },
+    );
+    await Payment.collection.updateMany(
+      { invoiceId: { $in: priorFixtureInvoiceIds } },
+      { $set: { archivedAt: now, archiveReason, status: 'cancelled' } },
+    );
+  }
+
   const invoiceDocs = [];
   const paymentDocs = [];
-  let invoiceCounter = 1;
+  let invoiceCounter =
+    priorFixtureInvoices.reduce((highest, invoice) => {
+      const suffix = Number(String(invoice.invoiceNumber).slice(-3));
+      return Number.isFinite(suffix) ? Math.max(highest, suffix) : highest;
+    }, 0) + 1;
 
   for (let mIdx = 0; mIdx < months.length; mIdx++) {
     const mStr = months[mIdx];
@@ -817,6 +874,7 @@ async function run(): Promise<void> {
         totalAmount: total,
         dueDate,
         status,
+        captureSeed: true,
       };
       invoiceDocs.push(invDoc);
     }
@@ -835,6 +893,7 @@ async function run(): Promise<void> {
         type: 'rent',
         method: 'upi',
         status: 'paid',
+        captureSeed: true,
         month: inv.month,
         dueDate: inv.dueDate,
         paidAt: new Date(inv.dueDate.getTime() - 24 * 60 * 60 * 1000),
@@ -848,6 +907,7 @@ async function run(): Promise<void> {
         type: 'rent',
         method: 'upi',
         status: 'paid',
+        captureSeed: true,
         month: inv.month,
         dueDate: inv.dueDate,
         paidAt: new Date(inv.dueDate.getTime()),
@@ -893,7 +953,7 @@ async function run(): Promise<void> {
   logger.info({ count: paymentDocs.length }, 'Payments seeded');
 
   // 10. Seed Enquiries
-  await Enquiry.deleteMany({});
+  await archiveTelemetryRows(Enquiry, 'enquiry', String(admin._id), 'Enquiries');
   const sevenDaysAgo = new Date(now);
   sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 3);
   const tenDaysAgo = new Date(now);

@@ -1,9 +1,16 @@
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly, tenantOnly } from '../middleware/roles.js';
-import { notFound, badRequest, parseId, parsePagination, safeFilter } from '../lib/routeUtils.js';
+import {
+  notFound,
+  badRequest,
+  parseId,
+  parsePagination,
+  safeFilter,
+  buildSearchRegex,
+} from '../lib/routeUtils.js';
 import { complaintStatusPatch, type ComplaintStatus } from '../lib/complaint-status.js';
 import { Complaint } from '../models/complaint.js';
 import { Room } from '../models/room.js';
@@ -13,11 +20,18 @@ import { writeAuditLog } from '../lib/write-audit-log.js';
 import { broadcastBadgesUpdate } from '../lib/broadcast-badges.js';
 import { publishEvent } from '../lib/eventBus.js';
 import { createNotification } from '../services/notification.service.js';
+import { archiveOrDelete } from '../lib/archive-or-delete.js';
+import { uploadEvidenceImage } from '../services/storage.service.js';
+import { httpImageUrlSchema } from '../lib/evidence-url.js';
 
 const complaints = new Hono();
 
 // ── Schemas ─────────────────────────────────────────────
-const photoUrlSchema = z.string().url('Photo must be a valid URL').max(2048, 'Photo URL too long');
+// Evidence photos may come from our upload endpoint or an external HTTPS host
+// (the complaint UI has always accepted pasted links); the shared schema keeps
+// the scheme and length rule in one place. Payment receipts and profile photos
+// use the stricter own-origin schema instead.
+const photoUrlSchema = httpImageUrlSchema;
 
 const createComplaintSchema = z.strictObject({
   /** Required when an admin files on behalf of a tenant. Ignored for tenant role. */
@@ -38,7 +52,7 @@ const createComplaintSchema = z.strictObject({
 });
 
 /** Shared host-tenancy populate: tenant identity + room/bed/floor chain. */
-const complaintStayPopulate = [
+export const complaintStayPopulate = [
   { path: 'tenant', populate: { path: 'userId', select: 'name email phone' } },
   {
     path: 'tenant',
@@ -63,7 +77,7 @@ function floorOf(room: Record<string, unknown> | undefined) {
 }
 
 /** Map lean complaint so FE can use tenant.user / tenant.room consistently. */
-function mapComplaint(doc: Record<string, unknown>) {
+export function mapComplaint(doc: Record<string, unknown>) {
   const tenantRaw = doc.tenant;
   const tenant =
     tenantRaw && typeof tenantRaw === 'object' ? (tenantRaw as Record<string, unknown>) : undefined;
@@ -132,6 +146,7 @@ const COMPLAINT_PRIORITIES = ['low', 'medium', 'high', 'urgent'] as const;
 const COMPLAINT_CATEGORIES = [
   'wifi',
   'water',
+  'geyser',
   'electricity',
   'food_quality',
   'cleaning_room',
@@ -155,8 +170,14 @@ function assertComplaintTransition(from: string, to: string): string | null {
 // ── GET /complaints/stats ───────────────────────────────
 complaints.get('/stats', authGuard, adminOnly, async (c) => {
   const [statusCounts, categoryCounts] = await Promise.all([
-    Complaint.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }]),
-    Complaint.aggregate([{ $group: { _id: '$category', count: { $sum: 1 } } }]),
+    Complaint.aggregate([
+      { $match: { archivedAt: null } },
+      { $group: { _id: '$status', count: { $sum: 1 } } },
+    ]),
+    Complaint.aggregate([
+      { $match: { archivedAt: null } },
+      { $group: { _id: '$category', count: { $sum: 1 } } },
+    ]),
   ]);
 
   const byStatus: Record<string, number> = { open: 0, in_progress: 0, resolved: 0, dismissed: 0 };
@@ -184,7 +205,10 @@ complaints.get('/my', authGuard, tenantOnly, async (c) => {
     return notFound(c, 'Tenant profile');
   }
 
-  const data = await Complaint.find({ tenantId: tenant._id } as Record<string, unknown>)
+  const data = await Complaint.find({ tenantId: tenant._id, archivedAt: null } as Record<
+    string,
+    unknown
+  >)
     .sort({ createdAt: -1 })
     .populate(complaintStayPopulate)
     .lean();
@@ -193,6 +217,49 @@ complaints.get('/my', authGuard, tenantOnly, async (c) => {
     success: true,
     data: (data as unknown as Record<string, unknown>[]).map(mapComplaint),
   });
+});
+
+// ── POST /complaints/upload-photo — multipart evidence upload ──
+complaints.post('/upload-photo', authGuard, async (c) => {
+  const authUser = c.get('user');
+  if (authUser.role !== 'admin' && authUser.role !== 'tenant') {
+    return c.json(
+      {
+        success: false,
+        error: {
+          code: 'FORBIDDEN',
+          message: 'Only admins or tenants can upload complaint photos.',
+        },
+      },
+      403,
+    );
+  }
+  if (authUser.role === 'tenant') {
+    const tenant = await Tenant.findOne(safeFilter({ userId: authUser.sub }))
+      .select('_id')
+      .lean();
+    if (!tenant) {
+      return badRequest(c, 'No tenant profile found for this user.', 'TENANT_REQUIRED');
+    }
+  }
+
+  const body = await c.req.parseBody();
+  const file = body?.file as File | undefined;
+  if (!file || !(file instanceof File)) {
+    return badRequest(c, 'Choose a photo file to upload', 'FILE_REQUIRED');
+  }
+  if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+    return badRequest(
+      c,
+      'The evidence photo must be a JPEG, PNG or WebP image',
+      'INVALID_FILE_TYPE',
+    );
+  }
+  if (file.size > 5 * 1024 * 1024) {
+    return badRequest(c, 'The evidence photo must be under 5MB', 'FILE_TOO_LARGE');
+  }
+  const uploaded = await uploadEvidenceImage('complaints', file);
+  return c.json({ success: true, data: { url: uploaded.secure_url } }, 201);
 });
 
 // ── POST /complaints ────────────────────────────────────
@@ -314,14 +381,16 @@ complaints.post('/', authGuard, zValidator('json', createComplaintSchema), async
   return c.json({ success: true, data: complaint }, 201);
 });
 
-// ── GET /complaints ─────────────────────────────────────
-complaints.get('/', authGuard, adminOnly, async (c) => {
-  const filter: Record<string, unknown> = {};
+export async function buildComplaintFilter(c: Context): Promise<{
+  filter: Record<string, unknown>;
+  empty?: boolean;
+}> {
+  const filter: Record<string, unknown> = { archivedAt: null };
 
   const status = c.req.query('status');
   if (status) {
     if (!(COMPLAINT_STATUSES as readonly string[]).includes(status)) {
-      return badRequest(c, 'Invalid status filter', 'INVALID_STATUS');
+      badRequest(c, 'Invalid status filter', 'INVALID_STATUS');
     }
     filter.status = status;
   }
@@ -329,7 +398,7 @@ complaints.get('/', authGuard, adminOnly, async (c) => {
   const category = c.req.query('category');
   if (category) {
     if (!(COMPLAINT_CATEGORIES as readonly string[]).includes(category)) {
-      return badRequest(c, 'Invalid category filter', 'INVALID_CATEGORY');
+      badRequest(c, 'Invalid category filter', 'INVALID_CATEGORY');
     }
     filter.category = category;
   }
@@ -337,7 +406,7 @@ complaints.get('/', authGuard, adminOnly, async (c) => {
   const priority = c.req.query('priority');
   if (priority) {
     if (!(COMPLAINT_PRIORITIES as readonly string[]).includes(priority)) {
-      return badRequest(c, 'Invalid priority filter', 'INVALID_PRIORITY');
+      badRequest(c, 'Invalid priority filter', 'INVALID_PRIORITY');
     }
     filter.priority = priority;
   }
@@ -345,19 +414,15 @@ complaints.get('/', authGuard, adminOnly, async (c) => {
   const roomIdQ = c.req.query('roomId');
   if (roomIdQ) {
     const parsed = parseId(roomIdQ);
-    if (!parsed) return badRequest(c, 'Invalid roomId');
+    if (!parsed) badRequest(c, 'Invalid roomId');
     filter.roomId = parsed;
   }
 
   // Search filter (title, description, or tenant user name)
-  const search = c.req.query('search')?.trim();
-  if (search) {
+  const searchRegex = buildSearchRegex(c.req.query('search'));
+  if (searchRegex) {
     const matchingUsers = await User.find({
-      $or: [
-        { name: { $regex: search, $options: 'i' } },
-        { email: { $regex: search, $options: 'i' } },
-        { phone: { $regex: search, $options: 'i' } },
-      ],
+      $or: [{ name: searchRegex }, { email: searchRegex }, { phone: searchRegex }],
     })
       .select('_id')
       .lean();
@@ -376,8 +441,8 @@ complaints.get('/', authGuard, adminOnly, async (c) => {
     }
 
     filter.$or = [
-      { title: { $regex: search, $options: 'i' } },
-      { description: { $regex: search, $options: 'i' } },
+      { title: searchRegex },
+      { description: searchRegex },
       ...(matchingTenantIds.length > 0 ? [{ tenantId: { $in: matchingTenantIds } }] : []),
     ];
   }
@@ -392,17 +457,24 @@ complaints.get('/', authGuard, adminOnly, async (c) => {
     filter.createdAt = createdAtFilter;
   }
 
+  return { filter };
+}
+
+// ── GET /complaints ─────────────────────────────────────
+complaints.get('/', authGuard, adminOnly, async (c) => {
+  const { filter } = await buildComplaintFilter(c);
+
   const pagination = parsePagination(c);
   const { sort, order, skip, limit, page } = pagination;
 
   const [data, total] = await Promise.all([
-    Complaint.find(filter as Record<string, unknown>)
+    Complaint.find(filter)
       .sort({ [sort]: order === 'asc' ? 1 : -1 } as Record<string, 1 | -1>)
       .skip(skip)
       .limit(limit)
       .populate(complaintStayPopulate)
       .lean(),
-    Complaint.countDocuments(filter as Record<string, unknown>),
+    Complaint.countDocuments(filter),
   ]);
 
   return c.json({
@@ -555,16 +627,11 @@ complaints.post('/:id/photos', authGuard, zValidator('json', appendPhotosSchema)
   if (authUser.role === 'tenant') {
     const tenant = await Tenant.findOne(safeFilter({ userId: authUser.sub })).lean();
     if (!tenant || String((tenant as { _id: unknown })._id) !== String(complaint.tenantId)) {
-      return c.json(
-        {
-          success: false,
-          error: { code: 'FORBIDDEN', message: 'You can only attach photos to your complaints.' },
-        },
-        403,
-      );
+      // G4: a neighbour's complaint answers like a missing one (detail parity).
+      return notFound(c, 'Complaint');
     }
   } else if (authUser.role !== 'admin') {
-    return c.json({ success: false, error: { code: 'FORBIDDEN', message: 'Not allowed.' } }, 403);
+    return notFound(c, 'Complaint');
   }
 
   const existing = Array.isArray(complaint.photos) ? complaint.photos : [];
@@ -671,15 +738,15 @@ complaints.delete('/:id', authGuard, adminOnly, async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid complaint ID');
 
-  const complaint = await Complaint.findByIdAndDelete(id);
+  const complaint = await Complaint.findById(id);
   if (!complaint) return notFound(c, 'Complaint');
 
   const adminId = c.get('user').sub;
-  await writeAuditLog({
+  await archiveOrDelete(complaint, {
+    everPublished: true,
+    reason: c.req.query('reason'),
     userId: adminId,
-    action: 'delete',
     resource: 'complaint',
-    resourceId: id,
     details: {
       title: complaint.title,
       category: complaint.category,
@@ -689,11 +756,11 @@ complaints.delete('/:id', authGuard, adminOnly, async (c) => {
 
   publishEvent('complaint_updated', {
     complaintId: id,
-    deleted: true,
+    archived: true,
   });
   void broadcastBadgesUpdate();
 
-  return c.json({ success: true, data: { message: 'Complaint deleted' } });
+  return c.json({ success: true, data: { message: 'Complaint archived' } });
 });
 
 export default complaints;

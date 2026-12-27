@@ -1,4 +1,6 @@
 import { Schema, model, type Document, type Model } from 'mongoose';
+import { standardToJson } from './toJsonTransform.js';
+import { ALL_IDENTITY_DOC_TYPES, type IdentityDocType } from '@pg/types';
 
 export interface ITenantDocument extends Document {
   id: string;
@@ -10,20 +12,44 @@ export interface ITenantDocument extends Document {
   depositPaid: number;
   monthlyRent: number;
   isActive: boolean;
+  archivedAt?: Date | null;
+  archivedBy?: Schema.Types.ObjectId | null;
+  archiveReason?: string;
   documents: {
-    idType?: 'aadhaar' | 'passport' | 'voter_id' | 'driving_license';
+    idType?: IdentityDocType;
     idNumberMasked?: string;
     idUrl?: string;
     idPublicId?: string;
     photoUrl?: string;
     photoPublicId?: string;
+    photoPrivate?: boolean;
+    photoFormat?: string;
     isVerified?: boolean;
     verifiedAt?: Date;
     consentGiven?: boolean;
     consentTimestamp?: Date;
+    consentVersion?: string;
+    consentRecordedBy?: string;
+    consentRecordedVia?: 'resident' | 'office';
+    consentHistory?: Array<{
+      version?: string;
+      timestamp?: Date;
+      recordedBy?: string;
+      recordedVia?: 'resident' | 'office';
+    }>;
     // Backward compatibility fields
     aadhaarUrl?: string;
     aadhaarPublicId?: string;
+  };
+  privacy?: {
+    guardianLeaveSharing?: 'hidden' | 'dates_status' | 'full';
+    guardianDuesSharing?: 'hidden' | 'summary' | 'full';
+    guardianAttendanceSharing?: 'hidden' | 'dates_status' | 'full';
+    legacySharingReviewNeeded?: boolean;
+  };
+  attendanceLocationConsent?: {
+    version?: string;
+    givenAt?: Date;
   };
   emergencyContact: {
     name?: string;
@@ -97,35 +123,80 @@ const tenantSchema = new Schema<ITenantDocument>(
     monthlyRent: {
       type: Number,
       required: [true, 'Monthly rent is required'],
-      min: [1000, 'Rent must be at least ₹1,000'],
+      min: [1000, 'Minimum monthly rent is 1,000'],
     },
     isActive: {
       type: Boolean,
       default: true,
     },
+    archivedAt: { type: Date, default: null },
+    archivedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+    archiveReason: { type: String, trim: true, maxlength: 500, default: '' },
     documents: {
       idType: {
         type: String,
-        enum: ['aadhaar', 'passport', 'voter_id', 'driving_license'],
+        enum: [...ALL_IDENTITY_DOC_TYPES],
       },
       idNumberMasked: { type: String, trim: true },
       idUrl: { type: String },
       idPublicId: { type: String },
       photoUrl: { type: String },
       photoPublicId: { type: String },
+      photoPrivate: { type: Boolean },
+      photoFormat: { type: String, trim: true, maxlength: 16 },
       isVerified: { type: Boolean, default: false },
       verifiedAt: { type: Date },
       consentGiven: { type: Boolean, default: false },
       consentTimestamp: { type: Date },
+      consentVersion: { type: String, trim: true, maxlength: 40 },
+      consentRecordedBy: { type: String, trim: true, maxlength: 64 },
+      consentRecordedVia: { type: String, enum: ['resident', 'office'] },
+      consentHistory: {
+        type: [
+          {
+            _id: false,
+            version: { type: String, trim: true, maxlength: 40 },
+            timestamp: { type: Date },
+            recordedBy: { type: String, trim: true, maxlength: 64 },
+            recordedVia: { type: String, enum: ['resident', 'office'] },
+          },
+        ],
+        default: [],
+      },
       // Backward compatibility fields
       aadhaarUrl: { type: String },
       aadhaarPublicId: { type: String },
+    },
+    attendanceLocationConsent: {
+      version: { type: String, trim: true, maxlength: 40 },
+      givenAt: { type: Date },
+    },
+    privacy: {
+      guardianLeaveSharing: {
+        type: String,
+        enum: ['hidden', 'dates_status', 'full'],
+        default: 'hidden',
+      },
+      guardianDuesSharing: {
+        type: String,
+        enum: ['hidden', 'summary', 'full'],
+        default: 'hidden',
+      },
+      guardianAttendanceSharing: {
+        type: String,
+        enum: ['hidden', 'dates_status', 'full'],
+        default: 'hidden',
+      },
+      legacySharingReviewNeeded: {
+        type: Boolean,
+        default: false,
+      },
     },
     emergencyContact: {
       name: { type: String, trim: true },
       phone: {
         type: String,
-        match: [/^\+91[6-9]\d{9}$/, 'Invalid Indian phone number'],
+        match: [/^\+[1-9]\d{6,14}$/, 'Invalid phone number (must be E.164 format)'],
       },
       relation: { type: String, trim: true },
     },
@@ -169,15 +240,7 @@ const tenantSchema = new Schema<ITenantDocument>(
   },
   {
     timestamps: true,
-    toJSON: {
-      virtuals: true,
-      transform(_doc, ret: Record<string, unknown>) {
-        ret.id = String(ret._id ?? '');
-        delete ret._id;
-        delete ret.__v;
-        return ret;
-      },
-    },
+    toJSON: standardToJson,
     toObject: { virtuals: true },
   },
 );

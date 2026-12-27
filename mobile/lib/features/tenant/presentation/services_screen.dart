@@ -1,10 +1,11 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../shared/widgets/portal_widgets.dart';
 import 'home_screen.dart';
+import '../../../core/utils/user_error_message.dart';
 
 class TenantServicesScreen extends ConsumerStatefulWidget {
   const TenantServicesScreen({super.key});
@@ -57,22 +58,23 @@ class _TenantServicesScreenState extends ConsumerState<TenantServicesScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString().replaceFirst('Exception: ', '');
+        _error = userErrorMessage(e);
         _loading = false;
       });
     }
   }
 
-  Color _statusColor(String status) {
+  Color _statusColor(BuildContext context, String status) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
     switch (status) {
       case 'operational':
         return AppTheme.success;
       case 'degraded':
-        return Colors.amber.shade700;
+        return dark ? AppTheme.warningDark : AppTheme.warningText;
       case 'down':
         return AppTheme.danger;
       default:
-        return Colors.grey;
+        return AppTheme.mutedFor(context);
     }
   }
 
@@ -84,10 +86,21 @@ class _TenantServicesScreenState extends ConsumerState<TenantServicesScreen> {
     if (lower.contains('lift') || lower.contains('elevator')) {
       return Icons.elevator;
     }
+    if (lower.contains('geyser')) {
+      return Icons.hot_tub_outlined;
+    }
     if (lower.contains('water')) {
       return Icons.water_drop_outlined;
     }
-    if (lower.contains('power') || lower.contains('generator') || lower.contains('electricity')) {
+    if (lower.contains('washing') || lower.contains('laundry')) {
+      return Icons.local_laundry_service_outlined;
+    }
+    if (lower.contains('fridge') || lower.contains('refrigerator')) {
+      return Icons.kitchen_outlined;
+    }
+    if (lower.contains('power') ||
+        lower.contains('generator') ||
+        lower.contains('electricity')) {
       return Icons.bolt;
     }
     if (lower.contains('clean') || lower.contains('housekeeping')) {
@@ -100,7 +113,8 @@ class _TenantServicesScreenState extends ConsumerState<TenantServicesScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Facility & Services Health'),
+        leading: const TenantBackButton(),
+        title: const Text('Services'),
         actions: [
           IconButton(
             onPressed: _load,
@@ -115,30 +129,32 @@ class _TenantServicesScreenState extends ConsumerState<TenantServicesScreen> {
           padding: const EdgeInsets.all(16),
           children: [
             Text(
-              'Floor Amenities & Services',
+              'What is working on your floor',
               style: Theme.of(context)
                   .textTheme
                   .titleLarge
                   ?.copyWith(fontWeight: FontWeight.w800),
             ),
-            const SizedBox(height: 6),
-            const Text(
-              'Real-time operational status of your PG services.',
+            SizedBox(height: 6),
+            Text(
+              'Report it here if one of these stops working.',
               style: TextStyle(
-                color: AppTheme.muted,
+                color: AppTheme.mutedFor(context),
                 fontWeight: FontWeight.w600,
               ),
             ),
             const SizedBox(height: 16),
             if (_error != null) ...[
-              ErrorBanner(message: _error!),
+              ErrorBanner(message: _error!, onRetry: _load),
               const SizedBox(height: 12),
             ],
             if (_loading)
               const SkeletonList(cardCount: 4, height: 80)
-            else if (_services.isEmpty)
+            else if (_services.isEmpty && _error == null)
               const EmptyState(
                 message: 'No service statuses recorded for your floor.',
+                hint: 'Your manager records the status of each service. '
+                    'Nothing to do here.',
               )
             else
               ..._services.map((svc) {
@@ -147,7 +163,7 @@ class _TenantServicesScreenState extends ConsumerState<TenantServicesScreen> {
                 final label = serviceType.replaceAll('_', ' ');
                 final note = svc['note']?.toString();
                 final complaints = (svc['openComplaintCount'] as num?) ?? 0;
-                final color = _statusColor(status);
+                final color = _statusColor(context, status);
 
                 return Card(
                   margin: const EdgeInsets.only(bottom: 12),
@@ -224,7 +240,10 @@ class _TenantServicesScreenState extends ConsumerState<TenantServicesScreen> {
                               Icon(
                                 Icons.warning_amber_rounded,
                                 size: 14,
-                                color: Colors.orange.shade800,
+                                color: Theme.of(context).brightness ==
+                                        Brightness.dark
+                                    ? AppTheme.warningDark
+                                    : AppTheme.warningText,
                               ),
                               const SizedBox(width: 4),
                               Text(
@@ -232,7 +251,10 @@ class _TenantServicesScreenState extends ConsumerState<TenantServicesScreen> {
                                 style: TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.w600,
-                                  color: Colors.orange.shade800,
+                                  color: Theme.of(context).brightness ==
+                                          Brightness.dark
+                                      ? AppTheme.warningDark
+                                      : AppTheme.warningText,
                                 ),
                               ),
                             ],
@@ -245,7 +267,7 @@ class _TenantServicesScreenState extends ConsumerState<TenantServicesScreen> {
                             if (complaints > 0)
                               TextButton.icon(
                                 onPressed: () =>
-                                    context.go('/tenant/complaints'),
+                                    context.push('/tenant/complaints'),
                                 icon: const Icon(Icons.list_alt, size: 16),
                                 label: const Text('Complaints'),
                               ),
@@ -253,16 +275,25 @@ class _TenantServicesScreenState extends ConsumerState<TenantServicesScreen> {
                               onPressed: () {
                                 final svcType =
                                     svc['serviceType']?.toString() ?? '';
-                                // Map floor service keys to complaint categories
-                                // (water_supply/geyser have no direct category).
-                                const categoryMap = {
+                                final serverCategories =
+                                    svc['complaintCategories'] is List
+                                        ? (svc['complaintCategories'] as List)
+                                            .map((x) => x.toString())
+                                            .where((x) => x.isNotEmpty)
+                                            .toList()
+                                        : const <String>[];
+                                const fallbackCategoryMap = {
                                   'water_supply': 'water',
-                                  'geyser': 'other',
+                                  'geyser': 'geyser',
+                                  'washing_machine': 'washing_machine',
+                                  'fridge': 'fridge',
                                 };
-                                final cat = Uri.encodeComponent(
-                                  categoryMap[svcType] ?? svcType,
-                                );
-                                context.go('/tenant/complaints?category=$cat');
+                                final category = serverCategories.isNotEmpty
+                                    ? serverCategories.first
+                                    : fallbackCategoryMap[svcType] ?? 'other';
+                                final cat = Uri.encodeComponent(category);
+                                context
+                                    .push('/tenant/complaints?category=$cat');
                               },
                               icon: const Icon(Icons.report_problem_outlined,
                                   size: 16),

@@ -4,14 +4,13 @@ import { useState, useSyncExternalStore } from 'react';
 import { useRouter } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
-import { zodResolver } from '@hookform/resolvers/zod';
+import { zodResolver } from '@/lib/zodResolver';
 import {
   Lock,
   KeyRound,
   AlertTriangle,
   ArrowRight,
   Building2,
-  Zap,
   X,
   CheckCircle2,
 } from 'lucide-react';
@@ -21,10 +20,11 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { useAuthStore } from '@/store/auth';
 import { parseApiError } from '@/lib/errorParser';
+import { useModalFocusTrap } from '@/hooks/useModalFocusTrap';
 import type { ILoginRequest, IUserWithTokens } from '@pg/types';
 
 const loginSchema = z.object({
-  email: z.string().email('Enter a valid email').min(1, 'Email is required'),
+  email: z.string().min(1, 'Email is required').email('Enter a valid email address'),
   password: z.string().min(6, 'Password must be at least 6 characters'),
 });
 
@@ -52,7 +52,7 @@ const formItem = {
 
 // ── Login Page ─────────────────────────────────────────
 
-// Entrance animations must not start on the server-rendered markup, so the
+// Entrance animations must not start on the office-rendered markup, so the
 // client flips this to true right after hydration.
 const emptySubscribe = () => () => {};
 const browserSnapshot = () => true;
@@ -71,6 +71,7 @@ export default function AdminLoginPage() {
   const [forgotSubmitting, setForgotSubmitting] = useState(false);
   const [forgotSuccess, setForgotSuccess] = useState(false);
   const [forgotError, setForgotError] = useState<string | null>(null);
+  const forgotPanelRef = useModalFocusTrap<HTMLDivElement>(forgotOpen);
 
   const handleForgotSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -98,7 +99,6 @@ export default function AdminLoginPage() {
   const {
     register,
     handleSubmit,
-    setValue,
     formState: { errors },
   } = useForm<LoginFormData>({
     resolver: zodResolver(loginSchema),
@@ -212,7 +212,7 @@ export default function AdminLoginPage() {
                 label="Email"
                 type="email"
                 autoComplete="email"
-                placeholder="admin@pg.com"
+                placeholder="admin@pgmanagement.local"
                 error={errors.email?.message}
                 {...register('email')}
               />
@@ -289,26 +289,8 @@ export default function AdminLoginPage() {
             custom={4}
             initial="hidden"
             animate={mounted ? 'visible' : 'hidden'}
-            className="mt-6 space-y-3 border-t border-(--border-color) pt-4"
+            className="mt-6 border-t border-(--border-color) pt-4"
           >
-            {/* Demo admin login */}
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => {
-                // Fill via react-hook-form state (not DOM hacks) so validation
-                // sees the values on first click, then submit programmatically.
-                setValue('email', 'admin@pgmanagement.local', { shouldValidate: true });
-                setValue('password', 'Admin@123456', { shouldValidate: true });
-                handleSubmit(onSubmit)();
-              }}
-              className="w-full"
-              size="sm"
-            >
-              <Zap className="h-3.5 w-3.5" />
-              Auto-fill Demo Admin
-            </Button>
-
             <div className="flex items-center justify-center gap-1.5 text-center">
               <KeyRound className="h-3 w-3 text-(--color-text-muted)" />
               <p className="text-3xs font-semibold tracking-wider text-(--color-text-muted) uppercase">
@@ -332,6 +314,10 @@ export default function AdminLoginPage() {
             />
 
             <motion.div
+              ref={forgotPanelRef}
+              role="dialog"
+              aria-modal="true"
+              aria-label="Reset password"
               initial={{ opacity: 0, scale: 0.95, y: 16 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 16 }}
@@ -402,7 +388,7 @@ export default function AdminLoginPage() {
                     type="email"
                     value={forgotEmail}
                     onChange={(e) => setForgotEmail(e.target.value)}
-                    placeholder="admin@pg.com"
+                    placeholder="admin@pgmanagement.local"
                     autoFocus
                     required
                   />

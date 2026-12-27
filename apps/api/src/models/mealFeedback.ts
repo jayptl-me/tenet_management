@@ -1,4 +1,5 @@
 import { Schema, model, type Document, type Model } from 'mongoose';
+import { standardToJson } from './toJsonTransform.js';
 
 export interface IMealFeedbackDocument extends Document {
   id: string;
@@ -9,6 +10,9 @@ export interface IMealFeedbackDocument extends Document {
   status: string;
   comment?: string;
   categories: string[];
+  archivedAt: Date | null;
+  archivedBy: Schema.Types.ObjectId | null;
+  archiveReason?: string;
   createdAt: Date;
 }
 
@@ -50,23 +54,37 @@ const mealFeedbackSchema = new Schema<IMealFeedbackDocument>(
       type: [String],
       default: [],
     },
+    archivedAt: {
+      type: Date,
+      default: null,
+    },
+    archivedBy: {
+      type: Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+    },
+    archiveReason: {
+      type: String,
+      trim: true,
+      maxlength: 500,
+      default: '',
+    },
   },
   {
     timestamps: { createdAt: true, updatedAt: false },
-    toJSON: {
-      virtuals: true,
-      transform(_doc, ret: Record<string, unknown>) {
-        ret.id = String(ret._id ?? '');
-        delete ret._id;
-        delete ret.__v;
-        return ret;
-      },
-    },
+    toJSON: standardToJson,
     toObject: { virtuals: true },
   },
 );
 
-mealFeedbackSchema.index({ tenantId: 1, date: 1, mealType: 1 }, { unique: true });
+mealFeedbackSchema.index(
+  { tenantId: 1, date: 1, mealType: 1 },
+  {
+    unique: true,
+    name: 'active_tenant_meal_feedback_unique',
+    partialFilterExpression: { archivedAt: null },
+  },
+);
 
 // Virtual: populate tenant -> user + room for frontend display
 mealFeedbackSchema.virtual('tenant', {

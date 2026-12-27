@@ -1,14 +1,20 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import 'package:go_router/go_router.dart';
 
+import '../../../core/config/app_features.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../shared/widgets/portal_widgets.dart';
 import 'home_screen.dart';
+import '../../../core/utils/user_error_message.dart';
+import '../../../core/widgets/toast.dart';
 
 class TenantMealsScreen extends ConsumerStatefulWidget {
-  const TenantMealsScreen({super.key});
+  const TenantMealsScreen({super.key, this.initialDayOffset});
+
+  final int? initialDayOffset;
 
   @override
   ConsumerState<TenantMealsScreen> createState() => _TenantMealsScreenState();
@@ -21,6 +27,8 @@ class _TenantMealsScreenState extends ConsumerState<TenantMealsScreen> {
   bool _loading = true;
   String? _error;
   bool _featureDisabled = false;
+  bool _submittingFeedback = false;
+  String? _feedbackError;
   String _mealType = 'lunch';
   int _rating = 4;
   final _comment = TextEditingController();
@@ -30,6 +38,10 @@ class _TenantMealsScreenState extends ConsumerState<TenantMealsScreen> {
   @override
   void initState() {
     super.initState();
+    final initialDay = widget.initialDayOffset;
+    if (initialDay != null && initialDay >= 0 && initialDay <= 6) {
+      _selectedDayOffset = initialDay;
+    }
     Future.microtask(_load);
   }
 
@@ -42,8 +54,7 @@ class _TenantMealsScreenState extends ConsumerState<TenantMealsScreen> {
   DateTime get _selectedDate =>
       DateTime.now().add(Duration(days: _selectedDayOffset));
 
-  String get _selectedDateStr =>
-      DateFormat('yyyy-MM-dd').format(_selectedDate);
+  String get _selectedDateStr => DateFormat('yyyy-MM-dd').format(_selectedDate);
 
   Map<String, dynamic>? get _activeMenu {
     if (_selectedDayOffset == 0 && _menu != null) {
@@ -65,14 +76,27 @@ class _TenantMealsScreenState extends ConsumerState<TenantMealsScreen> {
     });
     try {
       final repo = ref.read(tenantRepositoryProvider);
-      final results = await Future.wait([
-        repo.todayMenu().catchError((_) => null),
-        repo.weeklyMenus().catchError((_) => <Map<String, dynamic>>[]),
+      Map<String, dynamic>? today;
+      var weekly = <Map<String, dynamic>>[];
+      Object? firstError;
+      await Future.wait([
+        repo.todayMenu().then((value) {
+          today = value;
+        }).catchError((error) {
+          firstError ??= error;
+        }),
+        repo.weeklyMenus().then((value) {
+          weekly = value;
+        }).catchError((error) {
+          firstError ??= error;
+        }),
       ]);
       if (!mounted) return;
+      final loadError = firstError;
       setState(() {
-        _menu = results[0] as Map<String, dynamic>?;
-        _weeklyMenus = results[1] as List<Map<String, dynamic>>;
+        _menu = today;
+        _weeklyMenus = weekly;
+        _error = loadError == null ? null : userErrorMessage(loadError);
         _loading = false;
       });
     } on ApiException catch (e) {
@@ -84,7 +108,7 @@ class _TenantMealsScreenState extends ConsumerState<TenantMealsScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString().replaceFirst('Exception: ', '');
+        _error = userErrorMessage(e);
         _loading = false;
       });
     }
@@ -113,21 +137,27 @@ class _TenantMealsScreenState extends ConsumerState<TenantMealsScreen> {
 
   Future<void> _loadFeedbackHistory() async {
     try {
-      final rows =
-          await ref.read(tenantRepositoryProvider).myMealFeedback();
+      final rows = await ref.read(tenantRepositoryProvider).myMealFeedback();
       if (!mounted) return;
-      setState(() => _feedbackHistory = rows);
+      setState(() {
+        _feedbackHistory = rows;
+        _feedbackError = null;
+      });
     } on ApiException catch (e) {
-      if (e.isFeatureDisabled && mounted) {
+      if (!mounted) return;
+      if (e.isFeatureDisabled) {
         setState(() => _featureDisabled = true);
+      } else {
+        setState(() => _feedbackError = userErrorMessage(e));
       }
-    } catch (_) {
-      // best-effort
+    } catch (e) {
+      if (mounted) setState(() => _feedbackError = userErrorMessage(e));
     }
   }
 
   Future<void> _submitFeedback() async {
     final date = DateFormat('yyyy-MM-dd').format(DateTime.now());
+    setState(() => _submittingFeedback = true);
     try {
       await ref.read(tenantRepositoryProvider).submitMealFeedback(
             date: date,
@@ -137,9 +167,7 @@ class _TenantMealsScreenState extends ConsumerState<TenantMealsScreen> {
             categories: _selectedCategories.toList(),
           );
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Feedback submitted')),
-      );
+      Toast.show(context, 'Feedback submitted', type: ToastType.success);
       _comment.clear();
       _loadFeedbackHistory();
     } on ApiException catch (e) {
@@ -149,7 +177,9 @@ class _TenantMealsScreenState extends ConsumerState<TenantMealsScreen> {
         setState(() => _error = e.message);
       }
     } catch (e) {
-      setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
+      setState(() => _error = userErrorMessage(e));
+    } finally {
+      if (mounted) setState(() => _submittingFeedback = false);
     }
   }
 
@@ -157,9 +187,12 @@ class _TenantMealsScreenState extends ConsumerState<TenantMealsScreen> {
   Widget build(BuildContext context) {
     final activeMenu = _activeMenu;
     final meals = activeMenu?['meals'] as Map?;
+    final features = ref.watch(appFeaturesProvider).valueOrNull;
+    final feedbackEnabled = features?.messFeedbackEnabled ?? true;
 
     return Scaffold(
       appBar: AppBar(
+        leading: const TenantBackButton(),
         title: const Text('Meals & Weekly Menu'),
         actions: [
           IconButton(
@@ -175,7 +208,7 @@ class _TenantMealsScreenState extends ConsumerState<TenantMealsScreen> {
           padding: const EdgeInsets.all(16),
           children: [
             if (_error != null) ...[
-              ErrorBanner(message: _error!),
+              ErrorBanner(message: _error!, onRetry: _load),
               const SizedBox(height: 12),
             ],
             // 7-day date selector bar
@@ -189,19 +222,67 @@ class _TenantMealsScreenState extends ConsumerState<TenantMealsScreen> {
                   final d = DateTime.now().add(Duration(days: i));
                   final isSelected = _selectedDayOffset == i;
                   final isToday = i == 0;
-                  final label = isToday ? 'Today' : DateFormat('E, d').format(d);
-                  return ChoiceChip(
-                    avatar: isToday
-                        ? const Icon(Icons.today, size: 16)
-                        : null,
-                    label: Text(
-                      label,
-                      style: TextStyle(
-                        fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
+                  final dayName = isToday ? 'Today' : DateFormat('E').format(d);
+                  final dayNumber = DateFormat('d').format(d);
+                  final fg = isSelected
+                      ? AppTheme.onBrand
+                      : Theme.of(context).colorScheme.onSurface;
+                  return Material(
+                    color: isSelected
+                        ? AppTheme.brand
+                        : Theme.of(context).colorScheme.surface,
+                    borderRadius: BorderRadius.circular(12),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(12),
+                      onTap: () {
+                        setState(() => _selectedDayOffset = i);
+                        context.go(
+                            i == 0 ? '/tenant/meals' : '/tenant/meals?day=$i');
+                      },
+                      child: Container(
+                        width: 64,
+                        height: 48,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: isSelected
+                                ? AppTheme.brand
+                                : Theme.of(context).colorScheme.outlineVariant,
+                          ),
+                        ),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Text(
+                              dayName,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: fg,
+                                fontSize: 12,
+                                fontWeight: isSelected
+                                    ? FontWeight.w800
+                                    : FontWeight.w700,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              dayNumber,
+                              maxLines: 1,
+                              style: TextStyle(
+                                color: isSelected
+                                    ? fg.withValues(alpha: 0.86)
+                                    : Theme.of(context)
+                                        .colorScheme
+                                        .onSurfaceVariant,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
-                    selected: isSelected,
-                    onSelected: (_) => setState(() => _selectedDayOffset = i),
                   );
                 },
               ),
@@ -221,13 +302,14 @@ class _TenantMealsScreenState extends ConsumerState<TenantMealsScreen> {
                             fontWeight: FontWeight.w800,
                           ),
                     ),
-                    const SizedBox(height: 2),
+                    SizedBox(height: 2),
                     Text(
                       _selectedDayOffset == 0
-                          ? DateFormat('EEEE, d MMMM yyyy').format(DateTime.now())
-                          : 'Weekly rotating menu schedule',
-                      style: const TextStyle(
-                        color: AppTheme.muted,
+                          ? DateFormat('EEEE, d MMMM yyyy')
+                              .format(DateTime.now())
+                          : 'Menu for this day',
+                      style: TextStyle(
+                        color: AppTheme.mutedFor(context),
                         fontSize: 13,
                         fontWeight: FontWeight.w600,
                       ),
@@ -239,20 +321,24 @@ class _TenantMealsScreenState extends ConsumerState<TenantMealsScreen> {
             const SizedBox(height: 12),
             if (_loading)
               const SkeletonList(cardCount: 3, height: 95)
-            else if (meals == null)
+            else if (meals == null && _error == null)
               EmptyState(
                 message: _selectedDayOffset == 0
                     ? 'No menu published for today'
                     : 'No menu published for ${DateFormat('EEEE, d MMM').format(_selectedDate)}',
+                hint: 'The kitchen publishes the menu for each day. '
+                    'Nothing to do here.',
                 icon: Icons.restaurant_menu_outlined,
               )
-            else
+            else if (meals != null)
               ...['breakfast', 'lunch', 'snacks', 'dinner'].map((slot) {
                 final slotData = meals[slot];
                 // API shape: meals.<slot> is a List of {name, description?, category?}.
                 final List<String> itemsList = slotData is List
                     ? slotData
-                        .map((e) => e is Map ? (e['name']?.toString() ?? '') : e.toString())
+                        .map((e) => e is Map
+                            ? (e['name']?.toString() ?? '')
+                            : e.toString())
                         .where((e) => e.trim().isNotEmpty)
                         .toList()
                     : <String>[];
@@ -269,7 +355,10 @@ class _TenantMealsScreenState extends ConsumerState<TenantMealsScreen> {
                             Container(
                               padding: const EdgeInsets.all(8),
                               decoration: BoxDecoration(
-                                color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.1),
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .primary
+                                    .withValues(alpha: 0.1),
                                 borderRadius: BorderRadius.circular(10),
                               ),
                               child: Icon(
@@ -290,12 +379,12 @@ class _TenantMealsScreenState extends ConsumerState<TenantMealsScreen> {
                             ),
                           ],
                         ),
-                        const SizedBox(height: 10),
+                        SizedBox(height: 10),
                         if (itemsList.isEmpty)
-                          const Text(
+                          Text(
                             'Menu items to be announced',
                             style: TextStyle(
-                              color: AppTheme.muted,
+                              color: AppTheme.mutedFor(context),
                               fontSize: 13,
                               fontStyle: FontStyle.italic,
                             ),
@@ -306,9 +395,13 @@ class _TenantMealsScreenState extends ConsumerState<TenantMealsScreen> {
                             runSpacing: 6,
                             children: itemsList.map((item) {
                               return Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 10, vertical: 5),
                                 decoration: BoxDecoration(
-                                  color: Theme.of(context).colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .surfaceContainerHighest
+                                      .withValues(alpha: 0.4),
                                   borderRadius: BorderRadius.circular(8),
                                 ),
                                 child: Text(
@@ -328,9 +421,10 @@ class _TenantMealsScreenState extends ConsumerState<TenantMealsScreen> {
               }),
             const SizedBox(height: 16),
             if (_selectedDayOffset == 0) ...[
-              if (_featureDisabled)
+              if (_featureDisabled || !feedbackEnabled)
                 const FeatureDisabledWidget(
-                  message: 'Meal feedback is not enabled. Contact your PG manager.',
+                  message:
+                      'Meal feedback is not enabled. Menus remain available when the mess service is enabled.',
                 )
               else ...[
                 Card(
@@ -341,22 +435,24 @@ class _TenantMealsScreenState extends ConsumerState<TenantMealsScreen> {
                       children: [
                         const Text(
                           'Submit today\'s feedback',
-                          style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+                          style: TextStyle(
+                              fontWeight: FontWeight.w800, fontSize: 16),
                         ),
                         const SizedBox(height: 12),
                         DropdownButtonFormField<String>(
                           initialValue: _mealType,
                           decoration: const InputDecoration(labelText: 'Meal'),
-                          items: const ['breakfast', 'lunch', 'dinner']
-                              .map(
-                                (m) => DropdownMenuItem(
-                                  value: m,
-                                  child: Text(
-                                    m[0].toUpperCase() + m.substring(1),
-                                  ),
-                                ),
-                              )
-                              .toList(),
+                          items:
+                              const ['breakfast', 'lunch', 'snacks', 'dinner']
+                                  .map(
+                                    (m) => DropdownMenuItem(
+                                      value: m,
+                                      child: Text(
+                                        m[0].toUpperCase() + m.substring(1),
+                                      ),
+                                    ),
+                                  )
+                                  .toList(),
                           onChanged: (v) =>
                               setState(() => _mealType = v ?? 'lunch'),
                         ),
@@ -377,7 +473,8 @@ class _TenantMealsScreenState extends ConsumerState<TenantMealsScreen> {
                             'service'
                           ].map((cat) {
                             return FilterChip(
-                              label: Text(cat[0].toUpperCase() + cat.substring(1)),
+                              label:
+                                  Text(cat[0].toUpperCase() + cat.substring(1)),
                               selected: _selectedCategories.contains(cat),
                               onSelected: (selected) {
                                 setState(() {
@@ -395,8 +492,11 @@ class _TenantMealsScreenState extends ConsumerState<TenantMealsScreen> {
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            const Text('Rating:', style: TextStyle(fontWeight: FontWeight.w600)),
-                            Text('$_rating / 5 stars', style: const TextStyle(fontWeight: FontWeight.w800)),
+                            const Text('Rating:',
+                                style: TextStyle(fontWeight: FontWeight.w600)),
+                            Text('$_rating / 5 stars',
+                                style: const TextStyle(
+                                    fontWeight: FontWeight.w800)),
                           ],
                         ),
                         Slider(
@@ -411,19 +511,36 @@ class _TenantMealsScreenState extends ConsumerState<TenantMealsScreen> {
                           controller: _comment,
                           decoration: const InputDecoration(
                             labelText: 'Comment (optional)',
-                            hintText: 'Share any details about quality or taste...',
+                            hintText:
+                                'Share any details about quality or taste...',
                           ),
                         ),
                         const SizedBox(height: 14),
                         FilledButton(
-                          onPressed: _submitFeedback,
-                          child: const Text('Submit feedback'),
+                          onPressed:
+                              _submittingFeedback ? null : _submitFeedback,
+                          child: _submittingFeedback
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : const Text('Submit feedback'),
                         ),
                       ],
                     ),
                   ),
                 ),
                 const SizedBox(height: 16),
+                if (_feedbackError != null) ...[
+                  ErrorBanner(
+                    message: _feedbackError!,
+                    onRetry: _loadFeedbackHistory,
+                  ),
+                  const SizedBox(height: 8),
+                ],
                 Text(
                   'My feedback history',
                   style: Theme.of(context)
@@ -433,17 +550,20 @@ class _TenantMealsScreenState extends ConsumerState<TenantMealsScreen> {
                 ),
                 const SizedBox(height: 8),
                 if (_feedbackHistory.isEmpty)
-                  const EmptyState(message: 'No feedback submitted yet')
+                  const EmptyState(
+                    message: 'No feedback submitted yet',
+                    hint: 'Rate the meal above to send feedback to the '
+                        'kitchen.',
+                  )
                 else
                   ..._feedbackHistory.map((f) {
                     final mealType = f['mealType']?.toString() ?? '--';
                     final mealTitle =
                         mealType == '--' ? mealType : _mealLabel(mealType);
                     return ListCard(
-                      title: '${f['date']?.toString() ?? '--'} - $mealTitle',
+                      title: '${formatDate(f['date'])} · $mealTitle',
                       subtitle:
                           'Rating: ${f['rating']}/5${f['comment'] != null && f['comment'].toString().isNotEmpty ? ' - ${f['comment']}' : ''}',
-                      trailing: StatusChip(label: '${f['rating']}/5'),
                     );
                   }),
               ],
@@ -453,14 +573,15 @@ class _TenantMealsScreenState extends ConsumerState<TenantMealsScreen> {
                   padding: const EdgeInsets.all(16),
                   child: Row(
                     children: [
-                      const Icon(Icons.schedule, color: AppTheme.muted, size: 20),
-                      const SizedBox(width: 12),
+                      Icon(Icons.schedule,
+                          color: AppTheme.mutedFor(context), size: 20),
+                      SizedBox(width: 12),
                       Expanded(
                         child: Text(
                           'Feedback opens on ${DateFormat('EEEE').format(_selectedDate)}. Switch back to "Today" to rate today\'s meals.',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 13,
-                            color: AppTheme.muted,
+                            color: AppTheme.mutedFor(context),
                             fontWeight: FontWeight.w600,
                           ),
                         ),
@@ -476,4 +597,3 @@ class _TenantMealsScreenState extends ConsumerState<TenantMealsScreen> {
     );
   }
 }
-

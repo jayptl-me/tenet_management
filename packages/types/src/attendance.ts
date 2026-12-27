@@ -3,6 +3,17 @@ export type AttendanceStatus = 'present' | 'absent' | 'on_leave' | 'not_returned
 
 export type AttendanceMethod = 'manual' | 'qr' | 'app';
 
+export type AttendanceVerificationStatus =
+  'not_required' | 'pending_review' | 'verified' | 'rejected';
+
+export interface IAttendanceLocationProof {
+  distanceMeters?: number;
+  accuracyMeters?: number;
+  insideGeofence?: boolean;
+  isMocked?: boolean;
+  capturedAt?: string;
+}
+
 export type LeaveStatus = 'pending' | 'approved' | 'rejected' | 'cancelled';
 
 export interface IAttendanceRecord {
@@ -15,6 +26,11 @@ export interface IAttendanceRecord {
   method: AttendanceMethod;
   recordedBy?: string;
   notes?: string;
+  verificationStatus?: AttendanceVerificationStatus;
+  verificationNotes?: string;
+  verifiedAt?: string | null;
+  locationProof?: IAttendanceLocationProof;
+  checkOutLocationProof?: IAttendanceLocationProof;
   createdAt: string;
 }
 
@@ -24,6 +40,7 @@ export interface IAttendanceSummary {
   absent: number;
   onLeave: number;
   notReturned: number;
+  pendingReview?: number;
 }
 
 export interface IAttendanceTodayResponse {
@@ -37,6 +54,7 @@ export interface IAttendanceDayCounts {
   absent: number;
   on_leave: number;
   not_returned: number;
+  pending_review?: number;
   total: number;
 }
 

@@ -25,6 +25,7 @@ import noticeRoutes from '../routes/notices.js';
 import visitorRoutes from '../routes/visitors.js';
 import tenantRoutes from '../routes/tenants.js';
 import complaintRoutes from '../routes/complaints.js';
+import appConfigRoutes from '../routes/appConfig.js';
 
 type Json = Record<string, unknown>;
 type AnyDoc = Record<string, unknown>;
@@ -58,6 +59,7 @@ function buildApp() {
   api.route('/visitors', visitorRoutes);
   api.route('/tenants', tenantRoutes);
   api.route('/complaints', complaintRoutes);
+  api.route('/app-config', appConfigRoutes);
   app.route('/', api);
   return app;
 }
@@ -84,6 +86,7 @@ async function ensureAppConfig() {
       guardianPortalEnabled: true,
       attendanceEnabled: true,
       laundryEnabled: true,
+      messEnabled: true,
       messFeedbackEnabled: true,
     },
   });
@@ -153,6 +156,97 @@ describe('P1 lifecycle integrity (shipped routes)', () => {
     expect(seededTypes).not.toContain('bed');
   });
 
+  it('AMEN-1: referenced amenity deletion and per-floor flips are rejected; archive is preserved', async () => {
+    const { token } = await makeAdminToken();
+    const floorRes = await jsonReq('POST', '/api/v1/floors', token, {
+      floorNumber: 910 + (Date.now() % 30),
+      label: `Amenity Guard ${Date.now()}`,
+      totalRooms: 2,
+    });
+    expect(floorRes.status).toBe(201);
+
+    const configRes = await jsonReq('GET', '/api/v1/app-config', token);
+    expect(configRes.status).toBe(200);
+    const config = configRes.body.data as {
+      amenityDefinitions: Array<Record<string, unknown> & { key: string }>;
+    };
+    const wifi = config.amenityDefinitions.find((d) => d.key === 'wifi');
+    expect(wifi).toBeTruthy();
+
+    const withoutWifi = config.amenityDefinitions.filter((d) => d.key !== 'wifi');
+    const deleteRes = await jsonReq('PUT', '/api/v1/app-config', token, {
+      amenityDefinitions: withoutWifi,
+    });
+    expect(deleteRes.status).toBe(409);
+    expect((deleteRes.body.error as { code?: string })?.code).toBe('AMENITY_IN_USE');
+
+    const flipped = config.amenityDefinitions.map((d) =>
+      d.key === 'wifi' ? { ...d, isPerFloor: false } : d,
+    );
+    const flipRes = await jsonReq('PUT', '/api/v1/app-config', token, {
+      amenityDefinitions: flipped,
+    });
+    expect(flipRes.status).toBe(409);
+
+    const archived = config.amenityDefinitions.map((d) =>
+      d.key === 'wifi' ? { ...d, isArchived: true } : d,
+    );
+    const archiveRes = await jsonReq('PUT', '/api/v1/app-config', token, {
+      amenityDefinitions: archived,
+    });
+    expect(archiveRes.status).toBe(200);
+    const saved = (
+      archiveRes.body.data as { amenityDefinitions: Array<{ key: string; isArchived?: boolean }> }
+    ).amenityDefinitions;
+    expect(saved.find((d) => d.key === 'wifi')?.isArchived).toBe(true);
+  });
+
+  it('AMEN-2: unused amenity definitions may be deleted; archived floor amenities are not newly seeded', async () => {
+    const { token } = await makeAdminToken();
+    const configRes = await jsonReq('GET', '/api/v1/app-config', token);
+    const config = configRes.body.data as {
+      amenityDefinitions: Array<Record<string, unknown> & { key: string }>;
+    };
+
+    const custom = {
+      key: 'test_unused_amenity',
+      label: 'Unused Test Amenity',
+      icon: 'wrench',
+      category: 'other',
+      showAsStatusLabel: false,
+      isPerFloor: true,
+      isArchived: false,
+    };
+    const addRes = await jsonReq('PUT', '/api/v1/app-config', token, {
+      amenityDefinitions: [...config.amenityDefinitions, custom],
+    });
+    expect(addRes.status).toBe(200);
+
+    const deleteRes = await jsonReq('PUT', '/api/v1/app-config', token, {
+      amenityDefinitions: config.amenityDefinitions,
+    });
+    expect(deleteRes.status).toBe(200);
+
+    const archivedWifi = config.amenityDefinitions.map((d) =>
+      d.key === 'wifi' ? { ...d, isArchived: true } : d,
+    );
+    const archiveRes = await jsonReq('PUT', '/api/v1/app-config', token, {
+      amenityDefinitions: archivedWifi,
+    });
+    expect(archiveRes.status).toBe(200);
+
+    const floorRes = await jsonReq('POST', '/api/v1/floors', token, {
+      floorNumber: 940 + (Date.now() % 30),
+      label: `Archive Seed ${Date.now()}`,
+      totalRooms: 2,
+    });
+    expect(floorRes.status).toBe(201);
+    const floor = floorRes.body.data as { id?: string; _id?: string };
+    const floorId = String(floor.id ?? floor._id);
+    const statuses = await ServiceStatus.find({ floorId } as Record<string, unknown>).lean();
+    expect(statuses.map((s) => s.serviceType)).not.toContain('wifi');
+  });
+
   it('SV-1: services POST rejects room-only amenity keys (isPerFloor=false)', async () => {
     const { token, admin } = await makeAdminToken();
     const floor = await floorCreate({
@@ -191,6 +285,51 @@ describe('P1 lifecycle integrity (shipped routes)', () => {
       });
       expect(retry.status).toBe(201);
     }
+  });
+
+  it('SV-2: service complaint counts exclude archived complaints', async () => {
+    const { token, admin } = await makeAdminToken();
+    const floor = await floorCreate({
+      floorNumber: 850 + (Date.now() % 40),
+      label: `SV Count ${Date.now()}`,
+      totalRooms: 1,
+    });
+    const room = await roomCreate({
+      roomNumber: `SV${String(Date.now()).slice(-5)}`,
+      floorId: floor._id,
+      sharingType: 2,
+      monthlyRent: 8000,
+      beds: Room.generateBeds(2),
+      isActive: true,
+    });
+    await ServiceStatus.create({
+      floorId: floor._id,
+      serviceType: 'wifi',
+      status: 'operational',
+      lastUpdatedBy: admin._id,
+    });
+    const complaintBase = {
+      tenantId: new mongoose.Types.ObjectId(),
+      roomId: room._id,
+      category: 'wifi',
+      title: 'Wi-Fi drops at night',
+      description: 'The wireless connection drops every few minutes.',
+      priority: 'medium',
+      status: 'open',
+    };
+    await complaintCreate(complaintBase);
+    await complaintCreate({
+      ...complaintBase,
+      title: 'Archived Wi-Fi drops at night',
+      archivedAt: new Date(),
+    });
+
+    const res = await jsonReq('GET', `/api/v1/services?floorId=${String(floor._id)}`, token);
+    expect(res.status).toBe(200);
+    const rows =
+      (res.body.data as Array<{ serviceType?: string; openComplaintCount?: number }>) ?? [];
+    const wifi = rows.find((row) => row.serviceType === 'wifi');
+    expect(wifi?.openComplaintCount).toBe(1);
   });
 
   it('N1/N2: tenant notice feed includes floor and room targeted notices', async () => {
@@ -357,7 +496,7 @@ describe('P1 lifecycle integrity (shipped routes)', () => {
     expect(cancelArrived.status).toBe(409);
   });
 
-  it('P1-T2/P1-G1: tenant DELETE deactivates linked guardian User accounts', async () => {
+  it('P1-T2/P1-G1: tenant DELETE archives linked guardians and deactivates guardian users', async () => {
     const { token } = await makeAdminToken();
     const floor = await floorCreate({
       floorNumber: 940 + (Date.now() % 15),
@@ -423,12 +562,13 @@ describe('P1 lifecycle integrity (shipped routes)', () => {
     const guardianDoc = await Guardian.findOne({
       tenantId: tenant._id,
     } as Record<string, unknown>).lean();
-    expect(guardianDoc).toBeNull();
+    expect(guardianDoc).toBeTruthy();
+    expect(guardianDoc?.isActive).toBe(false);
 
     const gUserAfter = await User.findById(gUser._id).lean();
     expect(gUserAfter).toBeTruthy();
     expect(gUserAfter?.isActive).toBe(false);
-    expect(String(gUserAfter?.email ?? '')).toMatch(/^deleted-guardian:/);
+    expect(String(gUserAfter?.email ?? '')).toBe(String(gUser.email));
   });
 
   it('CMP-authz: tenant cannot GET another tenant complaint by id', async () => {
@@ -508,6 +648,9 @@ describe('P1 lifecycle integrity (shipped routes)', () => {
   });
 
   it('P1-T1: unique active bed index rejects second active tenant on same bed', async () => {
+    // Mongoose starts automatic index creation asynchronously. A parallel
+    // suite can otherwise reach this insert before the unique index exists.
+    await Tenant.ensureIndexes();
     const floor = await floorCreate({
       floorNumber: 980 + (Date.now() % 10),
       label: `Bed Floor ${Date.now()}`,

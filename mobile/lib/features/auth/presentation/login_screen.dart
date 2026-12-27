@@ -1,11 +1,14 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/models/user.dart';
 import '../../../core/config/env.dart';
 import '../../../core/network/api_exception.dart';
+import '../../../core/utils/user_error_message.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../shared/widgets/portal_widgets.dart';
 import '../providers/auth_provider.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
@@ -73,9 +76,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       builder: (ctx) {
         return StatefulBuilder(
           builder: (ctx, setSheetState) {
-            final bottom = MediaQuery.viewInsetsOf(ctx).bottom;
-            return Padding(
-              padding: EdgeInsets.fromLTRB(24, 8, 24, 24 + bottom),
+            return PortalSheetBody(
+              horizontal: 24,
+              bottomGap: 24,
               child: Form(
                 key: formKey,
                 child: Column(
@@ -88,11 +91,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             fontWeight: FontWeight.w800,
                           ),
                     ),
-                    const SizedBox(height: 8),
+                    SizedBox(height: 8),
                     Text(
                       'Enter your account email. If an account exists, we will send a reset link.',
                       style: Theme.of(ctx).textTheme.bodyMedium?.copyWith(
-                            color: AppTheme.muted,
+                            color: AppTheme.mutedFor(context),
                           ),
                     ),
                     const SizedBox(height: 16),
@@ -160,14 +163,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                   localError = null;
                                 });
                                 try {
-                                  await ref
+                                  final message = await ref
                                       .read(authRepositoryProvider)
                                       .forgotPassword(email: emailCtrl.text);
                                   if (!ctx.mounted) return;
                                   setSheetState(() {
                                     sending = false;
-                                    successMessage =
-                                        'If an account exists with this email, a password reset link has been sent.';
+                                    successMessage = message;
                                   });
                                 } on ApiException catch (e) {
                                   setSheetState(() {
@@ -177,9 +179,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                 } catch (e) {
                                   setSheetState(() {
                                     sending = false;
-                                    localError = e
-                                        .toString()
-                                        .replaceFirst('Exception: ', '');
+                                    localError = userErrorMessage(e);
                                   });
                                 }
                               },
@@ -232,12 +232,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           fontWeight: FontWeight.w800,
                         ),
                   ),
-                  const SizedBox(height: 8),
+                  SizedBox(height: 8),
                   Text(
                     'Tenant · Guardian · Visitor portals',
                     textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          color: AppTheme.muted,
+                          color: AppTheme.mutedFor(context),
                           fontWeight: FontWeight.w600,
                         ),
                   ),
@@ -267,7 +267,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       prefixIcon: Icon(Icons.email_outlined),
                     ),
                     validator: (v) {
-                      if (v == null || v.trim().isEmpty) return 'Email required';
+                      if (v == null || v.trim().isEmpty) {
+                        return 'Email required';
+                      }
                       if (!v.contains('@')) return 'Enter a valid email';
                       return null;
                     },
@@ -314,47 +316,49 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         : const Text('Sign in'),
                   ),
                   const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: _submitting
-                              ? null
-                              : () => _fillDemo(
-                                  'rahul@example.com',
-                                ),
-                          icon: const Icon(Icons.person_outline, size: 16),
-                          label: const Text('Demo tenant'),
+                  if (kDebugMode) ...[
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: _submitting
+                                ? null
+                                : () => _fillDemo(
+                                      'rahul@example.com',
+                                    ),
+                            icon: const Icon(Icons.person_outline, size: 16),
+                            label: const Text('Demo tenant'),
+                          ),
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: _submitting
-                              ? null
-                              : () => _fillDemo(
-                                  'rajesh.sharma@example.com',
-                                ),
-                          icon: const Icon(Icons.family_restroom, size: 16),
-                          label: const Text('Demo guardian'),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: _submitting
+                                ? null
+                                : () => _fillDemo(
+                                      'rajesh.sharma@example.com',
+                                    ),
+                            icon: const Icon(Icons.family_restroom, size: 16),
+                            label: const Text('Demo guardian'),
+                          ),
                         ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Demo accounts are seeded via: bun run seed:sample',
-                    textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: AppTheme.mutedSoft,
-                        ),
-                  ),
-                  const SizedBox(height: 16),
+                      ],
+                    ),
+                    SizedBox(height: 8),
+                    Text(
+                      'Demo accounts are seeded via: bun run seed:sample',
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            color: AppTheme.mutedFor(context),
+                          ),
+                    ),
+                    SizedBox(height: 16),
+                  ],
                   Text(
                     'Admins use the web admin panel. This app is for residents and guardians.',
                     textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: AppTheme.mutedSoft,
+                          color: AppTheme.mutedFor(context),
                         ),
                   ),
                 ],

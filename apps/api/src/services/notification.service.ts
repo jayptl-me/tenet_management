@@ -5,7 +5,7 @@ import { User, type IUserDocument } from '../models/user.js';
 import { Tenant } from '../models/tenant.js';
 import { Room } from '../models/room.js';
 import { publishToNtfy, buildClickUrl } from '../lib/ntfy.js';
-import { broadcast } from '../lib/eventBus.js';
+import { broadcast, broadcastBatch } from '../lib/eventBus.js';
 import { broadcastBadgesUpdate } from '../lib/broadcast-badges.js';
 import { logger } from '../lib/logger.js';
 import type { INotificationType, SSEMessage, INotificationCreate } from '@pg/types';
@@ -17,9 +17,16 @@ const UserModel = User as any;
 const TenantModel = Tenant as any;
 const RoomModel = Room as any;
 
-interface CreateNotificationOptions extends INotificationCreate {
+export interface CreateNotificationOptions extends INotificationCreate {
   senderId?: string;
+  /**
+   * Opt-in for individual targets only: allow delivery to accounts that were
+   * just deactivated (for example, checkout confirmation notifications).
+   */
+  includeInactive?: boolean;
 }
+
+const NOTIFICATION_BATCH_CHUNK = 500;
 
 export type ListNotificationOptions = {
   type?: INotificationType;
@@ -40,6 +47,7 @@ export type ListNotificationOptions = {
 async function resolveTargetUsers(
   targetType: string,
   targetIds: string[],
+  includeInactive = false,
 ): Promise<IUserDocument[]> {
   switch (targetType) {
     case 'all': {
@@ -47,9 +55,11 @@ async function resolveTargetUsers(
       return UserModel.find({ isActive: true, role: 'tenant' }).select('_id +ntfyTopic').exec();
     }
     case 'individual': {
-      return UserModel.find({ _id: { $in: targetIds }, isActive: true })
-        .select('_id +ntfyTopic')
-        .exec();
+      const filter: Record<string, any> = { _id: { $in: targetIds } };
+      if (!includeInactive) {
+        filter.isActive = true;
+      }
+      return UserModel.find(filter).select('_id +ntfyTopic').exec();
     }
     case 'floor': {
       const rooms = await RoomModel.find({ floorId: { $in: targetIds } })
@@ -84,9 +94,18 @@ async function resolveTargetUsers(
 export async function createNotification(
   options: CreateNotificationOptions,
 ): Promise<INotificationDocument> {
-  const { targetType, targetIds = [], title, body, type, data = {}, sendPush = true } = options;
+  const {
+    targetType,
+    targetIds = [],
+    title,
+    body,
+    type,
+    data = {},
+    sendPush = true,
+    includeInactive = false,
+  } = options;
 
-  const targetUsers = await resolveTargetUsers(targetType, targetIds);
+  const targetUsers = await resolveTargetUsers(targetType, targetIds, includeInactive);
   const recipientIds = targetUsers.map((u) => u._id);
 
   const doc = await NotifModel.create({
@@ -112,7 +131,10 @@ export async function createNotification(
     for (const user of targetUsers) {
       const topic = user.ntfyTopic;
       if (topic) {
-        publishToNtfy({
+        // A push is a side effect of the write, never part of it: it is not awaited
+        // (a request never waits on ntfy.sh) and the transport gives up inside its
+        // own bound. The SSE broadcast below is what the app actually shows.
+        void publishToNtfy({
           topic,
           title,
           message: body,
@@ -156,11 +178,184 @@ export async function createNotification(
 }
 
 /**
+ * Batch-create notifications in bulk: resolves all unique individual recipient
+ * users in one chunked query, inserts notification rows with insertMany,
+ * dispatches ntfy pushes and SSE events per item, and refreshes admin sidebar
+ * badges once at the end.
+ */
+export async function createNotificationsBatch(
+  items: CreateNotificationOptions[],
+): Promise<INotificationDocument[]> {
+  if (items.length === 0) return [];
+
+  // Resolve all unique individual recipient users in chunked queries.
+  const individualUserIdSet = new Set<string>();
+  for (const item of items) {
+    if (item.targetType === 'individual') {
+      for (const rawId of item.targetIds ?? []) {
+        const trimmed = String(rawId ?? '').trim();
+        if (trimmed && mongoose.isValidObjectId(trimmed)) {
+          individualUserIdSet.add(trimmed);
+        }
+      }
+    }
+  }
+
+  const userById = new Map<string, IUserDocument>();
+  const uniqueUserIds = Array.from(individualUserIdSet);
+  for (let i = 0; i < uniqueUserIds.length; i += NOTIFICATION_BATCH_CHUNK) {
+    const chunk = uniqueUserIds.slice(i, i + NOTIFICATION_BATCH_CHUNK);
+    const users: IUserDocument[] = await UserModel.find({
+      _id: { $in: chunk },
+      isActive: true,
+    })
+      .select('_id +ntfyTopic')
+      .exec();
+    for (const user of users) {
+      userById.set(String(user._id), user);
+    }
+  }
+
+  const now = new Date();
+  const resolvedEntries: Array<{
+    options: CreateNotificationOptions;
+    targetUsers: IUserDocument[];
+    recipientIds: unknown[];
+    docPayload: Record<string, unknown>;
+  }> = [];
+
+  for (const options of items) {
+    const { targetType, targetIds = [], title, body, type, data = {} } = options;
+    let targetUsers: IUserDocument[];
+
+    if (targetType === 'individual') {
+      const seen = new Set<string>();
+      targetUsers = [];
+      for (const rawId of targetIds) {
+        const key = String(rawId ?? '').trim();
+        if (!key || seen.has(key)) continue;
+        seen.add(key);
+        const user = userById.get(key);
+        if (user) targetUsers.push(user);
+      }
+    } else {
+      targetUsers = await resolveTargetUsers(targetType, targetIds);
+    }
+
+    const recipientIds = targetUsers.map((u) => u._id);
+    resolvedEntries.push({
+      options,
+      targetUsers,
+      recipientIds,
+      docPayload: {
+        targetType,
+        targetIds,
+        title,
+        body,
+        type,
+        data: new Map(Object.entries(data)),
+        recipientUserIds: recipientIds,
+        unreadBy: recipientIds,
+        sentAt: now,
+      },
+    });
+  }
+
+  const insertedDocs: INotificationDocument[] = [];
+  for (let i = 0; i < resolvedEntries.length; i += NOTIFICATION_BATCH_CHUNK) {
+    const chunkPayloads = resolvedEntries
+      .slice(i, i + NOTIFICATION_BATCH_CHUNK)
+      .map((entry) => entry.docPayload);
+    const docs: INotificationDocument[] = await NotifModel.insertMany(chunkPayloads);
+    insertedDocs.push(...docs);
+  }
+
+  logger.info(
+    { count: insertedDocs.length, uniqueRecipients: userById.size },
+    'Notifications batch created',
+  );
+
+  const clickUrl = buildClickUrl('/notifications');
+  const broadcastTimestamp = new Date().toISOString();
+  const sseMessages: SSEMessage[] = [];
+
+  for (let i = 0; i < insertedDocs.length; i++) {
+    const doc = insertedDocs[i];
+    const entry = resolvedEntries[i];
+    if (!doc || !entry) continue;
+
+    const {
+      targetType,
+      targetIds = [],
+      title,
+      body,
+      type,
+      data = {},
+      sendPush = true,
+    } = entry.options;
+
+    if (sendPush) {
+      for (const user of entry.targetUsers) {
+        const topic = user.ntfyTopic;
+        if (topic) {
+          void publishToNtfy({
+            topic,
+            title,
+            message: body,
+            priority: type === 'emergency' ? 5 : 3,
+            click: clickUrl,
+            tags:
+              type === 'emergency'
+                ? 'rotating_light'
+                : type === 'payment_verified'
+                  ? 'white_check_mark'
+                  : 'bell',
+          }).catch((err) => {
+            logger.error({ err, userId: String(user._id) }, 'ntfy push failed');
+          });
+        }
+      }
+    }
+
+    const sseMessage: SSEMessage = {
+      event: 'notification_created',
+      data: {
+        id: String(doc._id),
+        targetType,
+        targetIds,
+        title,
+        body,
+        type,
+        data,
+        recipientUserIds: entry.recipientIds.map(String),
+        unreadBy: entry.recipientIds.map(String),
+        sentAt: doc.sentAt.toISOString(),
+        createdAt: doc.createdAt.toISOString(),
+      },
+      timestamp: broadcastTimestamp,
+    };
+
+    sseMessages.push(sseMessage);
+  }
+
+  // One batched fanout persist for the whole batch (not one write per row).
+  broadcastBatch(sseMessages);
+
+  // Refresh admin sidebar badges once for the entire batch.
+  if (insertedDocs.length > 0) {
+    void broadcastBadgesUpdate();
+  }
+
+  return insertedDocs;
+}
+
+/**
  * Get unread notification count for a specific user.
  */
 export async function getUnreadCount(userId: string): Promise<number> {
   return NotifModel.countDocuments({
     unreadBy: new mongoose.Types.ObjectId(userId),
+    isArchived: { $ne: true },
   });
 }
 
@@ -198,21 +393,32 @@ export async function markAllAsRead(userId: string): Promise<{ modifiedCount: nu
 }
 
 /**
- * Delete a single notification by ID (admin only).
+ * Archive a single notification by ID (admin only). The record stays readable
+ * by id for audit, but leaves every inbox and unread count.
  */
-export async function deleteNotification(
+export async function archiveNotification(
   notificationId: string,
-): Promise<{ deletedCount: number }> {
-  const result = await NotifModel.deleteOne({ _id: notificationId });
-  if (result.deletedCount > 0) {
+  archivedBy: string,
+  reason?: string,
+): Promise<{ found: boolean; alreadyArchived: boolean; archiveReason?: string }> {
+  const doc = await NotifModel.findById(notificationId);
+  if (!doc) return { found: false, alreadyArchived: false };
+  const alreadyArchived = doc.isArchived === true;
+  if (!alreadyArchived) {
+    doc.isArchived = true;
+    doc.archivedAt = new Date();
+    doc.archivedBy = new mongoose.Types.ObjectId(archivedBy);
+    doc.archiveReason = reason?.slice(0, 500) || 'Archived by admin';
+    await doc.save();
     void broadcastBadgesUpdate();
   }
-  return { deletedCount: result.deletedCount };
+  return { found: true, alreadyArchived, archiveReason: doc.archiveReason };
 }
 
 export function serializeNotification(
   doc: INotificationDocument,
   viewerUserId?: string,
+  viewerRole?: string,
 ): Record<string, unknown> {
   const plain =
     typeof (doc as any).toJSON === 'function'
@@ -231,9 +437,15 @@ export function serializeNotification(
   const result: Record<string, unknown> = {
     ...plain,
     id: String(plain.id ?? plain._id ?? ''),
-    unreadBy,
-    recipientUserIds,
   };
+
+  if (viewerRole === 'admin') {
+    result.unreadBy = unreadBy;
+    result.recipientUserIds = recipientUserIds;
+  } else {
+    delete result.unreadBy;
+    delete result.recipientUserIds;
+  }
 
   // F2: derive isRead for the requesting user from unreadBy membership
   if (viewerUserId) {
@@ -257,7 +469,7 @@ export async function listNotifications(
   options?: ListNotificationOptions,
 ): Promise<{ notifications: Record<string, unknown>[]; total: number }> {
   const objectId = new mongoose.Types.ObjectId(userId);
-  const filter: Record<string, any> = {};
+  const filter: Record<string, any> = { isArchived: { $ne: true }, archivedAt: null };
 
   const wantUnreadOnly =
     options?.status === 'unread' || (options?.unreadOnly === true && options?.status !== 'all');
@@ -285,7 +497,7 @@ export async function listNotifications(
     .exec();
 
   const notifications = results.map((doc: INotificationDocument) =>
-    serializeNotification(doc, userId),
+    serializeNotification(doc, userId, role),
   );
 
   return { notifications, total };

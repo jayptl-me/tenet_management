@@ -1,15 +1,17 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../shared/widgets/portal_widgets.dart';
 import 'home_screen.dart';
+import '../../../core/utils/user_error_message.dart';
 
 class TenantInvoicesScreen extends ConsumerStatefulWidget {
   const TenantInvoicesScreen({super.key});
 
   @override
-  ConsumerState<TenantInvoicesScreen> createState() => _TenantInvoicesScreenState();
+  ConsumerState<TenantInvoicesScreen> createState() =>
+      _TenantInvoicesScreenState();
 }
 
 class _TenantInvoicesScreenState extends ConsumerState<TenantInvoicesScreen> {
@@ -39,17 +41,10 @@ class _TenantInvoicesScreenState extends ConsumerState<TenantInvoicesScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString().replaceFirst('Exception: ', '');
+        _error = userErrorMessage(e);
         _loading = false;
       });
     }
-  }
-
-  double _remaining(Map<String, dynamic> inv) {
-    final total = (inv['totalAmount'] as num?)?.toDouble() ?? 0;
-    final paid = (inv['paidAmount'] as num?)?.toDouble() ?? 0;
-    final balance = (inv['balance'] as num?)?.toDouble();
-    return balance ?? (total - paid);
   }
 
   @override
@@ -66,55 +61,68 @@ class _TenantInvoicesScreenState extends ConsumerState<TenantInvoicesScreen> {
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            if (_error != null) ErrorBanner(message: _error!),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  for (final s in [
-                    '',
-                    'draft',
-                    'sent',
-                    'partial',
-                    'paid',
-                    'overdue',
-                    'cancelled'
-                  ])
-                    Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: ChoiceChip(
-                        label: Text(s.isEmpty ? 'All' : s.replaceAll('_', ' ')),
-                        selected: _statusFilter == s,
-                        onSelected: (_) =>
-                            setState(() => _statusFilter = s),
-                      ),
-                    ),
-                ],
-              ),
+            if (_error != null) ...[
+              ErrorBanner(message: _error!, onRetry: _load),
+              const SizedBox(height: 12),
+            ],
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final s in [
+                  '',
+                  'sent',
+                  'partial',
+                  'paid',
+                  'overdue',
+                  'cancelled'
+                ])
+                  ChoiceChip(
+                    label: Text(s.isEmpty ? 'All' : humanStatusLabel(s)),
+                    selected: _statusFilter == s,
+                    onSelected: (_) => setState(() => _statusFilter = s),
+                  ),
+              ],
             ),
             const SizedBox(height: 12),
             if (_loading)
               const SkeletonList(count: 5)
-            else if (visible.isEmpty)
-              const EmptyState(message: 'No invoices found')
-                  else
-                    ...visible.map(
-                      (inv) {
-                        final id = inv['_id']?.toString() ?? inv['id']?.toString() ?? '';
-                        final due = _remaining(inv);
-                        return ListCard(
-                          title: inv['invoiceNumber']?.toString() ?? 'Invoice',
-                          subtitle:
-                              '${inv['month'] ?? ''} · ${formatMoney(inv['totalAmount'] as num?)}${due > 0.001 ? ' · due ${formatMoney(due)}' : ' · settled'}',
-                          trailing: StatusChip(label: inv['status']?.toString() ?? '--'),
-                          onTap: id.isNotEmpty
-                              ? () => context.go('/tenant/invoices/$id')
-                              : null,
-                        );
-                      },
-                    ),
-                ],
+            else if (visible.isEmpty && _error == null)
+              EmptyState(
+                message: 'No invoices found',
+                hint: _statusFilter.isEmpty
+                    ? 'Nothing is billed to you yet. Your outstanding bill and '
+                        'balance are on the dues screen.'
+                    : 'No invoice matches this filter.',
+                actionLabel: _statusFilter.isEmpty
+                    ? 'View the bill'
+                    : 'Show all invoices',
+                onAction: () {
+                  if (_statusFilter.isNotEmpty) {
+                    setState(() => _statusFilter = '');
+                  } else {
+                    context.go('/tenant/dues');
+                  }
+                },
+              )
+            else
+              ...visible.map(
+                (inv) {
+                  final id =
+                      inv['_id']?.toString() ?? inv['id']?.toString() ?? '';
+                  return ListCard(
+                    title: inv['invoiceNumber']?.toString() ?? 'Invoice',
+                    subtitle: invoiceMoneyLine(inv),
+                    trailing:
+                        StatusChip(label: inv['status']?.toString() ?? '--'),
+                    onTap: id.isNotEmpty
+                        ? () => context.go('/tenant/invoices/$id')
+                        : null,
+                  );
+                },
               ),
+          ],
+        ),
       ),
     );
   }

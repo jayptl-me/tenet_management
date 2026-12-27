@@ -7,6 +7,7 @@ import { staggerContainer } from '@/lib/animations';
 import { Input } from './Input';
 import { Button } from './Button';
 import { Select } from './Select';
+import { CheckboxBox } from './Checkbox';
 import { ShimmerBlock } from '@/components/ui/Skeleton';
 
 // ── Types ──────────────────────────────────────────────
@@ -37,6 +38,8 @@ export interface DataTableProps<T> {
   onSearchChange?: (value: string) => void;
   pagination?: DataTablePagination;
   emptyState?: React.ReactNode;
+  readFailed?: boolean;
+  onRetry?: () => void;
   onRowClick?: (row: T) => void;
   className?: string;
   animate?: boolean;
@@ -59,7 +62,7 @@ function SkeletonRow({ columns }: { columns: number }) {
   return (
     <tr>
       {Array.from({ length: columns }).map((_, j) => (
-        <td key={j} className="border-b border-b-[color:var(--border-color)] px-4 py-3">
+        <td key={j} className="border-b border-b-(--border-color) px-4 py-3">
           <ShimmerBlock className="h-4 w-3/4" />
         </td>
       ))}
@@ -71,7 +74,7 @@ function SkeletonRow({ columns }: { columns: number }) {
 
 function MobileCardSkeleton() {
   return (
-    <div className="rounded-[var(--radius-lg)] border border-[color:var(--border-color)] bg-[color:var(--color-card-bg)] p-4 shadow-[var(--shadow-xs)]">
+    <div className="rounded-[var(--radius-lg)] border border-(--border-color) bg-(--color-card-bg) p-4 shadow-[var(--shadow-xs)]">
       <ShimmerBlock className="mb-2 h-4 w-3/4" />
       <ShimmerBlock className="h-3 w-1/2" />
     </div>
@@ -91,6 +94,8 @@ export function DataTable<T>({
   onSearchChange,
   pagination,
   emptyState,
+  readFailed = false,
+  onRetry,
   onRowClick,
   className,
   animate = true,
@@ -128,6 +133,32 @@ export function DataTable<T>({
 
   const clearSelection = () => onSelectionChange?.(new Set<string>());
 
+  if (!isLoading && readFailed) {
+    return (
+      <div
+        className="rounded-[var(--radius-xl)] border border-(--border-color) bg-(--color-card-bg) px-6 py-10 text-center shadow-[var(--shadow-sm)]"
+        role="alert"
+      >
+        <p className="text-15 font-semibold text-(--color-text-primary)">
+          The list could not be read
+        </p>
+        <p className="text-13 mt-1 text-(--color-text-muted)">
+          No rows are shown because the read did not complete.
+        </p>
+        {onRetry && (
+          <Button className="mt-4" onClick={onRetry}>
+            Try again
+          </Button>
+        )}
+      </div>
+    );
+  }
+
+  // A null empty state means the caller has already explained the failure
+  // above the list. Drawing a framed header and an empty 200px body underneath
+  // would present a failed read as an empty ledger.
+  if (!isLoading && data.length === 0 && emptyState === null) return null;
+
   const tableContent = (
     <>
       {/* Toolbar / search */}
@@ -135,7 +166,7 @@ export function DataTable<T>({
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           {searchable && onSearchChange && (
             <div className="relative max-w-sm sm:w-72">
-              <Search className="absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[color:var(--color-text-muted)]" />
+              <Search className="absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-(--color-text-muted)" />
               <Input
                 placeholder={searchPlaceholder}
                 aria-label={searchPlaceholder}
@@ -152,18 +183,18 @@ export function DataTable<T>({
       {/* Bulk action bar */}
       {selectable && selection.size > 0 && (
         <div
-          className="flex flex-wrap items-center gap-3 rounded-[var(--radius-lg)] border border-[color:var(--color-brand-200)] bg-[color:var(--color-brand-50)] px-4 py-2.5"
+          className="flex flex-wrap items-center gap-3 rounded-[var(--radius-lg)] border border-(--color-brand-200) bg-(--color-brand-50) px-4 py-2.5"
           role="region"
           aria-label="Bulk actions"
         >
-          <span className="text-[13px] font-bold text-[color:var(--color-brand-800)] tabular-nums">
+          <span className="text-13 font-bold text-(--color-brand-800) tabular-nums">
             {selection.size} selected
           </span>
           <div className="flex flex-wrap items-center gap-2">{bulkActions}</div>
           <button
             type="button"
             onClick={clearSelection}
-            className="ml-auto inline-flex items-center gap-1 text-xs font-semibold text-[color:var(--color-brand-700)] hover:underline"
+            className="ml-auto inline-flex items-center gap-1 text-xs font-semibold text-(--color-brand-700) hover:underline"
           >
             <X className="h-3.5 w-3.5" />
             Clear selection
@@ -177,13 +208,11 @@ export function DataTable<T>({
           {isLoading ? (
             Array.from({ length: 3 }).map((_, i) => <MobileCardSkeleton key={`mobile-skel-${i}`} />)
           ) : data.length === 0 ? (
-            <div className="rounded-[var(--radius-xl)] border border-[color:var(--border-color)] bg-[color:var(--color-card-bg)] px-6 py-12 text-center shadow-[var(--shadow-sm)]">
+            <div className="rounded-[var(--radius-xl)] border border-(--border-color) bg-(--color-card-bg) px-6 py-12 text-center shadow-[var(--shadow-sm)]">
               {emptyState ?? (
                 <div className="flex flex-col items-center gap-2">
-                  <p className="text-[15px] font-semibold text-[color:var(--color-text-muted)]">
-                    No data found
-                  </p>
-                  <p className="text-[13px] text-[color:var(--color-text-muted)]">
+                  <p className="text-15 font-semibold text-(--color-text-muted)">No data found</p>
+                  <p className="text-13 text-(--color-text-muted)">
                     Try adjusting your search or filters
                   </p>
                 </div>
@@ -195,9 +224,9 @@ export function DataTable<T>({
                 key={keyExtractor(row)}
                 onClick={onRowClick ? () => onRowClick(row) : undefined}
                 className={clsx(
-                  'rounded-lg border border-[color:var(--border-color)] bg-[color:var(--color-card-bg)] p-4 shadow-[var(--shadow-xs)] transition-all duration-[var(--transition-duration)]',
+                  'rounded-lg border border-(--border-color) bg-(--color-card-bg) p-4 shadow-[var(--shadow-xs)] transition-all duration-[var(--transition-duration)]',
                   onRowClick &&
-                    'cursor-pointer hover:border-[color:var(--color-brand-200)] hover:shadow-[var(--shadow-sm)] active:scale-[var(--active-press-scale)]',
+                    'cursor-pointer hover:border-(--color-brand-200) hover:shadow-[var(--shadow-sm)] active:scale-[var(--active-press-scale)]',
                 )}
               >
                 {mobileCardRenderer(row)}
@@ -210,32 +239,31 @@ export function DataTable<T>({
       {/* Desktop Table (hidden on mobile when card view is active) */}
       <div
         className={clsx(
-          'overflow-x-auto rounded-[var(--radius-xl)] border border-[color:var(--border-color)] bg-[color:var(--color-card-bg)] shadow-[var(--shadow-card)]',
+          'overflow-x-auto rounded-[var(--radius-xl)] border border-(--border-color) bg-(--color-card-bg) shadow-[var(--shadow-card)]',
           mobileCardRenderer && 'hidden md:block',
         )}
       >
-        <table className="w-full border-collapse bg-[color:var(--color-card-bg)]">
+        <table className="w-full min-w-180 border-collapse bg-(--color-card-bg)">
           <thead className="sticky top-0 z-10">
-            <tr className="bg-[color:var(--color-field-bg)]">
+            <tr className="bg-(--color-field-bg)">
               {selectable && (
-                <th className="w-10 border-b border-b-[color:var(--border-color)] px-4 py-3">
-                  <input
-                    type="checkbox"
-                    checked={allPageSelected}
-                    ref={(el) => {
-                      if (el) el.indeterminate = somePageSelected;
-                    }}
-                    onChange={togglePage}
-                    className="h-4 w-4 cursor-pointer accent-[color:var(--color-brand-500)]"
-                    aria-label="Select all rows on this page"
-                  />
+                <th scope="col" className="w-10 border-b border-b-(--border-color) px-4 py-3">
+                  <label className="inline-flex cursor-pointer">
+                    <CheckboxBox
+                      checked={allPageSelected}
+                      indeterminate={somePageSelected}
+                      onChange={togglePage}
+                      aria-label="Select all rows on this page"
+                    />
+                  </label>
                 </th>
               )}
               {columns.map((col, i) => (
                 <th
                   key={i}
+                  scope="col"
                   className={clsx(
-                    'border-b border-b-[color:var(--border-color)] px-4 py-3 text-left text-[11px] font-bold tracking-wider text-[color:var(--color-text-muted)] uppercase',
+                    'text-11 border-b border-b-(--border-color) px-4 py-3 text-left font-bold tracking-wider text-(--color-text-muted) uppercase',
                     col.className,
                   )}
                 >
@@ -255,12 +283,14 @@ export function DataTable<T>({
                   colSpan={columns.length + (selectable ? 1 : 0)}
                   className="px-4 py-16 text-center"
                 >
-                  {emptyState ?? (
+                  {emptyState !== undefined ? (
+                    emptyState
+                  ) : (
                     <div className="flex flex-col items-center gap-2">
-                      <p className="text-[15px] font-semibold text-[color:var(--color-text-muted)]">
+                      <p className="text-15 font-semibold text-(--color-text-muted)">
                         No data found
                       </p>
-                      <p className="text-[13px] text-[color:var(--color-text-muted)]">
+                      <p className="text-13 text-(--color-text-muted)">
                         Try adjusting your search or filters
                       </p>
                     </div>
@@ -276,29 +306,29 @@ export function DataTable<T>({
                     key={rowKey}
                     onClick={onRowClick ? () => onRowClick(row) : undefined}
                     className={clsx(
-                      'border-b border-b-[color:var(--border-color)] transition-colors duration-[var(--transition-duration)] last:border-b-0',
+                      'border-b border-b-(--border-color) transition-colors duration-[var(--transition-duration)] last:border-b-0',
                       isSelected
-                        ? 'bg-[color:var(--color-brand-50)]'
-                        : 'bg-[color:var(--color-card-bg)] hover:bg-[color:var(--color-field-bg-hover)]',
+                        ? 'bg-(--color-brand-50)'
+                        : 'bg-(--color-card-bg) hover:bg-(--color-field-bg-hover)',
                       onRowClick && 'cursor-pointer',
                     )}
                   >
                     {selectable && (
                       <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
-                        <input
-                          type="checkbox"
-                          checked={isSelected}
-                          onChange={() => toggleRow(rowKey)}
-                          className="h-4 w-4 cursor-pointer accent-[color:var(--color-brand-500)]"
-                          aria-label={`Select row ${rowKey}`}
-                        />
+                        <label className="inline-flex cursor-pointer">
+                          <CheckboxBox
+                            checked={isSelected}
+                            onChange={() => toggleRow(rowKey)}
+                            aria-label={`Select row ${rowKey}`}
+                          />
+                        </label>
                       </td>
                     )}
                     {columns.map((col, colIdx) => (
                       <td
                         key={colIdx}
                         className={clsx(
-                          'px-4 py-3 text-[13px] font-medium text-[color:var(--color-text-primary)]',
+                          'text-13 px-4 py-3 font-medium text-(--color-text-primary)',
                           col.className,
                         )}
                       >
@@ -319,20 +349,18 @@ export function DataTable<T>({
       {pagination && pages > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-2">
-            <span className="text-[13px] font-medium text-[color:var(--color-text-muted)]">
-              Rows per page:
-            </span>
+            <span className="text-13 font-medium text-(--color-text-muted)">Rows per page:</span>
             <Select
               options={PER_PAGE_OPTIONS.map((n) => ({ value: String(n), label: String(n) }))}
               value={String(pagination.perPage)}
               aria-label="Rows per page"
               onChange={(e) => pagination.onPerPageChange(Number(e.target.value))}
-              className="min-h-8 w-[4.5rem] py-1 text-[13px] font-semibold"
+              className="text-13 min-h-8 w-18 py-1 font-semibold"
             />
           </div>
 
           <div className="flex items-center gap-3">
-            <span className="text-[13px] font-medium text-[color:var(--color-text-muted)]">
+            <span className="text-13 font-medium text-(--color-text-muted)">
               Page {pagination.page} of {pages} ({pagination.total} total)
             </span>
             <div className="flex gap-1">

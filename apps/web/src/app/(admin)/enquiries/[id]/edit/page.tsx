@@ -3,12 +3,17 @@
 import { useState, useEffect } from 'react';
 import { useRouter, useParams } from 'next/navigation';
 import { useForm, useWatch, Controller } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
+import { zodResolver } from '@/lib/zodResolver';
 import { z } from 'zod';
 import { Phone, Mail, UserRound, ArrowRight } from 'lucide-react';
 import { api } from '@/lib/api';
 import { parseApiError } from '@/lib/errorParser';
-import { normalizeInPhone, isValidInPhone } from '@/lib/phone';
+import {
+  normalizePhone,
+  isValidPhone,
+  getRegionalPhonePlaceholder,
+  getRegionalPhoneError,
+} from '@/lib/phone';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { Textarea } from '@/components/ui/Textarea';
@@ -22,7 +27,7 @@ const schema = z.object({
   phone: z
     .string()
     .min(10, 'Phone is required')
-    .refine((v) => isValidInPhone(v), 'Must be a valid Indian mobile (+91...)'),
+    .refine((v) => isValidPhone(v), getRegionalPhoneError()),
   email: z.string().email('Invalid email').optional().or(z.literal('')),
   preferredSharing: z.enum(['2', '3', '4', 'single']),
   message: z.string().max(1000).optional(),
@@ -63,6 +68,7 @@ export default function EditEnquiryPage() {
   const [submitError, setSubmitError] = useState('');
   const [originalStatus, setOriginalStatus] = useState('');
   const [hasTenant, setHasTenant] = useState(false);
+  const [storedSource, setStoredSource] = useState('');
 
   const {
     register,
@@ -93,6 +99,7 @@ export default function EditEnquiryPage() {
         const d = res.data;
         setOriginalStatus(d.status ?? 'new');
         setHasTenant(Boolean(d.convertedTenantId));
+        setStoredSource(d.source ?? '');
         reset({
           name: d.name ?? '',
           phone: d.phone ?? '',
@@ -125,11 +132,13 @@ export default function EditEnquiryPage() {
         .put(`enquiries/${id}`, {
           json: {
             name: data.name.trim(),
-            phone: normalizeInPhone(data.phone),
+            phone: normalizePhone(data.phone),
             email: data.email || undefined,
             preferredSharing: data.preferredSharing,
             message: data.message,
-            source: data.source,
+            ...(sourceOptions.some((option) => option.value === storedSource)
+              ? { source: data.source }
+              : {}),
             status: data.status,
             notes: data.notes,
           },
@@ -171,7 +180,7 @@ export default function EditEnquiryPage() {
       backHref="/enquiries"
       error={submitError}
       isLoading={isLoading}
-      maxWidth="3xl"
+      maxWidth="form"
     >
       <FormCard
         onSubmit={handleSubmit(onSubmit)}
@@ -196,7 +205,7 @@ export default function EditEnquiryPage() {
             />
             <Input
               label="Phone number"
-              placeholder="+919876543210"
+              placeholder={getRegionalPhonePlaceholder()}
               inputMode="tel"
               error={err.phone?.message}
               leftIcon={<Phone className="h-4 w-4" />}
@@ -212,19 +221,31 @@ export default function EditEnquiryPage() {
               autoComplete="email"
               {...register('email')}
             />
-            <Controller
-              name="source"
-              control={control}
-              render={({ field }) => (
-                <Select
-                  label="Source"
-                  options={sourceOptions}
-                  value={field.value ?? ''}
-                  onChange={field.onChange}
-                  error={err.source?.message}
-                />
-              )}
-            />
+            {sourceOptions.some((option) => option.value === storedSource) ? (
+              <Controller
+                name="source"
+                control={control}
+                render={({ field }) => (
+                  <Select
+                    label="Source"
+                    options={sourceOptions}
+                    value={field.value ?? ''}
+                    onChange={field.onChange}
+                    error={err.source?.message}
+                  />
+                )}
+              />
+            ) : (
+              <div className="flex flex-col gap-1.5">
+                <span className="text-sm font-semibold text-(--color-text-primary)">Source</span>
+                <div className="rounded-(--radius-md) border border-(--border-color) bg-(--color-field-bg) px-3 py-2.5 text-sm font-semibold text-(--color-text-primary)">
+                  {storedSource || 'Stored source'}
+                </div>
+                <p className="text-xs text-(--color-text-muted)">
+                  This stored source is not a current choice, so saving leaves it unchanged.
+                </p>
+              </div>
+            )}
             <Controller
               name="preferredSharing"
               control={control}

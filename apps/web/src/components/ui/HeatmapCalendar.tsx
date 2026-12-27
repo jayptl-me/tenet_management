@@ -1,8 +1,11 @@
 'use client';
 
+import { getActiveRegionalProfile } from '@/lib/regional';
 import { useMemo, useState } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { clsx } from 'clsx';
 import { chartTooltipClass, heatmapLevel, heatmapRamp, type HeatmapScale } from '@/lib/chart-theme';
+import { transitions } from '@/lib/motion-timing';
 
 export interface HeatmapCalendarProps {
   data: Record<string, number>;
@@ -40,6 +43,7 @@ export function HeatmapCalendar({
     x: number;
     y: number;
   } | null>(null);
+  const prefersReducedMotion = useReducedMotion();
 
   const colors = useMemo(() => heatmapRamp(colorScale, customColors), [colorScale, customColors]);
 
@@ -69,7 +73,7 @@ export function HeatmapCalendar({
     for (let d = 1; d <= daysInMonth; d++) {
       const dateObj = new Date(year, month, d);
       const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-      const formattedDate = dateObj.toLocaleDateString('en-IN', {
+      const formattedDate = dateObj.toLocaleDateString(getActiveRegionalProfile().locale, {
         weekday: 'short',
         month: 'short',
         day: 'numeric',
@@ -111,17 +115,17 @@ export function HeatmapCalendar({
       aria-label={`Incident Heatmap for ${monthLabel}. ${totalActivity} total incidents.`}
     >
       {/* ── Top Header Bar ───────────────────────────────── */}
-      <div className="flex items-center justify-between border-b border-[color:var(--border-color)]/60 pb-2.5">
+      <div className="flex items-center justify-between border-b border-(--border-color)/60 pb-2.5">
         <div className="flex items-center gap-2">
-          <span className="font-display text-[14px] font-bold tracking-tight text-[color:var(--color-text-primary)]">
+          <span className="font-display text-14 font-bold tracking-tight text-(--color-text-primary)">
             {monthLabel}
           </span>
         </div>
-        <div className="flex items-center gap-1.5 rounded-full bg-[color:var(--color-surface-100)] px-2.5 py-0.5 text-[11px] font-semibold text-[color:var(--color-text-secondary)]">
-          <span className="font-bold text-[color:var(--color-text-primary)] tabular-nums">
+        <div className="text-11 flex items-center gap-1.5 rounded-full bg-(--color-surface-100) px-2.5 py-0.5 font-semibold text-(--color-text-secondary)">
+          <span className="font-bold text-(--color-text-primary) tabular-nums">
             {totalActivity}
           </span>
-          <span className="font-normal text-[color:var(--color-text-muted)]">
+          <span className="font-normal text-(--color-text-muted)">
             {totalActivity === 1 ? 'incident' : 'incidents'}
           </span>
         </div>
@@ -129,126 +133,115 @@ export function HeatmapCalendar({
 
       {/* ── Calendar Matrix ──────────────────────────────── */}
       <div className="flex justify-center">
-        <div className="flex items-start gap-2.5">
-          {/* Day of Week Axis */}
-          <div className="flex flex-col gap-1.5 pt-0.5 text-[10px] font-semibold text-[color:var(--color-text-muted)]">
-            {DAY_LABELS.map((label, idx) => (
-              <span
-                key={label}
+        <div className="grid grid-cols-7 gap-1.5">
+          {DAY_LABELS.map((label) => (
+            <span
+              key={label}
+              className="text-10 flex h-5 items-center justify-center font-semibold text-(--color-text-muted)"
+            >
+              {label}
+            </span>
+          ))}
+          {weeks.flat().map((cell, cellIdx) => {
+            if (!cell.inMonth) {
+              return (
+                <div
+                  key={`pad-${cellIdx}`}
+                  className="h-6 w-6 rounded-xs bg-transparent opacity-0"
+                  aria-hidden="true"
+                />
+              );
+            }
+
+            const level = heatmapLevel(cell.count, computedMax);
+            const isClickable = Boolean(onDayClick && cell.count > 0);
+            const fillColor = colors[level] ?? colors[0];
+            const isEmpty = cell.count === 0;
+
+            return (
+              <button
+                key={cell.date}
+                type="button"
+                disabled={!isClickable}
+                onClick={() => onDayClick?.(cell.date, cell.count)}
+                onMouseEnter={(e) => {
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  const containerRect = e.currentTarget
+                    .closest('[role="region"]')
+                    ?.getBoundingClientRect();
+                  if (!containerRect) return;
+
+                  setActiveTooltip({
+                    date: cell.date,
+                    formattedDate: cell.formattedDate,
+                    count: cell.count,
+                    x: rect.left - containerRect.left + rect.width / 2,
+                    y: rect.top - containerRect.top,
+                  });
+                }}
+                onMouseLeave={() => setActiveTooltip(null)}
                 className={clsx(
-                  'flex h-6 items-center justify-end pr-1 text-[10px]',
-                  idx === 1 || idx === 3 || idx === 5 ? 'invisible' : '',
+                  'text-10 relative flex h-6 w-6 items-center justify-center rounded-xs font-semibold transition-all duration-150',
+                  isEmpty
+                    ? 'cursor-default border border-(--border-color)/80 bg-(--color-surface-100) text-(--color-text-muted)'
+                    : clsx(
+                        colorScale === 'danger'
+                          ? 'text-(--color-on-danger)'
+                          : 'text-(--color-on-brand)',
+                        'cursor-pointer shadow-[var(--shadow-xs)] hover:scale-110 hover:shadow-[var(--shadow-sm)] focus:ring-2 focus:ring-(--color-brand-400) focus:outline-none',
+                      ),
                 )}
-                aria-hidden="true"
+                style={{ backgroundColor: fillColor }}
+                aria-label={`${cell.formattedDate}: ${cell.count} incidents`}
               >
-                {label}
-              </span>
-            ))}
-          </div>
-
-          {/* Week Columns */}
-          <div className="flex items-center gap-1.5">
-            {weeks.map((week, weekIdx) => (
-              <div key={`week-${weekIdx}`} className="flex flex-col gap-1.5">
-                {week.map((cell, dayIdx) => {
-                  if (!cell.inMonth) {
-                    return (
-                      <div
-                        key={`pad-${weekIdx}-${dayIdx}`}
-                        className="h-6 w-6 rounded-[4px] bg-transparent opacity-0"
-                        aria-hidden="true"
-                      />
-                    );
-                  }
-
-                  const level = heatmapLevel(cell.count, computedMax);
-                  const isClickable = Boolean(onDayClick && cell.count > 0);
-                  const fillColor = colors[level] ?? colors[0];
-                  const isEmpty = cell.count === 0;
-
-                  return (
-                    <button
-                      key={cell.date}
-                      type="button"
-                      disabled={!isClickable}
-                      onClick={() => onDayClick?.(cell.date, cell.count)}
-                      onMouseEnter={(e) => {
-                        const rect = e.currentTarget.getBoundingClientRect();
-                        const containerRect = e.currentTarget
-                          .closest('[role="region"]')
-                          ?.getBoundingClientRect();
-                        if (!containerRect) return;
-
-                        setActiveTooltip({
-                          date: cell.date,
-                          formattedDate: cell.formattedDate,
-                          count: cell.count,
-                          x: rect.left - containerRect.left + rect.width / 2,
-                          y: rect.top - containerRect.top,
-                        });
-                      }}
-                      onMouseLeave={() => setActiveTooltip(null)}
-                      className={clsx(
-                        'relative flex h-6 w-6 items-center justify-center rounded-[4px] text-[10px] font-semibold transition-all duration-150',
-                        isEmpty
-                          ? 'cursor-default border border-[color:var(--border-color)]/80 bg-[color:var(--color-surface-100)] text-[color:var(--color-text-muted)]'
-                          : clsx(
-                              colorScale === 'danger'
-                                ? 'text-[color:var(--color-on-danger)]'
-                                : 'text-[color:var(--color-on-brand)]',
-                              'cursor-pointer shadow-[var(--shadow-xs)] hover:scale-110 hover:shadow-[var(--shadow-sm)] focus:ring-2 focus:ring-[color:var(--color-brand-400)] focus:outline-none',
-                            ),
-                      )}
-                      style={{ backgroundColor: fillColor }}
-                      aria-label={`${cell.formattedDate}: ${cell.count} incidents`}
-                    >
-                      <span
-                        className={clsx(
-                          'text-[9px] tabular-nums',
-                          isEmpty ? 'opacity-40' : 'font-bold opacity-90',
-                        )}
-                      >
-                        {cell.day}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            ))}
-          </div>
+                <span
+                  className={clsx(
+                    'text-10 tabular-nums',
+                    isEmpty ? 'opacity-40' : 'font-bold opacity-90',
+                  )}
+                >
+                  {cell.day}
+                </span>
+              </button>
+            );
+          })}
         </div>
       </div>
 
       {/* ── Floating Tooltip ─────────────────────────────── */}
-      {activeTooltip && (
-        <div
-          className={clsx(
-            chartTooltipClass,
-            'pointer-events-none absolute z-30 -translate-x-1/2 -translate-y-full rounded-[var(--radius-md)] px-2.5 py-1.5 text-[11px] shadow-[var(--shadow-md)]',
-          )}
-          style={{
-            left: activeTooltip.x,
-            top: activeTooltip.y - 8,
-          }}
-          role="tooltip"
-        >
-          <p className="font-bold text-[color:var(--color-text-primary)]">
-            {activeTooltip.formattedDate}
-          </p>
-          <p className="text-[color:var(--color-text-secondary)]">
-            <span className="font-semibold text-[color:var(--color-danger-600)]">
-              {activeTooltip.count}
-            </span>{' '}
-            {activeTooltip.count === 1 ? 'incident filed' : 'incidents filed'}
-          </p>
-        </div>
-      )}
+      <AnimatePresence>
+        {activeTooltip && (
+          <motion.div
+            initial={{ opacity: prefersReducedMotion ? 1 : 0 }}
+            animate={{ opacity: 1 }}
+            exit={
+              prefersReducedMotion ? { opacity: 1 } : { opacity: 0, transition: transitions.leave }
+            }
+            transition={transitions.fade}
+            className={clsx(
+              chartTooltipClass,
+              'text-11 pointer-events-none absolute z-30 -translate-x-1/2 -translate-y-full rounded-[var(--radius-md)] px-2.5 py-1.5 shadow-[var(--shadow-md)]',
+            )}
+            style={{
+              left: activeTooltip.x,
+              top: activeTooltip.y - 8,
+            }}
+            role="tooltip"
+          >
+            <p className="font-bold text-(--color-text-primary)">{activeTooltip.formattedDate}</p>
+            <p className="text-(--color-text-secondary)">
+              <span className="font-semibold text-(--color-danger-600)">{activeTooltip.count}</span>{' '}
+              {activeTooltip.count === 1 ? 'incident filed' : 'incidents filed'}
+            </p>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* ── Bottom Legend ────────────────────────────────── */}
-      <div className="flex items-center justify-between pt-1 text-[11px] text-[color:var(--color-text-muted)]">
-        <span className="text-[10px]">Click active dates to filter</span>
+      <div className="text-11 flex items-center justify-between pt-1 text-(--color-text-muted)">
+        <span className="text-10">Click active dates to filter</span>
         <div className="flex items-center gap-1">
-          <span className="text-[10px]">0</span>
+          <span className="text-10">0</span>
           {colors.map((c, i) => (
             <span
               key={i}
@@ -257,7 +250,7 @@ export function HeatmapCalendar({
               aria-hidden="true"
             />
           ))}
-          <span className="text-[10px]">{computedMax}+</span>
+          <span className="text-10">{computedMax}+</span>
         </div>
       </div>
     </div>

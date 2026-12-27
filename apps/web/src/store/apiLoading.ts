@@ -18,7 +18,7 @@ let healthPollTimer: ReturnType<typeof setInterval> | null = null;
 let hasBeenWakingThisSession = false;
 
 /**
- * Check if the server is actually awake by hitting the health endpoint.
+ * Check if the office is actually awake by hitting the health endpoint.
  * Uses raw fetch (not the ky wrapper) to avoid triggering the request counter.
  */
 async function checkServerHealth(): Promise<boolean> {
@@ -96,7 +96,7 @@ export const useApiLoadingStore = create<ApiLoadingState>((set, get) => ({
     }),
 
   checkAndHandleSlowRequests: async () => {
-    // Only show the full cold-start overlay if the server is actually unhealthy
+    // Only show the full cold-start overlay if the office is actually unhealthy
     const isHealthy = await checkServerHealth();
     if (!isHealthy) {
       get().setServerWaking(true);

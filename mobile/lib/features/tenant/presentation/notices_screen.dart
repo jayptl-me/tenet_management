@@ -1,17 +1,20 @@
-import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../core/network/api_exception.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../shared/widgets/notice_detail_dialog.dart';
 import '../../shared/widgets/portal_widgets.dart';
 import 'home_screen.dart';
+import '../../../core/utils/user_error_message.dart';
 
 class TenantNoticesScreen extends ConsumerStatefulWidget {
   const TenantNoticesScreen({super.key});
 
   @override
-  ConsumerState<TenantNoticesScreen> createState() => _TenantNoticesScreenState();
+  ConsumerState<TenantNoticesScreen> createState() =>
+      _TenantNoticesScreenState();
 }
 
 class _TenantNoticesScreenState extends ConsumerState<TenantNoticesScreen> {
@@ -49,73 +52,19 @@ class _TenantNoticesScreenState extends ConsumerState<TenantNoticesScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString().replaceFirst('Exception: ', '');
+        _error = userErrorMessage(e);
         _loading = false;
       });
     }
   }
 
-  void _showNoticeDetail(BuildContext context, Map<String, dynamic> notice) {
-    final title = notice['title']?.toString() ?? 'Notice';
-    final body = notice['content']?.toString() ??
-        notice['body']?.toString() ??
-        'No content provided.';
-    final date = notice['createdAt'] != null
-        ? formatDate(notice['createdAt'])
-        : null;
-
-    showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(title, style: const TextStyle(fontWeight: FontWeight.w800)),
-        content: SingleChildScrollView(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (date != null) ...[
-                Text(
-                  'Posted: $date',
-                  style: const TextStyle(
-                    fontSize: 12,
-                    color: AppTheme.muted,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: 12),
-              ],
-              Text(
-                body,
-                style: const TextStyle(fontSize: 14, height: 1.4),
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton.icon(
-            icon: const Icon(Icons.copy, size: 16),
-            label: const Text('Copy'),
-            onPressed: () {
-              Clipboard.setData(ClipboardData(text: '$title\n\n$body'));
-              Navigator.pop(ctx);
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Notice copied to clipboard')),
-              );
-            },
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Close'),
-          ),
-        ],
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Notices')),
+      appBar: AppBar(
+        leading: const TenantBackButton(),
+        title: const Text('Notices'),
+      ),
       body: RefreshIndicator(
         onRefresh: _load,
         child: _loading
@@ -134,28 +83,69 @@ class _TenantNoticesScreenState extends ConsumerState<TenantNoticesScreen> {
                 : ListView(
                     padding: const EdgeInsets.all(16),
                     children: [
-                      if (_error != null) ErrorBanner(message: _error!),
-                      if (_rows.isEmpty)
-                        const EmptyState(message: 'No notices')
+                      if (_error != null) ...[
+                        ErrorBanner(message: _error!, onRetry: _load),
+                        const SizedBox(height: 12),
+                      ],
+                      if (_rows.isEmpty && _error == null)
+                        EmptyState(
+                          message: 'No notices',
+                          hint: 'The manager has not posted a notice yet. '
+                              'Nothing to do here.',
+                          actionLabel: 'Back to the feed',
+                          onAction: () => context.go('/tenant'),
+                        )
                       else
                         ..._rows.map(
-                          (n) => ListCard(
-                            title: n['title']?.toString() ?? 'Notice',
-                            subtitle: n['content']?.toString() ??
-                                n['body']?.toString(),
-                            trailing: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                if (n['pinned'] == true)
-                                  const Padding(
-                                    padding: EdgeInsets.only(right: 4),
-                                    child: StatusChip(label: 'Pinned'),
-                                  ),
-                                const Icon(Icons.chevron_right, size: 20),
-                              ],
-                            ),
-                            onTap: () => _showNoticeDetail(context, n),
-                          ),
+                          (n) {
+                            final created = DateTime.tryParse(
+                              n['createdAt']?.toString() ?? '',
+                            );
+                            final posted =
+                                created == null ? null : formatDate(created);
+                            final isOlder = created != null &&
+                                DateTime.now().difference(created).inDays > 30;
+                            final body = n['content']?.toString() ??
+                                n['body']?.toString() ??
+                                '';
+                            return ListCard(
+                              title: n['title']?.toString() ?? 'Notice',
+                              subtitleWidget: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  if (posted != null)
+                                    Text(
+                                      isOlder
+                                          ? 'Posted $posted · older notice'
+                                          : 'Posted $posted',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w700,
+                                        color: AppTheme.mutedFor(context),
+                                      ),
+                                    ),
+                                  if (body.isNotEmpty)
+                                    Text(
+                                      body,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                ],
+                              ),
+                              trailing: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (n['pinned'] == true)
+                                    const Padding(
+                                      padding: EdgeInsets.only(right: 4),
+                                      child: StatusChip(label: 'Pinned'),
+                                    ),
+                                  const Icon(Icons.chevron_right, size: 20),
+                                ],
+                              ),
+                              onTap: () => showNoticeDetailDialog(context, n),
+                            );
+                          },
                         ),
                     ],
                   ),
