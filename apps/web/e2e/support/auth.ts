@@ -29,7 +29,7 @@ async function fulfillAuth(route: Route, data: unknown): Promise<void> {
   });
 }
 
-/** Answer the real auth endpoints with the envelopes returned by the API. */
+/** Answer auth and shell API requests with the envelopes the API returns. */
 export async function mockAdminApi(page: Page): Promise<void> {
   await page.route('**/api/v1/health', async (route) => {
     await route.fulfill({
@@ -38,6 +38,11 @@ export async function mockAdminApi(page: Page): Promise<void> {
       body: JSON.stringify({ status: 'ok', mongodb: 'connected' }),
     });
   });
+  await page.route('**/api/v1/app-config', async (route) => fulfillAuth(route, {}));
+  await page.route('**/dashboard/badges', async (route) =>
+    fulfillAuth(route, { unreadNotifications: 0, openComplaints: 0, pendingEnquiries: 0 }),
+  );
+  await page.route('**/api/v1/sse/**', (route) => route.abort());
   await page.route('**/auth/login', async (route) => {
     await fulfillAuth(route, { user: adminUser, accessToken, refreshToken });
   });
