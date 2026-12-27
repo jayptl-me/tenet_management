@@ -41,6 +41,7 @@ export default defineConfig({
     baseURL: process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000',
     trace: 'on-first-retry',
     screenshot: 'only-on-failure',
+    video: process.env.CI ? 'retain-on-failure' : 'off',
   },
   projects: BROWSER_PROJECTS.filter((project) => enabledBrowsers.has(project.name)),
   webServer: process.env.CI

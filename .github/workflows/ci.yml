@@ -2,9 +2,18 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, dj/features, 'agent/**']
   pull_request:
-    branches: [main]
+    branches: [main, dj/features]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push to the same branch stops the older run. main and dj/features always finish.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' && github.ref != 'refs/heads/dj/features' }}
 
 # Every job pins bun to the version in .bun-version, so a CI run and a local
 # run use the same runtime. The file is the single source of truth: change it
@@ -14,8 +23,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: oven-sh/setup-bun@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: .bun-version
       - run: bun install --frozen-lockfile
@@ -25,8 +34,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: oven-sh/setup-bun@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: .bun-version
       - run: bun install --frozen-lockfile
@@ -54,8 +63,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: oven-sh/setup-bun@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: .bun-version
       - run: bun install --frozen-lockfile
@@ -77,8 +86,8 @@ jobs:
         ports:
           - 27017:27017
     steps:
-      - uses: actions/checkout@v4
-      - uses: oven-sh/setup-bun@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: .bun-version
       - run: bun install --frozen-lockfile
@@ -101,8 +110,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: oven-sh/setup-bun@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: .bun-version
       - run: bun install --frozen-lockfile
@@ -112,8 +121,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: oven-sh/setup-bun@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: .bun-version
       - run: bun install --frozen-lockfile
@@ -123,8 +132,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: oven-sh/setup-bun@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: .bun-version
       - run: bun install --frozen-lockfile
@@ -138,6 +147,11 @@ jobs:
     needs: [build-web, build-api]
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      # Three machines side by side; one red part does not stop the others.
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
     env:
       # The admin bundle inlines the API origin at build time. The suite stubs
       # every API call, so this only has to be a stable URL.
@@ -146,8 +160,8 @@ jobs:
       # and will not ask for a browser that is not on the machine.
       PLAYWRIGHT_BROWSERS: chromium
     steps:
-      - uses: actions/checkout@v4
-      - uses: oven-sh/setup-bun@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: .bun-version
       - run: bun install --frozen-lockfile
@@ -163,7 +177,19 @@ jobs:
           fi
           echo "Admin build present (BUILD_ID $(cat apps/web/.next/BUILD_ID))."
       - name: Run the admin end-to-end suite
-        run: bun run test:e2e
+        working-directory: apps/web
+        run: bun run test:e2e --shard=${{ matrix.part }}/3
+      # Made-up data only: artifacts of a public repository can be read by everybody.
+      - name: Keep pictures, films and the report of a failed part
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: browser-tests-part-${{ matrix.part }}
+          path: |
+            apps/web/test-results
+            apps/web/playwright-report
+          retention-days: 5
+          if-no-files-found: ignore
 
   flutter-analyze:
     # The resident portal is a first-class surface. Nothing else in this
@@ -171,14 +197,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: oven-sh/setup-bun@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: .bun-version
       # Pinned to a stable release, never "latest", and kept on the same version
       # the build boxes run (3.50.1). It also satisfies the constraints in
       # mobile/pubspec.lock (flutter >= 3.47.0 for material_ui).
-      - uses: subosito/flutter-action@v2
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
         with:
           flutter-version: 3.50.1
           channel: stable
@@ -199,14 +225,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: oven-sh/setup-bun@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: .bun-version
       # Pinned to a stable release, never "latest", and kept on the same version
       # the build boxes run (3.50.1). It also satisfies the constraints in
       # mobile/pubspec.lock (flutter >= 3.47.0 for material_ui).
-      - uses: subosito/flutter-action@v2
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
         with:
           flutter-version: 3.50.1
           channel: stable
@@ -219,3 +245,25 @@ jobs:
       # resident portal unit or widget test fails.
       - name: Test the resident portal
         run: cd mobile && flutter test
+
+  report:
+    # One look says what is red. Runs always, also after a failure.
+    needs: [typecheck, lint, contracts, test-api, test-web, build-web, build-api, e2e, flutter-analyze, test-mobile]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Write the result on the page of this run
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          {
+            echo "## Tenet, commit ${GITHUB_SHA::8}"
+            echo
+            echo "| Check | Result |"
+            echo "|---|---|"
+            jq -r 'to_entries[] | "| \(.key) | \(if .value.result == "success" then "passed" elif .value.result == "failure" then "**failed**" else .value.result end) |"' <<< "$NEEDS"
+            echo
+            echo "Failed browser tests: pictures, films and traces are under Artifacts on this page, for 5 days."
+          } >> "$GITHUB_STEP_SUMMARY"
+          jq -e 'all(.[]; .result == "success")' <<< "$NEEDS" > /dev/null
