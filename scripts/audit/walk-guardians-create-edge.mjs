@@ -12,7 +12,10 @@ const textOf = (p) =>
     .catch(() => '');
 const { browser, page } = await adminPage();
 const stamp = Date.now();
-async function fill(email, phone = `+917${String(stamp).slice(-9)}`) {
+async function fill(
+  email,
+  phone = `+9100${'10'}${String(String(stamp).slice(-8)).slice(-6).padStart(6, '0')}`,
+) {
   await page.goto(`http://localhost:3000/guardians/new?tenantId=${TENANT}`, {
     waitUntil: 'domcontentloaded',
   });

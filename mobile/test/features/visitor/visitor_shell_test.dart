@@ -127,8 +127,8 @@ void main() {
           user: AppUser(
             id: 'u-1',
             name: 'Rahul Sharma',
-            email: 'rahul@pg.com',
-            phone: '+919876500001',
+            email: 'rahul@example.com',
+            phone: '+910000000012',
             role: AppRole.tenant,
             isActive: true,
             tenantId: 't-1',
@@ -152,8 +152,8 @@ void main() {
           user: AppUser(
             id: 'g-1',
             name: 'Rajesh Sharma',
-            email: 'guardian@pg.com',
-            phone: '+919876543211',
+            email: 'guardian@example.com',
+            phone: '+910000000003',
             role: AppRole.guardian,
             isActive: true,
           ),

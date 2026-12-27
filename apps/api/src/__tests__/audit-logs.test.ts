@@ -46,7 +46,9 @@ async function createAdminToken() {
   const admin = await new User({
     name: 'Audit Test Admin',
     email: `audit-admin-${Date.now()}-${Math.random().toString(36).slice(2)}@test.com`,
-    phone: `+9198${String(Math.floor(10000000 + Math.random() * 89999999))}`,
+    phone: `+9100${'10'}${String(String(Math.floor(10000000 + Math.random() * 89999999)))
+      .slice(-6)
+      .padStart(6, '0')}`,
     passwordHash: 'hashed-password',
     role: 'admin',
     status: 'active',

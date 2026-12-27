@@ -30,7 +30,7 @@ async function makeUser(password: string) {
   const user = await User.create({
     name: 'Password Test',
     email: `pw-${n}@example.com`,
-    phone: '+919999999999',
+    phone: '+910000000002',
     passwordHash: password,
     role: 'tenant',
   });

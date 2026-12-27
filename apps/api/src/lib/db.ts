@@ -260,8 +260,8 @@ export async function connectDatabase(): Promise<void> {
             state: 'Karnataka',
             pincode: '560001',
           },
-          phone: '+919876543210',
-          email: 'hello@sunrisepg.in',
+          phone: '+910000000001',
+          email: 'hello@example.com',
         });
       }
 

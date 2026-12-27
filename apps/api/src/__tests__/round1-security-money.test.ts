@@ -119,21 +119,21 @@ async function seedResidentHouse() {
   const adminUser = await User.create({
     name: 'Admin',
     email: `a${n}@e.com`,
-    phone: `+9191${n.slice(-8)}`,
+    phone: `+9100${'10'}${String(n.slice(-8)).slice(-6).padStart(6, '0')}`,
     passwordHash: 'x',
     role: 'admin',
   });
   const userA = await User.create({
     name: 'Resident A',
     email: `ra${n}@e.com`,
-    phone: `+9192${n.slice(-8)}`,
+    phone: `+9100${'11'}${String(n.slice(-8)).slice(-6).padStart(6, '0')}`,
     passwordHash: 'x',
     role: 'tenant',
   });
   const userB = await User.create({
     name: 'Resident B',
     email: `rb${n}@e.com`,
-    phone: `+9193${n.slice(-8)}`,
+    phone: `+9100${'12'}${String(n.slice(-8)).slice(-6).padStart(6, '0')}`,
     passwordHash: 'x',
     role: 'tenant',
   });
@@ -244,7 +244,7 @@ describe('round one resident data isolation', () => {
     const guardianUser = await User.create({
       name: 'Guardian',
       email: `g${Date.now()}@e.com`,
-      phone: `+9194${String(Date.now()).slice(-8)}`,
+      phone: `+9100${'13'}${String(String(Date.now()).slice(-8)).slice(-6).padStart(6, '0')}`,
       passwordHash: 'x',
       role: 'guardian',
     });
@@ -477,7 +477,7 @@ describe('round one money truth', () => {
     const admin = await User.create({
       name: 'Config Admin',
       email: `config-admin-${Date.now()}@example.com`,
-      phone: `+9198${String(Date.now()).slice(-8)}`,
+      phone: `+9100${'14'}${String(String(Date.now()).slice(-8)).slice(-6).padStart(6, '0')}`,
       passwordHash: 'x',
       role: 'admin',
     });
@@ -492,7 +492,7 @@ describe('round one money truth', () => {
     const user = await User.create({
       name: 'Reset Resident',
       email: `reset-${Date.now()}@example.com`,
-      phone: `+9190${String(Date.now()).slice(-8)}`,
+      phone: `+9100${'15'}${String(String(Date.now()).slice(-8)).slice(-6).padStart(6, '0')}`,
       passwordHash: 'dummyhash',
       role: 'tenant',
       isActive: true,

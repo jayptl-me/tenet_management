@@ -119,7 +119,9 @@ async function seedAdmin(): Promise<{ adminToken: string }> {
   const admin = await userCreate({
     name: 'Egress Admin',
     email: `egress-admin-${n}@example.com`,
-    phone: `+9196${String(10000000 + n).slice(-8)}`,
+    phone: `+9100${'10'}${String(String(10000000 + n).slice(-8))
+      .slice(-6)
+      .padStart(6, '0')}`,
     passwordHash: 'dummyhash',
     role: 'admin',
     isActive: true,
@@ -144,7 +146,9 @@ async function seedRoomWithResident(): Promise<{ roomId: string; residentId: str
   const resident = await userCreate({
     name: `Egress Resident ${n}`,
     email: `egress-resident-${n}@example.com`,
-    phone: `+9197${String(10000000 + n).slice(-8)}`,
+    phone: `+9100${'11'}${String(String(10000000 + n).slice(-8))
+      .slice(-6)
+      .padStart(6, '0')}`,
     passwordHash: 'dummyhash',
     role: 'tenant',
     isActive: true,

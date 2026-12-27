@@ -9,6 +9,10 @@ import { logger } from '../lib/logger.js';
 let resendClient: Resend | null = null;
 
 function getClient(): Resend | null {
+  if (env.DEMO_MODE) {
+    logger.warn('Demo mode — emails will not be sent');
+    return null;
+  }
   if (resendClient) return resendClient;
   if (!isServiceAvailable('resend')) {
     logger.warn('Resend not configured — emails will not be sent');

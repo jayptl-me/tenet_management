@@ -107,8 +107,8 @@ Widget _buildShellApp({
             user: AppUser(
               id: 'g-1',
               name: 'Rajesh Sharma',
-              email: 'guardian@pg.com',
-              phone: '+919876543211',
+              email: 'guardian@example.com',
+              phone: '+910000000003',
               role: AppRole.guardian,
               isActive: true,
             ),

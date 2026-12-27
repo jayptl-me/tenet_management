@@ -53,7 +53,7 @@ describe('Real-Time Server-Sent Events (SSE) Stream', () => {
     const user = await userCreate({
       name: `Test ${role}`,
       email: `${role}-${Date.now()}-${Math.random().toString(36).slice(2)}@test.com`,
-      phone: `+9198${String(Date.now()).slice(-8)}`,
+      phone: `+9100${'10'}${String(String(Date.now()).slice(-8)).slice(-6).padStart(6, '0')}`,
       passwordHash: 'hash123',
       role,
       isActive: true,

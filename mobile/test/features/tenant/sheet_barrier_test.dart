@@ -106,8 +106,8 @@ void main() {
                 user: AppUser(
                   id: 'u-1',
                   name: 'Test Tenant',
-                  email: 'tenant@pg.com',
-                  phone: '+919876543210',
+                  email: 'tenant@example.com',
+                  phone: '+910000000001',
                   role: AppRole.tenant,
                   isActive: true,
                   tenantId: 'tenant-100',

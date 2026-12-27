@@ -125,7 +125,7 @@ async function seedTenant(label: string, privacy?: Json): Promise<SeededTenant> 
   const user = await userCreate({
     name: `U4 ${label}`,
     email: `u4-${label}-${n}@example.com`,
-    phone: `+9198${n.slice(-8)}`,
+    phone: `+9100${'10'}${String(n.slice(-8)).slice(-6).padStart(6, '0')}`,
     passwordHash: 'x',
     role: 'tenant',
     isActive: true,
@@ -154,7 +154,7 @@ async function seedGuardianFor(ward: SeededTenant): Promise<string> {
   const guardianUser = await userCreate({
     name: 'U4 Guardian',
     email: `u4-guardian-${n}@example.com`,
-    phone: `+9196${n.slice(-8)}`,
+    phone: `+9100${'11'}${String(n.slice(-8)).slice(-6).padStart(6, '0')}`,
     passwordHash: 'x',
     role: 'guardian',
     isActive: true,
@@ -176,7 +176,7 @@ async function seedStrangerGuardianToken(): Promise<string> {
   const user = await userCreate({
     name: 'Stranger',
     email: `u4-stranger-${n}@example.com`,
-    phone: `+9195${n.slice(-8)}`,
+    phone: `+9100${'12'}${String(n.slice(-8)).slice(-6).padStart(6, '0')}`,
     passwordHash: 'x',
     role: 'guardian',
     isActive: true,
@@ -612,7 +612,7 @@ describe('Feature 1 U4 security lows (L-89)', () => {
     const roomlessUser = await userCreate({
       name: 'Roomless',
       email: `u4-roomless-${stamp()}@example.com`,
-      phone: `+9192${stamp().slice(-8)}`,
+      phone: `+9100${'13'}${String(stamp().slice(-8)).slice(-6).padStart(6, '0')}`,
       passwordHash: 'x',
       role: 'tenant',
       isActive: true,
@@ -677,7 +677,7 @@ describe('Feature 1 U4 security lows (L-89)', () => {
     const visitor = await Visitor.create({
       tenantId: new mongoose.Types.ObjectId(a.tenantId),
       visitorName: 'Guest',
-      visitorPhone: '+919999999999',
+      visitorPhone: '+910000000002',
       purpose: 'visit',
       expectedArrival: new Date('2026-12-20T10:00:00.000Z'),
       status: 'expected',
@@ -785,7 +785,7 @@ async function seedAdminUser(): Promise<{ userId: string; token: string }> {
   const admin = await userCreate({
     name: 'U4 Admin',
     email: `u4-admin-${n}@example.com`,
-    phone: `+9194${n.slice(-8)}`,
+    phone: `+9100${'14'}${String(n.slice(-8)).slice(-6).padStart(6, '0')}`,
     passwordHash: 'x',
     role: 'admin',
     isActive: true,

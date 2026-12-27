@@ -4,8 +4,9 @@ import {
   isValidPhoneNumber,
   normalizePhoneNumber,
   type IRegionalProfile,
+  type PhoneValidationOptions,
 } from '@pg/types';
-import { getActiveRegionalProfile } from '@/lib/regional';
+import { getActiveDemoMode, getActiveRegionalProfile } from '@/lib/regional';
 
 /**
  * Normalize Indian mobile numbers to +91XXXXXXXXXX for legacy callers and tests.
@@ -14,13 +15,21 @@ import { getActiveRegionalProfile } from '@/lib/regional';
 export function normalizeInPhone(input: string | null | undefined): string {
   if (!input) return '';
   const digits = input.replace(/\D/g, '');
-  if (digits.length === 10 && /^[6-9]/.test(digits)) {
+  if (digits.length === 10 && (/^[6-9]/.test(digits) || /^00\d{8}$/.test(digits))) {
     return `+91${digits}`;
   }
-  if (digits.length === 11 && digits.startsWith('0') && /^[6-9]/.test(digits.slice(1))) {
+  if (
+    digits.length === 11 &&
+    digits.startsWith('0') &&
+    (/^[6-9]/.test(digits.slice(1)) || /^00\d{8}$/.test(digits.slice(1)))
+  ) {
     return `+91${digits.slice(1)}`;
   }
-  if (digits.length === 12 && digits.startsWith('91') && /^[6-9]/.test(digits.slice(2))) {
+  if (
+    digits.length === 12 &&
+    digits.startsWith('91') &&
+    (/^[6-9]/.test(digits.slice(2)) || /^00\d{8}$/.test(digits.slice(2)))
+  ) {
     return `+${digits}`;
   }
   if (digits.length === 13 && digits.startsWith('91')) {
@@ -33,8 +42,13 @@ export function normalizeInPhone(input: string | null | undefined): string {
 }
 
 /** Zod-friendly refine: true when value is valid +91 mobile (after normalize). */
-export function isValidInPhone(input: string | null | undefined): boolean {
-  return /^\+91[6-9]\d{9}$/.test(normalizeInPhone(input));
+export function isValidInPhone(
+  input: string | null | undefined,
+  options?: PhoneValidationOptions,
+): boolean {
+  const normalized = normalizeInPhone(input);
+  if (options?.demoMode && /^\+9100\d{8}$/.test(normalized)) return true;
+  return /^\+91[6-9]\d{9}$/.test(normalized);
 }
 
 /** Normalize a phone number according to the active property's regional profile. */
@@ -49,8 +63,11 @@ export function normalizePhone(
 export function isValidPhone(
   input: string | null | undefined,
   profile?: Partial<IRegionalProfile> | null,
+  options?: PhoneValidationOptions,
 ): boolean {
-  return isValidPhoneNumber(input, profile ?? getActiveRegionalProfile());
+  return isValidPhoneNumber(input, profile ?? getActiveRegionalProfile(), {
+    demoMode: options?.demoMode ?? getActiveDemoMode(),
+  });
 }
 
 /** Get a localized phone placeholder for the active property's regional profile. */

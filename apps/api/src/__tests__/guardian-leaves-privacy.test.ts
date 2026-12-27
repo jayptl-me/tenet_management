@@ -60,7 +60,7 @@ async function seedWard(dob?: Date) {
   const tenantUser = await User.create({
     name: 'Ward',
     email: `ward-${n}@example.com`,
-    phone: `+9197${String(Date.now()).slice(-8)}`,
+    phone: `+9100${'10'}${String(String(Date.now()).slice(-8)).slice(-6).padStart(6, '0')}`,
     passwordHash: 'dummyhash',
     role: 'tenant',
     isActive: true,
@@ -78,7 +78,7 @@ async function seedWard(dob?: Date) {
   const guardianUser = await User.create({
     name: 'Guardian',
     email: `guardian-${n}@example.com`,
-    phone: `+9196${String(Date.now()).slice(-8)}`,
+    phone: `+9100${'11'}${String(String(Date.now()).slice(-8)).slice(-6).padStart(6, '0')}`,
     passwordHash: 'dummyhash',
     role: 'guardian',
     isActive: true,

@@ -3,7 +3,7 @@ import type { Page, Route } from '@playwright/test';
 const adminUser = {
   id: 'admin-001',
   name: 'Super Admin',
-  email: 'admin@sunrisepg.in',
+  email: 'admin@example.com',
   role: 'admin',
   isActive: true,
 };

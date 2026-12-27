@@ -47,8 +47,14 @@ class AppFeatures {
     }
 
     final rawRegional = data['regional'];
-    final regional = rawRegional is Map
-        ? RegionalProfile.fromJson(Map<String, dynamic>.from(rawRegional))
+    final regionalJson = rawRegional is Map
+        ? Map<String, dynamic>.from(rawRegional)
+        : <String, dynamic>{};
+    if (data['demoMode'] is bool) {
+      regionalJson['demoMode'] = data['demoMode'];
+    }
+    final regional = rawRegional is Map || data['demoMode'] is bool
+        ? RegionalProfile.fromJson(regionalJson)
         : RegionalProfile.defaultProfile;
     RegionalProfile.active = regional;
 

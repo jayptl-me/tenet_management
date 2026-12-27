@@ -12,7 +12,7 @@ describe('Visitor Model', () => {
   const validVisitorData: AnyDoc = {
     tenantId: '000000000000000000000001',
     visitorName: 'Ravi Kumar',
-    visitorPhone: '+919876543210',
+    visitorPhone: '+910000000001',
     purpose: 'Family visit',
     expectedArrival: new Date('2026-07-15T10:00:00Z'),
     status: 'expected',
@@ -23,7 +23,7 @@ describe('Visitor Model', () => {
     const visitor = await Visitor.findById(raw._id as string);
     expect(visitor).not.toBeNull();
     expect(visitor!.visitorName).toBe('Ravi Kumar');
-    expect(visitor!.visitorPhone).toBe('+919876543210');
+    expect(visitor!.visitorPhone).toBe('+910000000001');
     expect(visitor!.status).toBe('expected');
     expect(visitor!.actualArrival).toBeNull();
     expect(visitor!.actualDeparture).toBeNull();
@@ -82,7 +82,7 @@ describe('Visitor Model', () => {
     const visitor = new Visitor(validVisitorData as Record<string, unknown>);
     const json = visitor.toJSON() as unknown as Record<string, unknown>;
     expect(json.name).toBe('Ravi Kumar');
-    expect(json.phone).toBe('+919876543210');
+    expect(json.phone).toBe('+910000000001');
     expect(json.visitorName).toBeUndefined();
     expect(json.visitorPhone).toBeUndefined();
   });

@@ -38,7 +38,7 @@ const KYC_MARKERS = [
   '42 Marker Street',
   'XXXX-XXXX-9876',
   'Emergency Contact Marker',
-  '+919999888877',
+  '+910000000011',
 ];
 
 const FORBIDDEN_KEYS = new Set(['documents', 'verificationProfile', 'emergencyContact']);
@@ -103,21 +103,21 @@ async function seedFixture() {
   const adminUser = await User.create({
     name: 'Safe Admin',
     email: `sadmin${n}@example.com`,
-    phone: `+9191${n.slice(-8)}`,
+    phone: `+9100${'10'}${String(n.slice(-8)).slice(-6).padStart(6, '0')}`,
     passwordHash: 'x',
     role: 'admin',
   });
   const tenantUser = await User.create({
     name: 'Ward Resident',
     email: `sward${n}@example.com`,
-    phone: `+9192${n.slice(-8)}`,
+    phone: `+9100${'11'}${String(n.slice(-8)).slice(-6).padStart(6, '0')}`,
     passwordHash: 'x',
     role: 'tenant',
   });
   const guardianUser = await User.create({
     name: 'Ward Guardian',
     email: `sguard${n}@example.com`,
-    phone: `+9193${n.slice(-8)}`,
+    phone: `+9100${'12'}${String(n.slice(-8)).slice(-6).padStart(6, '0')}`,
     passwordHash: 'x',
     role: 'guardian',
   });
@@ -149,7 +149,7 @@ async function seedFixture() {
     },
     emergencyContact: {
       name: 'Emergency Contact Marker',
-      phone: '+919999888877',
+      phone: '+910000000011',
       relation: 'uncle',
     },
     verificationProfile: {
@@ -214,7 +214,7 @@ async function seedFixture() {
   const visitor = await Visitor.create({
     tenantId: tenant._id,
     visitorName: 'Delivery Guest',
-    visitorPhone: '+919876543210',
+    visitorPhone: '+910000000001',
     purpose: 'Drop off books',
     expectedArrival: new Date(),
     status: 'expected',

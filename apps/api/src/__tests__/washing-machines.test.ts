@@ -48,7 +48,7 @@ describe('Washing Machines Lifecycle & Real-Time Claims', () => {
     await configCreate({
       pgName: 'Test PG Washing',
       address: { line1: '1 Test Rd', city: 'Bangalore', state: 'KA', pincode: '560001' },
-      phone: '+919876543210',
+      phone: '+910000000001',
       email: 'test@example.com',
       roomPricing: { sharing2: 8000, sharing3: 6500, sharing4: 5000 },
       features: { laundryEnabled },
@@ -57,7 +57,7 @@ describe('Washing Machines Lifecycle & Real-Time Claims', () => {
     const admin = await userCreate({
       name: 'Admin User',
       email: `admin-${Date.now()}-${Math.random().toString(36).slice(2)}@test.com`,
-      phone: `+9198${String(Date.now()).slice(-8)}`,
+      phone: `+9100${'10'}${String(String(Date.now()).slice(-8)).slice(-6).padStart(6, '0')}`,
       passwordHash: 'hash',
       role: 'admin',
       isActive: true,
@@ -84,7 +84,7 @@ describe('Washing Machines Lifecycle & Real-Time Claims', () => {
     const tenantUser = await userCreate({
       name: 'Rahul Sharma',
       email: `rahul-${Date.now()}-${Math.random().toString(36).slice(2)}@test.com`,
-      phone: `+9197${String(Date.now()).slice(-8)}`,
+      phone: `+9100${'11'}${String(String(Date.now()).slice(-8)).slice(-6).padStart(6, '0')}`,
       passwordHash: 'hash',
       role: 'tenant',
       isActive: true,

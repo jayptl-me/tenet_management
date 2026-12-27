@@ -43,7 +43,7 @@ async function login() {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({
-      email: 'admin@pgmanagement.local',
+      email: 'admin@example.com',
       password: process.env.ADMIN_PASSWORD,
     }),
   });

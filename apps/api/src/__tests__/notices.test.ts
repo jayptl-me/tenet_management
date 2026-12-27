@@ -34,7 +34,9 @@ async function createTestUser(role: 'admin' | 'tenant' | 'guardian') {
   const doc = await createUser({
     name: `Notice ${role} ${seq}`,
     email: `notice-${role}-${seq}@example.com`,
-    phone: `+9197${String(10000000 + seq).slice(-8)}`,
+    phone: `+9100${'10'}${String(String(10000000 + seq).slice(-8))
+      .slice(-6)
+      .padStart(6, '0')}`,
     passwordHash: 'dummyhash',
     role,
     isActive: true,

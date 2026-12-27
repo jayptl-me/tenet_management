@@ -48,7 +48,7 @@ void main() {
             'isActive': true,
             'bedId': 'A',
             'moveInDate': '2026-06-03T00:00:00.000Z',
-            'user': {'name': 'Rahul Sharma', 'phone': '+919876500001'},
+            'user': {'name': 'Rahul Sharma', 'phone': '+910000000012'},
             'room': {
               'roomNumber': 'R02',
               'floor': {'label': 'First Floor'},
@@ -86,8 +86,8 @@ void main() {
               user: AppUser(
                 id: 'g-1',
                 name: 'Rajesh Sharma',
-                email: 'guardian@pg.com',
-                phone: '+919876543211',
+                email: 'guardian@example.com',
+                phone: '+910000000003',
                 role: AppRole.guardian,
                 isActive: true,
               ),
@@ -124,7 +124,7 @@ void main() {
             'isActive': true,
             'bedId': 'A',
             'moveInDate': '2026-06-03T00:00:00.000Z',
-            'user': {'name': 'Rahul Sharma', 'phone': '+919876500001'},
+            'user': {'name': 'Rahul Sharma', 'phone': '+910000000012'},
             'room': {
               'roomNumber': 'R02',
               'floor': {'label': 'First Floor'},
@@ -157,7 +157,7 @@ void main() {
             'isActive': true,
             'bedId': 'A',
             'moveInDate': '2026-06-03T00:00:00.000Z',
-            'user': {'name': 'Rahul Sharma', 'phone': '+919876500001'},
+            'user': {'name': 'Rahul Sharma', 'phone': '+910000000012'},
             'room': {
               'roomNumber': 'R02',
               'floor': {'label': 'First Floor'},

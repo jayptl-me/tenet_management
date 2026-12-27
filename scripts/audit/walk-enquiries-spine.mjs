@@ -10,7 +10,7 @@ const API = process.env.API_BASE_URL ?? 'http://localhost:8000/api/v1';
 const WEB = process.env.WEB_BASE_URL ?? 'http://localhost:3000';
 const OUT = process.env.CAPTURE_DIR ?? 'docs/audit/captures/2026-12-01';
 mkdirSync(OUT, { recursive: true });
-const adminEmail = process.env.ADMIN_EMAIL ?? 'admin@pgmanagement.local';
+const adminEmail = process.env.ADMIN_EMAIL ?? 'admin@example.com';
 const adminPassword = process.env.ADMIN_PASSWORD;
 
 async function loginToken() {
@@ -68,12 +68,12 @@ if (!successInvoice?._id || paidRows.length === 0) throw new Error('need invoice
 // Enquiries spine: create one lead if absent, then prove list/detail success.
 let enquiries = await apiData('enquiries?limit=100');
 if (!Array.isArray(enquiries)) enquiries = [];
-let enquiry = enquiries.find((q) => q.phone === '+919000000004') ?? enquiries[0];
-if (!enquiries.some((q) => q.phone === '+919000000004')) {
+let enquiry = enquiries.find((q) => q.phone === '+910000000073') ?? enquiries[0];
+if (!enquiries.some((q) => q.phone === '+910000000073')) {
   await page.goto(`${WEB}/enquiries/new`, { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(1500);
   await page.getByLabel(/^Name$/i).fill('Ishita Verma');
-  await page.getByLabel(/^Phone$/i).fill('+919000000004');
+  await page.getByLabel(/^Phone$/i).fill('+910000000073');
   await page.getByLabel(/^Email$/i).fill('audit.spine.enquiry@example.com');
   await page.getByLabel(/Initial Message/i).fill('Asking about a twin-sharing room');
   await captureBoth(page, 'people-admin-enquiry-create-filled');
@@ -85,7 +85,7 @@ if (!enquiries.some((q) => q.phone === '+919000000004')) {
   else result.failed += 1;
   await captureBoth(page, 'people-admin-enquiry-create-success-list');
   enquiries = await apiData('enquiries?limit=100');
-  enquiry = enquiries.find((q) => q.phone === '+919000000004');
+  enquiry = enquiries.find((q) => q.phone === '+910000000073');
 } else result.passed += 1;
 if (!enquiry?._id) throw new Error('enquiry missing');
 await page.goto(`${WEB}/enquiries`, { waitUntil: 'domcontentloaded' });

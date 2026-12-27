@@ -235,14 +235,14 @@ function startAdminServer(log) {
 const ADMIN_USER = {
   id: 'admin-001',
   name: 'Super Admin',
-  email: 'admin@sunrisepg.in',
+  email: 'admin@example.com',
   role: 'admin',
   isActive: true,
 };
 
 const TENANT = {
   _id: 'tenant-1',
-  user: { name: 'Amit Verma', email: 'amit@example.com', phone: '+919876543210' },
+  user: { name: 'Amit Verma', email: 'amit@example.com', phone: '+910000000001' },
   room: { _id: 'room-1', roomNumber: '101', floor: { _id: 'floor-1', label: '1st Floor' } },
   bedId: 'A',
   monthlyRent: 8000,
@@ -338,7 +338,7 @@ const INVOICE_ROWS = [
 const TENANT_ROWS = [
   {
     _id: 'tenant-1',
-    user: { name: 'Amit Verma', email: 'amit@example.com', phone: '+919876543210' },
+    user: { name: 'Amit Verma', email: 'amit@example.com', phone: '+910000000001' },
     room: { roomNumber: '101', floor: { label: '1st Floor' } },
     bedId: 'A',
     monthlyRent: 8000,

@@ -356,7 +356,7 @@ function TenantForm() {
                   <Input
                     label="Email"
                     type="email"
-                    placeholder="rahul@email.com"
+                    placeholder="rahul@example.com"
                     error={err.email?.message}
                     leftIcon={<Mail className="h-4 w-4" />}
                     required

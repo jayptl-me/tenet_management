@@ -313,6 +313,12 @@ export function resolvePaymentRail(
 
 const E164_REGEX = /^\+[1-9]\d{6,14}$/;
 const IN_MOBILE_REGEX = /^\+91[6-9]\d{9}$/;
+/** Clearly invalid Indian demo range: +91 followed by ten digits starting 00. */
+export const DEMO_PHONE_REGEX = /^\+9100\d{8}$/;
+
+export interface PhoneValidationOptions {
+  demoMode?: boolean;
+}
 
 /**
  * Normalizes a phone number string using the active regional profile.
@@ -342,13 +348,21 @@ export function normalizePhoneNumber(
 
   // India-specific local formats
   if (resolved.countryCode === 'IN' && ccDigits === '91') {
-    if (digits.length === 10 && /^[6-9]/.test(digits)) {
+    if (digits.length === 10 && (/^[6-9]/.test(digits) || /^00\d{8}$/.test(digits))) {
       return `+91${digits}`;
     }
-    if (digits.length === 11 && digits.startsWith('0') && /^[6-9]/.test(digits.slice(1))) {
+    if (
+      digits.length === 11 &&
+      digits.startsWith('0') &&
+      (/^[6-9]/.test(digits.slice(1)) || /^00\d{8}$/.test(digits.slice(1)))
+    ) {
       return `+91${digits.slice(1)}`;
     }
-    if (digits.length === 12 && digits.startsWith('91') && /^[6-9]/.test(digits.slice(2))) {
+    if (
+      digits.length === 12 &&
+      digits.startsWith('91') &&
+      (/^[6-9]/.test(digits.slice(2)) || /^00\d{8}$/.test(digits.slice(2)))
+    ) {
       return `+${digits}`;
     }
     if (digits.length === 13 && digits.startsWith('91')) {
@@ -378,10 +392,12 @@ export function normalizePhoneNumber(
 export function isValidPhoneNumber(
   input: string | null | undefined,
   profile?: Partial<IRegionalProfile> | null,
+  options?: PhoneValidationOptions,
 ): boolean {
   if (!input) return false;
   const resolved = resolveRegionalProfile(profile);
   const normalized = normalizePhoneNumber(input, resolved);
+  if (options?.demoMode && DEMO_PHONE_REGEX.test(normalized)) return true;
   if (resolved.phoneValidationMode === 'country' && resolved.countryCode === 'IN') {
     return IN_MOBILE_REGEX.test(normalized);
   }
@@ -398,10 +414,10 @@ export function getPhoneErrorMessage(profile?: Partial<IRegionalProfile> | null)
 
 export function getPhonePlaceholder(profile?: Partial<IRegionalProfile> | null): string {
   const resolved = resolveRegionalProfile(profile);
-  if (resolved.countryCode === 'IN') return '+91 98765 43210';
+  if (resolved.countryCode === 'IN') return '+91 00000 00000';
   if (resolved.countryCode === 'US') return '+1 415 555 0199';
   if (resolved.countryCode === 'GB') return '+44 7700 900123';
-  return `${resolved.callingCode} 7000 000000`;
+  return `${resolved.callingCode} 0000 000008`;
 }
 
 // ── Postal Code Validation ───────────────────────────────

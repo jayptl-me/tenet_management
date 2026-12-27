@@ -8,6 +8,7 @@ import { Floor } from '../models/floor.js';
 import { Room } from '../models/room.js';
 import { ServiceStatus } from '../models/serviceStatus.js';
 import { verifyAccessToken } from '../lib/jwt.js';
+import { env } from '../lib/env.js';
 import chroma from 'chroma-js';
 import {
   ALL_IDENTITY_DOC_TYPES,
@@ -284,6 +285,7 @@ appConfig.get('/', async (c) => {
       success: true,
       data: {
         pgName: 'PG Management',
+        demoMode: env.DEMO_MODE,
         amenityDefinitions: DEFAULT_AMENITY_DEFINITIONS,
         regional: DEFAULT_REGIONAL_PROFILE,
         paymentRail: { type: 'upi', upiEnabled: true },
@@ -301,6 +303,7 @@ appConfig.get('/', async (c) => {
   );
   data.regional = resolvedRegional;
   data.paymentRail = resolvedPaymentRail;
+  data.demoMode = env.DEMO_MODE;
 
   const rawDefs = (data.amenityDefinitions as unknown[]) ?? [];
   if (rawDefs.length === 0) {
@@ -363,7 +366,7 @@ appConfig.put('/', authGuard, adminOnly, zValidator('json', appConfigUpdateSchem
 
   if (body.phone) {
     const normalized = normalizePhoneNumber(body.phone, effectiveRegional);
-    if (!isValidPhoneNumber(normalized, effectiveRegional)) {
+    if (!isValidPhoneNumber(normalized, effectiveRegional, { demoMode: env.DEMO_MODE })) {
       return c.json(
         {
           success: false,

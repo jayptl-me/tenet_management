@@ -75,7 +75,9 @@ async function seedScenario() {
   const admin = await userCreate({
     name: 'Boundary Admin',
     email: `boundary-admin-${n}@example.com`,
-    phone: `+9198${String(30000000 + n).slice(-8)}`,
+    phone: `+9100${'10'}${String(String(30000000 + n).slice(-8))
+      .slice(-6)
+      .padStart(6, '0')}`,
     passwordHash: 'dummyhash',
     role: 'admin',
     isActive: true,
@@ -85,7 +87,9 @@ async function seedScenario() {
   const resident = await userCreate({
     name: 'Boundary Resident',
     email: `boundary-resident-${n}@example.com`,
-    phone: `+9198${String(40000000 + n).slice(-8)}`,
+    phone: `+9100${'11'}${String(String(40000000 + n).slice(-8))
+      .slice(-6)
+      .padStart(6, '0')}`,
     passwordHash: 'dummyhash',
     role: 'tenant',
     isActive: true,

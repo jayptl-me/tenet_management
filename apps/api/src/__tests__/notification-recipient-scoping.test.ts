@@ -38,7 +38,9 @@ async function seedUser(role: 'admin' | 'tenant' | 'guardian') {
   const user = await User.create({
     name: `${role}-${seq}`,
     email: `notif-scope-${role}-${seq}@example.com`,
-    phone: `+9198${String(30000000 + seq).slice(-8)}`,
+    phone: `+9100${'10'}${String(String(30000000 + seq).slice(-8))
+      .slice(-6)
+      .padStart(6, '0')}`,
     passwordHash: 'dummyhash',
     role,
     isActive: true,

@@ -131,7 +131,7 @@ describe('zod4 string format runtime parity', () => {
 
     expectStringParity(v4Schema, v3Schema, [
       'Admin@Example.COM',
-      'user.name+tag@sub.domain.org',
+      'user.name+tag@example.com',
       'not-an-email',
       '',
       `${'a'.repeat(250)}@example.com`,
@@ -144,9 +144,9 @@ describe('zod4 string format runtime parity', () => {
       v.toLowerCase().trim(),
     );
 
-    expectStringParity(v4Schema, v3Schema, ['USER@PG.LOCAL', 'bad-email', '']);
-    const parsed = v4Schema.parse('USER@PG.LOCAL');
-    expect(parsed).toBe('user@pg.local');
+    expectStringParity(v4Schema, v3Schema, ['USER@example.com', 'bad-email', '']);
+    const parsed = v4Schema.parse('USER@example.com');
+    expect(parsed).toBe('user@example.com');
   });
 
   it('preserves parity for .optional().or(z.literal("")) email chains', () => {
@@ -186,8 +186,8 @@ describe('zod4 string format runtime parity', () => {
     const v3Url = legacyStringFormat('url').default('http://localhost:3000');
     expectStringParity(v4Url, v3Url, ['https://app.example.com', undefined, 'not-a-url']);
 
-    const v4Email = z.email().default('admin@pgmanagement.local');
-    const v3Email = legacyStringFormat('email').default('admin@pgmanagement.local');
+    const v4Email = z.email().default('admin@example.com');
+    const v3Email = legacyStringFormat('email').default('admin@example.com');
     expectStringParity(v4Email, v3Email, ['ops@example.com', undefined, 'invalid']);
   });
 

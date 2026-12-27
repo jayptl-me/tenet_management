@@ -122,7 +122,7 @@ async function seedWard(opts: { dob?: Date; privacy?: Json } = {}): Promise<Seed
   const tenantUser = await userCreate({
     name: 'Ward',
     email: `u3-ward-${n}@example.com`,
-    phone: `+9197${n.slice(-8)}`,
+    phone: `+9100${'10'}${String(n.slice(-8)).slice(-6).padStart(6, '0')}`,
     passwordHash: 'dummyhash',
     role: 'tenant',
     isActive: true,
@@ -147,7 +147,7 @@ async function seedWard(opts: { dob?: Date; privacy?: Json } = {}): Promise<Seed
   const guardianUser = await userCreate({
     name: 'Guardian',
     email: `u3-guardian-${n}@example.com`,
-    phone: `+9196${n.slice(-8)}`,
+    phone: `+9100${'11'}${String(n.slice(-8)).slice(-6).padStart(6, '0')}`,
     passwordHash: 'dummyhash',
     role: 'guardian',
     isActive: true,
@@ -335,7 +335,7 @@ describe('guardian sharing consent (U3)', () => {
     const strangerUser = await userCreate({
       name: 'Stranger Guardian',
       email: `u3-stranger-${stamp()}@example.com`,
-      phone: `+9195${stamp().slice(-8)}`,
+      phone: `+9100${'12'}${String(stamp().slice(-8)).slice(-6).padStart(6, '0')}`,
       passwordHash: 'x',
       role: 'guardian',
       isActive: true,
@@ -539,7 +539,7 @@ describe('guardian sharing consent (U3)', () => {
     const adminUser = await userCreate({
       name: 'U3 Admin',
       email: `u3-admin-${stamp()}@example.com`,
-      phone: `+9194${stamp().slice(-8)}`,
+      phone: `+9100${'13'}${String(stamp().slice(-8)).slice(-6).padStart(6, '0')}`,
       passwordHash: 'x',
       role: 'admin',
       isActive: true,
@@ -682,7 +682,7 @@ async function seedTenantOnly(): Promise<string> {
   const user = await userCreate({
     name: 'No Guardian Tenant',
     email: `u3-noguardian-${n}@example.com`,
-    phone: `+9193${n.slice(-8)}`,
+    phone: `+9100${'14'}${String(n.slice(-8)).slice(-6).padStart(6, '0')}`,
     passwordHash: 'x',
     role: 'tenant',
     isActive: true,

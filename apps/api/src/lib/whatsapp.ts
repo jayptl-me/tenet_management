@@ -1,5 +1,6 @@
 import type { IRegionalProfile } from '@pg/types';
 import { formatHumanMonth, formatMoney } from './presentation.js';
+import { env } from './env.js';
 
 /**
  * Zero-dependency WhatsApp share URL builder.
@@ -16,6 +17,8 @@ import { formatHumanMonth, formatMoney } from './presentation.js';
  * @returns Full wa.me URL
  */
 export function buildWhatsAppUrl(phone: string, text: string): string {
+  // Demo mode blocks outbound messaging on the server: no wa.me link is produced.
+  if (env.DEMO_MODE) return '';
   // Strip any non-digit chars except leading +
   const cleaned = phone.replace(/[^\d+]/g, '');
   const encodedText = encodeURIComponent(text);

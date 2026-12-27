@@ -75,7 +75,7 @@ async function seedAdminAndFeatures() {
   const admin = await User.create({
     name: 'Admin Operator',
     email: 'admin-regex@example.com',
-    phone: '+919876543210',
+    phone: '+910000000001',
     passwordHash: 'hashed-password-placeholder',
     role: 'admin',
   });
@@ -157,7 +157,7 @@ describe('Admin search routes handle punctuation, blank, and oversized queries s
     const userMatch = await User.create({
       name: 'Resident (test [101 a+b* foo\\bar',
       email: 'match-regex@example.com',
-      phone: '+919876500001',
+      phone: '+910000000012',
       passwordHash: 'hashed-password-placeholder',
       role: 'tenant',
     });
@@ -165,7 +165,7 @@ describe('Admin search routes handle punctuation, blank, and oversized queries s
     const userOther = await User.create({
       name: 'Ordinary Resident',
       email: 'other-regex@example.com',
-      phone: '+919876500002',
+      phone: '+910000000013',
       passwordHash: 'hashed-password-placeholder',
       role: 'tenant',
     });
@@ -193,7 +193,7 @@ describe('Admin search routes handle punctuation, blank, and oversized queries s
     const guardianUserMatch = await User.create({
       name: 'Guardian User 1',
       email: 'g1-regex@example.com',
-      phone: '+919876500003',
+      phone: '+910000000014',
       passwordHash: 'hashed-password-placeholder',
       role: 'guardian',
     });
@@ -201,7 +201,7 @@ describe('Admin search routes handle punctuation, blank, and oversized queries s
     const guardianUserOther = await User.create({
       name: 'Guardian User 2',
       email: 'g2-regex@example.com',
-      phone: '+919876500004',
+      phone: '+910000000015',
       passwordHash: 'hashed-password-placeholder',
       role: 'guardian',
     });
@@ -211,14 +211,14 @@ describe('Admin search routes handle punctuation, blank, and oversized queries s
         userId: guardianUserMatch._id,
         tenantId: tenantMatch._id,
         name: 'Parent (test [101 a+b* foo\\bar',
-        phone: '+919876500003',
+        phone: '+910000000014',
         relation: 'father',
       },
       {
         userId: guardianUserOther._id,
         tenantId: tenantOther._id,
         name: 'Plain Parent',
-        phone: '+919876500004',
+        phone: '+910000000015',
         relation: 'mother',
       },
     ]);
@@ -296,14 +296,14 @@ describe('Admin search routes handle punctuation, blank, and oversized queries s
       {
         tenantId: tenantMatch._id,
         visitorName: 'Guest (test [101 a+b* foo\\bar',
-        visitorPhone: '+919876500005',
+        visitorPhone: '+910000000016',
         purpose: 'Delivery',
         expectedArrival: new Date('2026-12-12T10:00:00Z'),
       },
       {
         tenantId: tenantOther._id,
         visitorName: 'Ordinary Guest',
-        visitorPhone: '+919876500006',
+        visitorPhone: '+910000000017',
         purpose: 'Visit',
         expectedArrival: new Date('2026-12-12T11:00:00Z'),
       },

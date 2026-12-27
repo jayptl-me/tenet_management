@@ -14,7 +14,7 @@ describe('Visitor Lifecycle State Machine', () => {
   const baseVisitorData: AnyDoc = {
     tenantId: '000000000000000000000001',
     visitorName: 'Ravi Kumar',
-    visitorPhone: '+919876543210',
+    visitorPhone: '+910000000001',
     purpose: 'Family visit',
     expectedArrival: new Date('2026-07-15T10:00:00Z'),
     status: 'expected',

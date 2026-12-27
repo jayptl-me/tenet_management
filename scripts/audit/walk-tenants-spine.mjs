@@ -10,7 +10,7 @@ const API = process.env.API_BASE_URL ?? 'http://localhost:8000/api/v1';
 const WEB = process.env.WEB_BASE_URL ?? 'http://localhost:3000';
 const OUT = process.env.CAPTURE_DIR ?? 'docs/audit/captures/2026-12-01';
 mkdirSync(OUT, { recursive: true });
-const adminEmail = process.env.ADMIN_EMAIL ?? 'admin@pgmanagement.local';
+const adminEmail = process.env.ADMIN_EMAIL ?? 'admin@example.com';
 const adminPassword = process.env.ADMIN_PASSWORD;
 
 async function loginToken() {
@@ -78,7 +78,7 @@ if (!tenants.some((t) => t.user?.email === email || t.email === email)) {
   const qs = new URLSearchParams({
     name: 'Aarav Kapoor',
     email,
-    phone: '+919000000001',
+    phone: '+910000000063',
     roomId: room._id,
     bedId: bed,
   });

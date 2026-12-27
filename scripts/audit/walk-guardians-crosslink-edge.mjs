@@ -39,7 +39,7 @@ const tenantRes = await api('tenants', {
   body: JSON.stringify({
     name: `Rohan Kapoor`,
     email: `guardian-cross-${stamp}@example.com`,
-    phone: `+919${String(stamp).slice(-9)}`,
+    phone: `+9100${'10'}${String(String(stamp).slice(-8)).slice(-6).padStart(6, '0')}`,
     roomId: room._id,
     bedId: bed,
     moveInDate: new Date().toISOString(),
@@ -55,7 +55,7 @@ const gRes = await api('guardians', {
   body: JSON.stringify({
     tenantId,
     name: `Rohan Kapoor`,
-    phone: `+918${String(stamp).slice(-9)}`,
+    phone: `+9100${'11'}${String(String(stamp).slice(-8)).slice(-6).padStart(6, '0')}`,
     email: `cross-guardian-${stamp}@example.com`,
     relation: 'other',
   }),

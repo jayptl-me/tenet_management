@@ -82,7 +82,9 @@ async function seedUser(role: 'admin' | 'tenant', label: string) {
   const user = await userCreate({
     name: `Balance ${label}`,
     email: `balance-${label}-${n}@example.com`,
-    phone: `+9198${String(10000000 + n).slice(-8)}`,
+    phone: `+9100${'10'}${String(String(10000000 + n).slice(-8))
+      .slice(-6)
+      .padStart(6, '0')}`,
     passwordHash: 'dummyhash',
     role,
     isActive: true,

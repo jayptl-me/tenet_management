@@ -850,7 +850,7 @@ export default function SettingsPage() {
                   label="Email"
                   value={config.email}
                   onChange={(e) => update({ email: e.target.value })}
-                  placeholder="contact@property.com"
+                  placeholder="contact@example.com"
                 />
 
                 <h4 className="font-display pt-2 text-sm font-bold text-(--color-text-primary)">

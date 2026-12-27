@@ -11,7 +11,7 @@ import { gotoAdminPage, mockAdminSession } from './support/auth';
  */
 const tenantRow = {
   _id: 'tenant-1',
-  user: { name: 'Amit Verma', email: 'amit@example.com', phone: '+919876543210' },
+  user: { name: 'Amit Verma', email: 'amit@example.com', phone: '+910000000001' },
   room: { roomNumber: '101', floor: { label: '1st Floor' } },
   bedId: 'A',
   status: 'active',

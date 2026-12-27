@@ -18,7 +18,7 @@ AppUser _tenantUser({
       id: id,
       name: name,
       email: 'aarav@example.com',
-      phone: '9999999999',
+      phone: '0000000002',
       role: AppRole.tenant,
       isActive: true,
       tenantId: tenantId,

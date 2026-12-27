@@ -61,6 +61,11 @@ code=$?
 echo "REGEX_ESCAPE:${code}"
 if [ "$code" -ne 0 ]; then exit "$code"; fi
 
+bun run check:privacy
+code=$?
+echo "PRIVACY:${code}"
+if [ "$code" -ne 0 ]; then exit "$code"; fi
+
 bun run check:contracts
 code=$?
 echo "CONTRACTS:${code}"

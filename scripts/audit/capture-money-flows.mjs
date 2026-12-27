@@ -14,7 +14,7 @@ const WEB = auditConfig.webBaseUrl;
 const OUT = auditConfig.captureDir;
 mkdirSync(OUT, { recursive: true });
 
-const adminEmail = process.env.ADMIN_EMAIL ?? 'admin@pgmanagement.local';
+const adminEmail = process.env.ADMIN_EMAIL ?? 'admin@example.com';
 const adminPassword = process.env.ADMIN_PASSWORD;
 
 async function api(path, token) {

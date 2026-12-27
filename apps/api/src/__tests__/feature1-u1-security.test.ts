@@ -119,7 +119,7 @@ async function seedAdmin(): Promise<string> {
   const admin = await userCreate({
     name: 'U1 Admin',
     email: `u1-admin-${n}@example.com`,
-    phone: `+9197${n.slice(-8)}`,
+    phone: `+9100${'10'}${String(n.slice(-8)).slice(-6).padStart(6, '0')}`,
     passwordHash: 'x',
     role: 'admin',
     isActive: true,
@@ -151,7 +151,7 @@ async function seedResidentWithRoom(label: string, privacyFull = false): Promise
   const user = await userCreate({
     name: `U1 Resident ${label}`,
     email: `u1-${label}-${n}@example.com`,
-    phone: `+9198${n.slice(-8)}`,
+    phone: `+9100${'11'}${String(n.slice(-8)).slice(-6).padStart(6, '0')}`,
     passwordHash: 'x',
     role: 'tenant',
     isActive: true,
@@ -190,7 +190,7 @@ async function seedGuardian(tenantId: string, userId: string): Promise<string> {
   const guardianUser = await userCreate({
     name: 'U1 Guardian',
     email: `u1-guardian-${n}@example.com`,
-    phone: `+9196${n.slice(-8)}`,
+    phone: `+9100${'12'}${String(n.slice(-8)).slice(-6).padStart(6, '0')}`,
     passwordHash: 'x',
     role: 'guardian',
     isActive: true,
@@ -279,7 +279,7 @@ describe('Feature 1 U1 security quick wins (L-86)', () => {
     await userCreate({
       name: 'Reset Resident',
       email,
-      phone: `+9190${n.slice(-8)}`,
+      phone: `+9100${'13'}${String(n.slice(-8)).slice(-6).padStart(6, '0')}`,
       passwordHash: 'dummyhash',
       role: 'tenant',
       isActive: true,

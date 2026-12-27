@@ -32,7 +32,7 @@ async function createCancelFixture(slotDate: string, slotTime: string) {
   const user = await User.create({
     name: 'Resident',
     email: `laundry-${n}@example.com`,
-    phone: '+919999999999',
+    phone: '+910000000002',
     passwordHash: 'x',
     role: 'tenant',
   });

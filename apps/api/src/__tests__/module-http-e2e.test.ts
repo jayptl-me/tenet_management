@@ -118,9 +118,8 @@ function idOf(data: unknown): string {
 }
 
 function phone(n: number): string {
-  // +91 9XXXXXXXXX unique per call
-  const tail = String(7000000000 + (n % 1000000000)).slice(0, 10);
-  return `+91${tail}`;
+  // Demo-only range +91 00XXXXXXXX (clearly invalid Indian mobile).
+  return `+9100${String(n % 100000000).padStart(8, '0')}`;
 }
 
 describe('Module HTTP e2e matrix (real routes)', () => {
@@ -159,8 +158,8 @@ describe('Module HTTP e2e matrix (real routes)', () => {
     await AppConfig.create({
       pgName: 'E2E PG',
       address: { line1: '1 Test St', city: 'Test', state: 'TS', pincode: '560001' },
-      phone: '+919876543210',
-      email: 'e2e@pg.local',
+      phone: '+910000000001',
+      email: 'e2e@example.com',
       roomPricing: { sharing2: 8000, sharing3: 6500, sharing4: 5000 },
       features: {
         attendanceEnabled: true,

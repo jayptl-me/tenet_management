@@ -147,7 +147,7 @@ describe('Distributed Cron Leases & Scheduler', () => {
     const user = await User.create({
       name: 'Cron Tenant',
       email: `cron-tenant-${Date.now()}@example.com`,
-      phone: '+919876543210',
+      phone: '+910000000001',
       passwordHash: 'Password123!',
       role: 'tenant',
       isActive: true,

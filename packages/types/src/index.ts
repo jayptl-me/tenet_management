@@ -249,6 +249,7 @@ export type { KnownBaselineEntry } from './contracts/baseline';
 export type {
   RegionalPresetKey,
   PhoneValidationMode,
+  PhoneValidationOptions,
   PaymentRailType,
   IdentityDocType,
   ITaxIdLabels,
@@ -271,6 +272,7 @@ export {
   resolveRegionalProfile,
   resolvePaymentRail,
   normalizePhoneNumber,
+  DEMO_PHONE_REGEX,
   isValidPhoneNumber,
   getPhoneErrorMessage,
   getPhonePlaceholder,

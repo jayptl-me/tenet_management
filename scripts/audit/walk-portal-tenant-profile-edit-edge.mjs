@@ -40,7 +40,7 @@ async function editPhone(page) {
   await page.mouse.click(450, 800);
   await page.waitForTimeout(300);
   await page.keyboard.press('Control+a');
-  await page.keyboard.type('9876501234', { delay: 20 });
+  await page.keyboard.type('0000000070', { delay: 20 });
   await clickLabel(page, 'Save number');
   await page.waitForTimeout(2300);
 }
@@ -49,7 +49,7 @@ const successSetup = async (c) => {
   await c.route(/\/api\/v1\/tenants\/me\/profile$/, async (r) => {
     if (r.request().method() !== 'PATCH') return r.continue();
     const copy = JSON.parse(JSON.stringify(profileBody));
-    copy.data.user.phone = '+919876501234';
+    copy.data.user.phone = '+910000000070';
     copy.data.updatedAt = new Date().toISOString();
     await json(r, 200, copy);
   });
@@ -71,9 +71,9 @@ let shots = await captureBothModes(
 check(
   result,
   'tenant-profile-edit-success-visible',
-  shots.lightText.includes('+91 98765 01234') ||
+  shots.lightText.includes('+91 00000 00070') ||
     shots.lightText.includes('Mobile number updated') ||
-    shots.lightText.includes('9876501234'),
+    shots.lightText.includes('0000000070'),
   shots.lightText.slice(0, 1800),
 );
 const errorSetup = async (c) => {

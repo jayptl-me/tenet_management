@@ -3,8 +3,8 @@ import { gotoAdminPage, mockAdminSession } from './support/auth';
 
 const invoiceTenant = {
   _id: 'tenant-1',
-  user: { name: 'Neha Gupta', phone: '+919876543216' },
-  userId: { name: 'Neha Gupta', phone: '+919876543216' },
+  user: { name: 'Neha Gupta', phone: '+910000000053' },
+  userId: { name: 'Neha Gupta', phone: '+910000000053' },
   room: { roomNumber: 'R08' },
   roomId: { roomNumber: 'R08' },
   monthlyRent: 8000,
@@ -113,7 +113,7 @@ test.describe('shared form card layout', () => {
       tenantId: {
         _id: 'tenant-1',
         bedId: 'B',
-        user: { name: 'Priya Mehta', phone: '+919876543212' },
+        user: { name: 'Priya Mehta', phone: '+910000000004' },
         room: { _id: 'room-1', roomNumber: 'R02', floor: { label: 'Ground Floor' } },
       },
       invoiceId: { _id: 'invoice-1', invoiceNumber: 'INV-202606-002', month: '2026-06' },
@@ -439,7 +439,7 @@ test.describe('shared form card layout', () => {
             invoiceNumber: 'INV-202612-010',
             tenantId: {
               _id: 'tenant-1',
-              userId: { name: 'Vikram Rao', phone: '+919876543210' },
+              userId: { name: 'Vikram Rao', phone: '+910000000001' },
               roomId: { _id: 'room-1', roomNumber: 'R07' },
             },
             month: '2026-12',

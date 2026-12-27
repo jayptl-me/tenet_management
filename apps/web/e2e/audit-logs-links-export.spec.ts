@@ -17,7 +17,7 @@ const USER_ID = '65f1a2b3c4d5e6f7a8b9c006';
 const SAMPLE_LOGS = [
   {
     _id: 'log-1',
-    userId: { _id: 'admin-001', name: 'Super Admin', email: 'admin@sunrisepg.in', role: 'admin' },
+    userId: { _id: 'admin-001', name: 'Super Admin', email: 'admin@example.com', role: 'admin' },
     action: 'payment_verify',
     resource: 'payment',
     resourceId: PAYMENT_ID,
@@ -35,7 +35,7 @@ const SAMPLE_LOGS = [
   },
   {
     _id: 'log-2',
-    userId: { _id: 'admin-001', name: 'Super Admin', email: 'admin@sunrisepg.in', role: 'admin' },
+    userId: { _id: 'admin-001', name: 'Super Admin', email: 'admin@example.com', role: 'admin' },
     action: 'update',
     resource: 'floor',
     resourceId: FLOOR_ID,
@@ -45,7 +45,7 @@ const SAMPLE_LOGS = [
   },
   {
     _id: 'log-3',
-    userId: { _id: 'admin-001', name: 'Super Admin', email: 'admin@sunrisepg.in', role: 'admin' },
+    userId: { _id: 'admin-001', name: 'Super Admin', email: 'admin@example.com', role: 'admin' },
     action: 'settings_change',
     resource: 'settings',
     resourceId: 'app_config',
@@ -55,7 +55,7 @@ const SAMPLE_LOGS = [
   },
   {
     _id: 'log-4',
-    userId: { _id: 'admin-001', name: 'Super Admin', email: 'admin@sunrisepg.in', role: 'admin' },
+    userId: { _id: 'admin-001', name: 'Super Admin', email: 'admin@example.com', role: 'admin' },
     action: 'login',
     resource: 'auth',
     resourceId: USER_ID,
@@ -222,7 +222,7 @@ test('streams CSV export via /exports/audit-logs with filters and notifies on ro
     exportRequests.push(new URL(route.request().url()));
     const csvBody = [
       'Timestamp,Action,Resource,Resource ID,User Name,User Email,Role,IP Address,Details JSON',
-      `2026-12-10T10:30:00.000Z,update,tenant,${TENANT_ID},Super Admin,admin@sunrisepg.in,admin,10.0.0.12,"{}"`,
+      `2026-12-10T10:30:00.000Z,update,tenant,${TENANT_ID},Super Admin,admin@example.com,admin,10.0.0.12,"{}"`,
     ].join('\r\n');
     await route.fulfill({
       status: 200,
