@@ -1,0 +1,31 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+language: en-US
+tone_instructions: Plain and short. Name the bug, the line and the fix. Skip praise and style nits.
+reviews:
+  profile: chill
+  poem: false
+  sequence_diagrams: false
+  auto_review:
+    enabled: true
+    drafts: false
+    auto_incremental_review: true
+    # Stop after two looks so a busy pull request does not spend the hourly allowance.
+    auto_pause_after_reviewed_commits: 2
+    base_branches: [dj/features, main]
+    ignore_title_keywords: [WIP, 'chore(deps)']
+  path_filters:
+    - '!**/bun.lock'
+    - '!**/go.sum'
+    - '!**/*.lock'
+    - '!**/dist/**'
+    - '!**/*.{png,jpg,jpeg,webp,gif,ico,svg,woff2}'
+    - '!**/generated/**'
+  path_instructions:
+    - path: 'apps/api/**'
+      instructions: Every route needs authentication and a tenant check. Money is never a floating point guess. No raw regex from user input.
+    - path: 'apps/web/**'
+      instructions: Check error and empty states and that no personal data reaches logs.
+    - path: 'mobile/**'
+      instructions: Flutter. Check async gaps before using context and unhandled errors.
+    - path: '.github/**'
+      instructions: Check least rights, pinned actions and script injection.
