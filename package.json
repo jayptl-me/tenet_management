@@ -1,6 +1,7 @@
 {
   "name": "pg-management",
   "private": true,
+  "license": "SEE LICENSE IN LICENSE.md",
   "type": "module",
   "scripts": {
     "dev": "bun run --cwd apps/api dev & bun run --cwd apps/web dev & wait",

@@ -1,0 +1,21 @@
+# Third-Party Notices
+
+This repository includes third-party assets and dependencies that remain under their own licenses.
+
+## Bundled Fonts (SIL Open Font License 1.1)
+
+The following font families are served unmodified under the SIL Open Font License 1.1. Each upstream `OFL.txt` is located alongside its font files under `apps/web/public/fonts/` and summarized in `apps/web/public/fonts/LICENCES.md`:
+
+- **Syne** — Copyright 2017 The Syne Project Authors (`apps/web/public/fonts/syne/OFL.txt`)
+- **DM Sans** — Copyright 2014 The DM Sans Project Authors (`apps/web/public/fonts/dmsans/OFL.txt`)
+- **JetBrains Mono** — Copyright 2020 The JetBrains Mono Project Authors (`apps/web/public/fonts/jetbrainsmono/OFL.txt`)
+- **Poppins** — Copyright 2020 The Poppins Project Authors (`apps/web/public/fonts/poppins/OFL.txt`)
+- **Inter** — Copyright 2020 The Inter Project Authors (`apps/web/public/fonts/inter/OFL.txt`)
+- **Fira Code** — Copyright 2014-2020 The Fira Code Project Authors (`apps/web/public/fonts/firacode/OFL.txt`)
+- **Plus Jakarta Sans** — Copyright 2020 The Plus Jakarta Sans Project Authors (`apps/web/public/fonts/plusjakartasans/OFL.txt`)
+- **IBM Plex Mono** — Copyright © 2017 IBM Corp. with Reserved Font Name "Plex" (`apps/web/public/fonts/ibmplexmono/OFL.txt`)
+
+## Other Assets
+
+- `apps/web/public/images/gallery-room.jpg`, `gallery-canteen.jpg`, and `gallery-suite.jpg`: origin/license metadata is not recorded in this repository; verify rights before commercial redistribution.
+- Runtime and development packages declared in `package.json`, `bun.lock`, and `mobile/pubspec.yaml` remain under their respective upstream licenses.

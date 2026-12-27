@@ -25,3 +25,11 @@ bun run typecheck && bun run lint && bun run format:check && bun run test && bun
 ```
 
 `docs/THEMING_ARCHITECTURE.md` stays here because a test reads it.
+
+## Licence
+
+This repository is licensed under the **Sustainable Use License v1.0** (see [LICENSE.md](LICENSE.md)). Third-party fonts and packages keep their own licences (see [NOTICE](NOTICE)).
+
+- **You may (free):** use, copy, and modify the software for your own internal business, personal, or non-commercial use, and share it free of charge for non-commercial purposes while keeping copyright and licence notices intact.
+- **You may not:** sell the software, offer it as a paid/hosted service to others, or remove/obscure copyright and licence notices.
+- **Commercial licensing & setup:** paid setup, hosting, and maintenance are available on request through GitHub issues.
