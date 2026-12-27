@@ -32,11 +32,24 @@ test.describe('Admin Panel Authentication & Role Guard Barrier', () => {
     await expect(page.locator('input#email')).toHaveValue('admin@pgmanagement.local');
     await expect(page.locator('input#password')).toHaveValue('LocalTestAdmin123');
 
-    await page.locator('button[type="submit"]').click();
+    const initialStatsRead = page.waitForResponse(
+      (response) =>
+        new URL(response.url()).pathname.endsWith('/dashboard/stats') && response.status() === 200,
+    );
+    await Promise.all([initialStatsRead, page.locator('button[type="submit"]').click()]);
+
     await expect(page).toHaveURL(/\/dashboard/, { timeout: 10000 });
     await expect(page.locator('h1')).toContainText('Dashboard');
 
-    await page.reload();
+    const authConfirmed = page.waitForResponse(
+      (response) =>
+        new URL(response.url()).pathname.endsWith('/auth/me') && response.status() === 200,
+    );
+    const reloadedStatsRead = page.waitForResponse(
+      (response) =>
+        new URL(response.url()).pathname.endsWith('/dashboard/stats') && response.status() === 200,
+    );
+    await Promise.all([page.reload(), authConfirmed, reloadedStatsRead]);
     await expect(page).toHaveURL(/\/dashboard/, { timeout: 10000 });
     await expect(page.locator('h1')).toContainText('Dashboard');
   });
