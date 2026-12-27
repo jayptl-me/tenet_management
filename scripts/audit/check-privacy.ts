@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 
 const REPO_ROOT = fileURLToPath(new URL('../../', import.meta.url));
 
-const EMAIL_RE = /[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)/g;
+const EMAIL_RE = /[A-Za-z0-9._%+-]+@((?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,})/g;
 const IMAGE_TLDS = /\.(?:png|jpe?g|gif|webp|svg|ico|icns|bmp|pdf)$/i;
 const PHONE_RE = /(?<![\dA-Za-z])(?:\+91[\s-]?|91[\s-]?|0)?([6-9]\d{4}[\s-]?\d{5})(?![\dA-Za-z])/g;
 const PHONE_PREFIX_RE = /\+91[\s-]?[6-9]/g;

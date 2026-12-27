@@ -93,9 +93,13 @@ function okFetch(calls: string[]): typeof fetch {
 /** Flip the parsed env for one case, so the non-test path can be exercised. */
 function asEnvironment(name: 'development' | 'test', run: () => Promise<void>): Promise<void> {
   const saved = env.NODE_ENV;
+  const savedDemoMode = env.DEMO_MODE;
   (env as { NODE_ENV: string }).NODE_ENV = name;
+  // These cases prove the real, non-demo transport path; demo mode blocks push by design.
+  (env as { DEMO_MODE: boolean }).DEMO_MODE = false;
   return run().finally(() => {
     (env as { NODE_ENV: string }).NODE_ENV = saved;
+    (env as { DEMO_MODE: boolean }).DEMO_MODE = savedDemoMode;
   });
 }
 
