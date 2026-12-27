@@ -5,7 +5,6 @@ import { formatCurrency } from '@/lib/format';
 
 import { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
-import Image from 'next/image';
 import {
   Menu,
   X,
@@ -39,7 +38,7 @@ import {
   isValidPhone,
   getRegionalPhoneError,
 } from '@/lib/phone';
-import { fadeInUp, staggerContainer, fadeScaleIn } from '@/lib/animations';
+import { fadeInUp, staggerContainer } from '@/lib/animations';
 import type { IAppConfigPublic } from '@pg/types';
 
 const TENANT_APP_URL = process.env.NEXT_PUBLIC_TENANT_APP_URL ?? '';
@@ -159,13 +158,17 @@ function getAmenityIcon(label: string) {
 
 // ── Landing Page ───────────────────────────────────────
 
-export default function LandingPage() {
+export function LandingPageContent({
+  initialConfig = null,
+}: {
+  initialConfig?: Partial<IAppConfigPublic> | null;
+}) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [formSent, setFormSent] = useState(false);
   const [formError, setFormError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [messageText, setMessageText] = useState('');
-  const [config, setConfig] = useState<IAppConfigPublic | null>(null);
+  const [config, setConfig] = useState<Partial<IAppConfigPublic> | null>(initialConfig);
   const [scrolled, setScrolled] = useState(false);
   // Mount-stable clock read (react/purity): the footer year must not recompute per render.
   const [copyrightYear] = useState(() => new Date().getFullYear());
@@ -187,31 +190,35 @@ export default function LandingPage() {
   }, []);
 
   const pgName = config?.pgName || 'PG Management';
-  const headline = config?.landingHeroHeadline || 'Premium PG Living, Effortlessly Managed';
-  const subline =
-    config?.landingHeroSubline ||
-    'Safe, comfortable, and well-managed paying guest accommodations with transparent billing, real-time updates, and zero hassle.';
-  const phone = config?.phone || getRegionalPhonePlaceholder();
-  const email = config?.email || 'hello@pgmanagement.local';
-  const address = config?.address || {
-    line1: '123 Main Road',
-    city: 'Bangalore',
-    state: 'Karnataka',
-    pincode: '560001',
-  };
-  const amenities = config?.amenities?.length
-    ? config.amenities
-    : ['High-Speed WiFi', 'Washing Machine', 'Fridge', 'RO Water', 'Housekeeping', '24/7 Security'];
-  const roomPricing = config?.roomPricing || {
-    sharing2: 8000,
-    sharing3: 6500,
-    sharing4: 5000,
-  };
+  const headline = config?.landingHeroHeadline?.trim() || '';
+  const subline = config?.landingHeroSubline?.trim() || '';
+  const tagline = config?.tagline?.trim() || '';
+  const phone = config?.phone?.trim() || '';
+  const email = config?.email?.trim() || '';
+  const address = config?.address;
+  const hasAddress = Boolean(
+    address && (address.line1 || address.city || address.state || address.pincode),
+  );
+  const amenities = (config?.amenities ?? []).map((amenity) => amenity.trim()).filter(Boolean);
+  const roomPricing = config?.roomPricing;
+  const roomPlans = roomPricing
+    ? [
+        { share: 2, price: roomPricing.sharing2 },
+        { share: 3, price: roomPricing.sharing3 },
+        { share: 4, price: roomPricing.sharing4 },
+      ].filter((plan): plan is { share: number; price: number } => typeof plan.price === 'number')
+    : [];
   const testimonials = config?.testimonials ?? [];
   const hasTestimonials = testimonials.length > 0;
   const mapsEmbedUrl = config?.googleMapsEmbedUrl;
   const social = config?.socialLinks;
   const heroBgUrl = config?.heroImageUrl;
+  const sectionLinks = [
+    ...(amenities.length > 0 ? ['amenities'] : []),
+    ...(roomPlans.length > 0 ? ['rooms'] : []),
+    ...(hasTestimonials ? ['testimonials'] : []),
+    'contact',
+  ];
 
   const handleEnquireClick = (sharingType: string) => {
     setMessageText(
@@ -231,10 +238,10 @@ export default function LandingPage() {
     const message = (form.elements.namedItem('message') as HTMLTextAreaElement).value;
     const sharingEl = form.elements.namedItem('preferredSharing') as HTMLSelectElement | null;
     const preferredSharing = (sharingEl?.value || '2') as '2' | '3' | '4' | 'single';
-    const phone = normalizePhone(phoneRaw);
+    const phone = normalizePhone(phoneRaw, config?.regional);
 
-    if (!isValidPhone(phone)) {
-      setFormError(getRegionalPhoneError());
+    if (!isValidPhone(phone, config?.regional, { demoMode: Boolean(config?.demoMode) })) {
+      setFormError(getRegionalPhoneError(config?.regional));
       setIsSubmitting(false);
       return;
     }
@@ -297,13 +304,7 @@ export default function LandingPage() {
 
           {/* Desktop nav */}
           <nav className="hidden items-center gap-1 md:flex">
-            {[
-              'amenities',
-              'rooms',
-              'gallery',
-              ...(hasTestimonials ? ['testimonials'] : []),
-              'contact',
-            ].map((link) => (
+            {sectionLinks.map((link) => (
               <a
                 key={link}
                 href={`#${link}`}
@@ -333,13 +334,7 @@ export default function LandingPage() {
         {/* Mobile nav */}
         {mobileOpen && (
           <div className="space-y-1 border-t border-t-(--border-color) bg-(--color-surface-100) px-4 py-4 md:hidden">
-            {[
-              'amenities',
-              'rooms',
-              'gallery',
-              ...(hasTestimonials ? ['testimonials'] : []),
-              'contact',
-            ].map((link) => (
+            {sectionLinks.map((link) => (
               <a
                 key={link}
                 href={`#${link}`}
@@ -382,33 +377,39 @@ export default function LandingPage() {
         )}
 
         <div className="relative z-10 mx-auto max-w-3xl px-4 py-20 text-center md:py-32">
-          <motion.div
-            initial={{ opacity: 0, scale: 0.8 }}
-            animate={{ opacity: 1, scale: 1 }}
-            transition={{ duration: 0.6, ease: 'easeOut' }}
-            className="mb-4 inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-4 py-1.5"
-          >
-            <span className="h-2 w-2 animate-pulse rounded-full bg-(--color-success-400)" />
-            <span className="text-xs font-semibold text-white/90">Now Open for Bookings</span>
-          </motion.div>
+          {tagline && (
+            <motion.div
+              initial={{ opacity: 0, scale: 0.8 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={{ duration: 0.6, ease: 'easeOut' }}
+              className="mb-4 inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-4 py-1.5"
+            >
+              <span className="h-2 w-2 animate-pulse rounded-full bg-(--color-success-400)" />
+              <span className="text-xs font-semibold text-white/90">{tagline}</span>
+            </motion.div>
+          )}
 
-          <motion.h1
-            initial={{ opacity: 0, y: 24 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6, delay: 0.1, ease: [0.16, 1, 0.3, 1] }}
-            className="text-3xl leading-tight font-bold tracking-tight text-white md:text-5xl lg:text-6xl"
-          >
-            {headline}
-          </motion.h1>
+          {headline && (
+            <motion.h1
+              initial={{ opacity: 0, y: 24 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.6, delay: 0.1, ease: [0.16, 1, 0.3, 1] }}
+              className="text-3xl leading-tight font-bold tracking-tight text-white md:text-5xl lg:text-6xl"
+            >
+              {headline}
+            </motion.h1>
+          )}
 
-          <motion.p
-            initial={{ opacity: 0, y: 16 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.5, delay: 0.2, ease: [0.16, 1, 0.3, 1] }}
-            className="text-15 mx-auto mt-4 max-w-xl leading-relaxed text-(--color-brand-100) md:text-base"
-          >
-            {subline}
-          </motion.p>
+          {subline && (
+            <motion.p
+              initial={{ opacity: 0, y: 16 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.5, delay: 0.2, ease: [0.16, 1, 0.3, 1] }}
+              className="text-15 mx-auto mt-4 max-w-xl leading-relaxed text-(--color-brand-100) md:text-base"
+            >
+              {subline}
+            </motion.p>
+          )}
 
           <motion.div
             initial={{ opacity: 0, y: 12 }}
@@ -422,11 +423,13 @@ export default function LandingPage() {
                 <ArrowRight className="h-4 w-4" />
               </Button>
             </a>
-            <a href="#rooms">
-              <Button variant="hero" size="lg">
-                View Rooms & Pricing
-              </Button>
-            </a>
+            {roomPlans.length > 0 && (
+              <a href="#rooms">
+                <Button variant="hero" size="lg">
+                  View Rooms & Pricing
+                </Button>
+              </a>
+            )}
             {TENANT_APP_URL && (
               <Button variant="hero" size="lg" onClick={handleTenantApp}>
                 <ExternalLink className="h-4 w-4" />
@@ -434,276 +437,112 @@ export default function LandingPage() {
               </Button>
             )}
           </motion.div>
-
-          {/* Quick Stats */}
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.5, delay: 0.5, ease: [0.16, 1, 0.3, 1] }}
-            className="mx-auto mt-12 flex max-w-md justify-center"
-          >
-            {[{ val: '24x7', label: 'Security' }].map((s, i) => (
-              <div
-                key={i}
-                className="rounded-xl border border-white/10 bg-white/5 px-2 py-3 backdrop-blur-sm"
-              >
-                <p className="text-xl font-bold text-white tabular-nums">{s.val}</p>
-                <p className="text-3xs font-semibold tracking-wider text-(--color-brand-200) uppercase">
-                  {s.label}
-                </p>
-              </div>
-            ))}
-          </motion.div>
         </div>
       </section>
 
-      {/* ── Amenities ─────────────────────────────── */}
-      <Section id="amenities" className="mx-auto max-w-6xl px-4 py-20 md:py-28">
-        <motion.div variants={fadeInUp} className="mb-12 text-center">
-          <p className="text-2xs mb-2 font-bold tracking-widest text-(--color-brand-600) uppercase">
-            Amenities
-          </p>
-          <h2 className="text-3xl font-bold tracking-tight md:text-4xl">Everything included</h2>
-          <p className="text-15 mx-auto mt-3 max-w-lg leading-relaxed text-(--color-text-secondary)">
-            Everything you need for a comfortable, stress-free stay at {pgName}.
-          </p>
-        </motion.div>
-
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
-          {amenities.map((amenity, i) => (
-            <motion.div
-              key={i}
-              variants={fadeInUp}
-              className="group rounded-xl border border-(--border-color) bg-(--color-surface-100) p-5 text-center shadow-(--shadow-sm) transition-all duration-(--transition-duration) hover:-translate-y-0.5 hover:shadow-(--shadow-md)"
-            >
-              <div className="mx-auto mb-3 flex h-10 w-10 items-center justify-center rounded-lg border border-(--border-color) bg-(--color-brand-50) text-(--color-brand-600) shadow-(--shadow-xs) transition-colors duration-(--transition-duration) group-hover:border-(--color-brand-500) group-hover:bg-(--color-brand-500) group-hover:text-white">
-                {getAmenityIcon(amenity)}
-              </div>
-              <h3 className="text-13 font-semibold tracking-tight">{amenity}</h3>
-            </motion.div>
-          ))}
-        </div>
-      </Section>
-
-      {/* ── Room Pricing ──────────────────────────── */}
-      <Section
-        id="rooms"
-        className="border-y border-y-(--border-color) bg-(--color-surface-100) py-20 md:py-28"
-      >
-        <div className="mx-auto max-w-6xl px-4">
+      {amenities.length > 0 && (
+        <Section id="amenities" className="mx-auto max-w-6xl px-4 py-20 md:py-28">
           <motion.div variants={fadeInUp} className="mb-12 text-center">
             <p className="text-2xs mb-2 font-bold tracking-widest text-(--color-brand-600) uppercase">
-              Pricing
+              Amenities
             </p>
-            <h2 className="text-3xl font-bold tracking-tight md:text-4xl">
-              Transparent, affordable plans
-            </h2>
+            <h2 className="text-3xl font-bold tracking-tight md:text-4xl">Everything included</h2>
             <p className="text-15 mx-auto mt-3 max-w-lg leading-relaxed text-(--color-text-secondary)">
-              Flexible sharing options designed around your budget and comfort.
+              Everything you need for a comfortable, stress-free stay at {pgName}.
             </p>
           </motion.div>
 
-          <div className="grid grid-cols-1 gap-6 sm:grid-cols-3">
-            {[2, 3, 4].map((share) => {
-              const price =
-                share === 2
-                  ? roomPricing.sharing2
-                  : share === 3
-                    ? roomPricing.sharing3
-                    : roomPricing.sharing4;
-              const features =
-                share === 2
-                  ? ['Attached Bathroom', 'High-speed WiFi', 'AC / Ventilation']
-                  : share === 3
-                    ? ['Spacious Living Area', 'Attached Bathroom', 'High-speed WiFi']
-                    : ['Budget Friendly', 'High-speed WiFi', 'Locker Facilities'];
-              const isPopular = share === 3;
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
+            {amenities.map((amenity, i) => (
+              <motion.div
+                key={i}
+                variants={fadeInUp}
+                className="group rounded-xl border border-(--border-color) bg-(--color-surface-100) p-5 text-center shadow-(--shadow-sm) transition-all duration-(--transition-duration) hover:-translate-y-0.5 hover:shadow-(--shadow-md)"
+              >
+                <div className="mx-auto mb-3 flex h-10 w-10 items-center justify-center rounded-lg border border-(--border-color) bg-(--color-brand-50) text-(--color-brand-600) shadow-(--shadow-xs) transition-colors duration-(--transition-duration) group-hover:border-(--color-brand-500) group-hover:bg-(--color-brand-500) group-hover:text-white">
+                  {getAmenityIcon(amenity)}
+                </div>
+                <h3 className="text-13 font-semibold tracking-tight">{amenity}</h3>
+              </motion.div>
+            ))}
+          </div>
+        </Section>
+      )}
 
-              return (
-                <motion.div
-                  key={share}
-                  variants={fadeInUp}
-                  className={`relative flex flex-col rounded-xl border bg-(--color-surface-50) p-6 shadow-(--shadow-md) transition-all duration-(--transition-duration) hover:-translate-y-0.5 hover:shadow-(--shadow-lg) ${
-                    isPopular
-                      ? 'border-(--color-brand-500) ring-1 ring-(--color-brand-500)'
-                      : 'border-(--border-color)'
-                  }`}
-                >
-                  {isPopular && (
-                    <span className="text-3xs absolute -top-3 right-6 rounded-full border border-(--color-brand-400) bg-(--color-brand-500) px-3 py-0.5 font-bold tracking-wider text-white uppercase shadow-(--shadow-sm)">
-                      Most Popular
-                    </span>
-                  )}
+      {/* ── Room Pricing ──────────────────────────── */}
+      {roomPlans.length > 0 && (
+        <Section
+          id="rooms"
+          className="border-y border-y-(--border-color) bg-(--color-surface-100) py-20 md:py-28"
+        >
+          <div className="mx-auto max-w-6xl px-4">
+            <motion.div variants={fadeInUp} className="mb-12 text-center">
+              <p className="text-2xs mb-2 font-bold tracking-widest text-(--color-brand-600) uppercase">
+                Pricing
+              </p>
+              <h2 className="text-3xl font-bold tracking-tight md:text-4xl">
+                Transparent, affordable plans
+              </h2>
+              <p className="text-15 mx-auto mt-3 max-w-lg leading-relaxed text-(--color-text-secondary)">
+                Flexible sharing options designed around your budget and comfort.
+              </p>
+            </motion.div>
 
-                  <div>
-                    <h3 className="text-lg font-bold">{share} Sharing</h3>
-                    <p className="text-13 mt-1 leading-relaxed text-(--color-text-muted)">
-                      {share === 2
-                        ? 'Double sharing occupancy'
-                        : share === 3
-                          ? 'Triple sharing occupancy'
-                          : 'Quad sharing occupancy'}
-                    </p>
+            <div className="grid grid-cols-1 gap-6 sm:grid-cols-3">
+              {roomPlans.map(({ share, price }) => {
+                const isPopular = share === 3;
 
-                    <div className="my-5">
-                      <span className="text-3xl font-bold tabular-nums">
-                        {formatCurrency(price)}
+                return (
+                  <motion.div
+                    key={share}
+                    variants={fadeInUp}
+                    className={`relative flex flex-col rounded-xl border bg-(--color-surface-50) p-6 shadow-(--shadow-md) transition-all duration-(--transition-duration) hover:-translate-y-0.5 hover:shadow-(--shadow-lg) ${
+                      isPopular
+                        ? 'border-(--color-brand-500) ring-1 ring-(--color-brand-500)'
+                        : 'border-(--border-color)'
+                    }`}
+                  >
+                    {isPopular && (
+                      <span className="text-3xs absolute -top-3 right-6 rounded-full border border-(--color-brand-400) bg-(--color-brand-500) px-3 py-0.5 font-bold tracking-wider text-white uppercase shadow-(--shadow-sm)">
+                        Most Popular
                       </span>
-                      <span className="text-13 font-medium text-(--color-text-muted)">
-                        {' '}
-                        / month
-                      </span>
+                    )}
+
+                    <div>
+                      <h3 className="text-lg font-bold">{share} Sharing</h3>
+                      <p className="text-13 mt-1 leading-relaxed text-(--color-text-muted)">
+                        {share === 2
+                          ? 'Double sharing occupancy'
+                          : share === 3
+                            ? 'Triple sharing occupancy'
+                            : 'Quad sharing occupancy'}
+                      </p>
+
+                      <div className="my-5">
+                        <span className="text-3xl font-bold tabular-nums">
+                          {formatCurrency(price)}
+                        </span>
+                        <span className="text-13 font-medium text-(--color-text-muted)">
+                          {' '}
+                          / month
+                        </span>
+                      </div>
                     </div>
 
-                    <ul className="mb-6 space-y-2">
-                      {features.map((f, i) => (
-                        <li
-                          key={i}
-                          className="text-13 flex items-center gap-2 font-medium text-(--color-text-secondary)"
-                        >
-                          <Check className="h-4 w-4 flex-shrink-0 text-(--color-success-500)" />
-                          {f}
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-
-                  <Button
-                    variant={isPopular ? 'primary' : 'outline'}
-                    className="mt-auto w-full"
-                    onClick={() => handleEnquireClick(String(share))}
-                  >
-                    Enquire Now
-                  </Button>
-                </motion.div>
-              );
-            })}
+                    <Button
+                      variant={isPopular ? 'primary' : 'outline'}
+                      className="mt-auto w-full"
+                      onClick={() => handleEnquireClick(String(share))}
+                    >
+                      Enquire Now
+                    </Button>
+                  </motion.div>
+                );
+              })}
+            </div>
           </div>
-        </div>
-      </Section>
-
-      {/* ── Gallery ──────────────────────────────── */}
-      <Section id="gallery" className="mx-auto max-w-6xl px-4 py-20 md:py-28">
-        <motion.div variants={fadeInUp} className="mb-12 text-center">
-          <p className="text-2xs mb-2 font-bold tracking-widest text-(--color-brand-600) uppercase">
-            Gallery
-          </p>
-          <h2 className="text-3xl font-bold tracking-tight md:text-4xl">See it for yourself</h2>
-          <p className="text-15 mx-auto mt-3 max-w-lg leading-relaxed text-(--color-text-secondary)">
-            Take a virtual tour of our rooms, dining area, and facilities.
-          </p>
-        </motion.div>
-
-        <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-          {[
-            {
-              img: '/images/gallery-suite.jpg',
-              title: 'Premium Double-Sharing Suite',
-              desc: 'Fully ventilated rooms with modern study desks and comfortable beds.',
-            },
-            {
-              img: '/images/gallery-canteen.jpg',
-              title: 'Feedback-Driven Canteen',
-              desc: 'Hygienic dining setup serving home-style meals with daily feedback scoring.',
-            },
-            {
-              img: null,
-              title: 'Quiet Study Area',
-              desc: 'Dedicated space for high-productivity workflow with 24/7 power backup.',
-              bg: 'bg-(--color-brand-400)',
-            },
-          ].map((item, i) => (
-            <motion.div
-              key={i}
-              variants={fadeInUp}
-              className="group overflow-hidden rounded-xl border border-(--border-color) bg-(--color-surface-100) shadow-(--shadow-md) transition-all duration-(--transition-duration) hover:-translate-y-0.5 hover:shadow-(--shadow-lg)"
-            >
-              <div className="h-48 overflow-hidden bg-(--color-surface-200)">
-                {item.img ? (
-                  <Image
-                    src={item.img}
-                    alt={item.title}
-                    width={600}
-                    height={480}
-                    unoptimized
-                    className="h-full w-full object-cover transition-transform duration-(--duration-glacial) group-hover:scale-105"
-                  />
-                ) : (
-                  <div
-                    className={`flex h-full w-full items-center justify-center text-white ${item.bg}`}
-                  >
-                    <span className="text-lg font-bold tracking-widest uppercase">
-                      {item.title.split(' ').pop()}
-                    </span>
-                  </div>
-                )}
-              </div>
-              <div className="border-t border-t-(--border-color) p-4">
-                <h3 className="text-15 font-bold text-(--color-text-primary)">{item.title}</h3>
-                <p className="text-13 mt-1 leading-relaxed text-(--color-text-muted)">
-                  {item.desc}
-                </p>
-              </div>
-            </motion.div>
-          ))}
-        </div>
-      </Section>
-
-      {/* ── About ──────────────────────────────────── */}
-      <Section
-        id="about"
-        className="border-y border-y-(--border-color) bg-(--color-surface-100) py-20 md:py-28"
-      >
-        <div className="mx-auto max-w-6xl px-4">
-          <div className="grid grid-cols-1 items-center gap-12 md:grid-cols-2">
-            <motion.div variants={fadeInUp}>
-              <p className="text-2xs mb-2 font-bold tracking-widest text-(--color-brand-600) uppercase">
-                About Us
-              </p>
-              <h2 className="text-3xl font-bold tracking-tight md:text-4xl">Why {pgName}?</h2>
-              <p className="text-15 mt-4 leading-relaxed text-(--color-text-secondary)">
-                We provide premium paying guest accommodations designed for working professionals
-                and students who value comfort, convenience, and community. Our properties are
-                strategically located near major business hubs and educational institutions.
-              </p>
-              <p className="text-15 mt-3 leading-relaxed text-(--color-text-secondary)">
-                Every room is fully furnished with modern amenities including high-speed internet,
-                attached bathrooms, and 24/7 power backup. We take pride in our transparent billing
-                and responsive management.
-              </p>
-              <div className="text-13 mt-6 flex items-center gap-6 font-semibold text-(--color-text-muted)">
-                <span className="flex items-center gap-1.5">
-                  <MapPin className="h-4 w-4 text-(--color-brand-600)" />
-                  Prime Location
-                </span>
-                <span className="flex items-center gap-1.5">
-                  <Phone className="h-4 w-4 text-(--color-brand-600)" />
-                  24×7 Support
-                </span>
-              </div>
-            </motion.div>
-
-            <motion.div
-              variants={fadeScaleIn}
-              className="rounded-xl border border-(--color-brand-400) bg-(--color-brand-500) p-8 text-center text-white shadow-(--shadow-lg)"
-            >
-              <div className="mt-8 grid grid-cols-2 gap-3">
-                {[
-                  { val: '24×7', label: 'Security' },
-                  { val: '3', label: 'Meals/Day' },
-                ].map((s, i) => (
-                  <div key={i} className="rounded-lg border border-white/15 bg-white/10 p-3">
-                    <p className="text-2xl font-bold">{s.val}</p>
-                    <p className="text-2xs font-semibold tracking-wider text-(--color-brand-200) uppercase">
-                      {s.label}
-                    </p>
-                  </div>
-                ))}
-              </div>
-            </motion.div>
-          </div>
-        </div>
-      </Section>
+        </Section>
+      )}
 
       {/* ── Testimonials ──────────────────────────── */}
       {hasTestimonials && (
@@ -760,43 +599,56 @@ export default function LandingPage() {
                   Contact
                 </p>
                 <h2 className="text-3xl font-bold tracking-tight">Get in touch</h2>
-                <p className="text-15 mt-2 leading-relaxed text-(--color-text-secondary)">
-                  Drop by for a visit! We are centrally located and easy to reach.
-                </p>
-              </div>
-
-              <div className="h-72 overflow-hidden rounded-xl border border-(--border-color) bg-(--color-surface-200) shadow-(--shadow-md)">
-                {mapsEmbedUrl ? (
-                  <iframe
-                    title="Google Maps Location"
-                    src={mapsEmbedUrl}
-                    className="h-full w-full border-none"
-                    allowFullScreen
-                    loading="lazy"
-                  />
-                ) : (
-                  <div className="flex h-full w-full flex-col items-center justify-center p-8 text-center">
-                    <MapPin className="mb-2 h-8 w-8 text-(--color-brand-600)" />
-                    <span className="text-13 font-semibold text-(--color-text-primary)">
-                      {address.line1}
-                    </span>
-                    <span className="text-12 mt-1 text-(--color-text-muted)">
-                      {address.city}, {address.state} - {address.pincode}
-                    </span>
-                  </div>
+                {(hasAddress || mapsEmbedUrl || phone || email) && (
+                  <p className="text-15 mt-2 leading-relaxed text-(--color-text-secondary)">
+                    Send us a message and we will get back to you.
+                  </p>
                 )}
               </div>
 
-              <div className="text-13 flex flex-col gap-2 font-medium text-(--color-text-secondary)">
-                <span className="flex items-center gap-2">
-                  <Phone className="h-4 w-4 text-(--color-brand-600)" />
-                  {phone}
-                </span>
-                <span className="flex items-center gap-2">
-                  <Mail className="h-4 w-4 text-(--color-brand-600)" />
-                  {email}
-                </span>
-              </div>
+              {(mapsEmbedUrl || hasAddress) && (
+                <div className="h-72 overflow-hidden rounded-xl border border-(--border-color) bg-(--color-surface-200) shadow-(--shadow-md)">
+                  {mapsEmbedUrl ? (
+                    <iframe
+                      title="Google Maps Location"
+                      src={mapsEmbedUrl}
+                      className="h-full w-full border-none"
+                      allowFullScreen
+                      loading="lazy"
+                    />
+                  ) : (
+                    <div className="flex h-full w-full flex-col items-center justify-center p-8 text-center">
+                      <MapPin className="mb-2 h-8 w-8 text-(--color-brand-600)" />
+                      {address?.line1 && (
+                        <span className="text-13 font-semibold text-(--color-text-primary)">
+                          {address.line1}
+                        </span>
+                      )}
+                      <span className="text-12 mt-1 text-(--color-text-muted)">
+                        {[address?.city, address?.state].filter(Boolean).join(', ')}
+                        {address?.pincode ? ` - ${address.pincode}` : ''}
+                      </span>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {(phone || email) && (
+                <div className="text-13 flex flex-col gap-2 font-medium text-(--color-text-secondary)">
+                  {phone && (
+                    <span className="flex items-center gap-2">
+                      <Phone className="h-4 w-4 text-(--color-brand-600)" />
+                      {phone}
+                    </span>
+                  )}
+                  {email && (
+                    <span className="flex items-center gap-2">
+                      <Mail className="h-4 w-4 text-(--color-brand-600)" />
+                      {email}
+                    </span>
+                  )}
+                </div>
+              )}
             </motion.div>
 
             <motion.div variants={fadeInUp}>
@@ -818,7 +670,7 @@ export default function LandingPage() {
                     label="Phone Number"
                     name="phone"
                     type="tel"
-                    placeholder={getRegionalPhonePlaceholder()}
+                    placeholder={getRegionalPhonePlaceholder(config?.regional)}
                     required
                   />
                   <Input
@@ -876,8 +728,9 @@ export default function LandingPage() {
           <div className="flex flex-col items-center justify-between gap-4 md:flex-row">
             <span className="text-lg font-bold tracking-tight text-white">{pgName}</span>
             <nav className="text-13 flex items-center gap-6 font-medium">
-              {['amenities', 'rooms', 'gallery', ...(hasTestimonials ? ['testimonials'] : [])].map(
-                (link) => (
+              {sectionLinks
+                .filter((link) => link !== 'contact')
+                .map((link) => (
                   <a
                     key={link}
                     href={`#${link}`}
@@ -885,8 +738,7 @@ export default function LandingPage() {
                   >
                     {link.charAt(0).toUpperCase() + link.slice(1)}
                   </a>
-                ),
-              )}
+                ))}
             </nav>
             <p className="text-12">
               &copy; {copyrightYear} {pgName}. All rights reserved.
@@ -940,4 +792,8 @@ export default function LandingPage() {
       </footer>
     </div>
   );
+}
+
+export default function LandingPage() {
+  return <LandingPageContent />;
 }
