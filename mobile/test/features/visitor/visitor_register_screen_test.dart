@@ -115,6 +115,12 @@ void main() {
 
   setUp(() {
     repo = MockVisitorRepository();
+    // Fixtures use the clearly invalid demo phone range; accept it only in demo mode.
+    RegionalProfile.active = RegionalProfile.fromJson({'demoMode': true});
+  });
+
+  tearDown(() {
+    RegionalProfile.active = RegionalProfile.defaultProfile;
   });
 
   testWidgets('validates required form fields before submitting',
