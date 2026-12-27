@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { mockAdminSession } from './support/auth';
+import { gotoAdminPage, mockAdminSession } from './support/auth';
 
 const invoiceTenant = {
   _id: 'tenant-1',
@@ -62,7 +62,7 @@ test.describe('shared form card layout', () => {
   });
 
   test('submit footer never covers form fields at the first viewport', async ({ page }) => {
-    await page.goto('/payments/new');
+    await gotoAdminPage(page, '/payments/new');
 
     const notes = page.getByLabel(/Internal Notes/i);
     const footer = page.locator('form > div').last();
@@ -90,7 +90,7 @@ test.describe('shared form card layout', () => {
   test('empty invoice submission shows the validation error instead of a dead button', async ({
     page,
   }) => {
-    await page.goto('/invoices/new');
+    await gotoAdminPage(page, '/invoices/new');
 
     const submit = page.getByRole('button', { name: /Issue Invoice/i });
     await expect(submit).toBeVisible();
@@ -150,7 +150,7 @@ test.describe('shared form card layout', () => {
       });
     });
 
-    await page.goto('/payments/payment-1');
+    await gotoAdminPage(page, '/payments/payment-1');
 
     await expect(
       page.getByText(/office-recorded collection is verified when it is saved/i),
@@ -161,14 +161,14 @@ test.describe('shared form card layout', () => {
   });
 
   test('invoice creation copy says the server creates a draft', async ({ page }) => {
-    await page.goto('/invoices/new');
+    await gotoAdminPage(page, '/invoices/new');
 
     await expect(page.getByText(/office issues the invoice as draft/i)).toBeVisible();
     await expect(page.getByText(/send it from the invoice detail when ready/i)).toBeVisible();
   });
 
   test('invoice truth copy keeps each sentence in one inline flow', async ({ page }) => {
-    await page.goto('/invoices/new');
+    await gotoAdminPage(page, '/invoices/new');
     await expect(page.getByText(/office issues/i)).toBeVisible();
 
     const structure = await page.evaluate(() => {
@@ -189,7 +189,7 @@ test.describe('shared form card layout', () => {
 
   test('invoice summary amount never overlaps its label', async ({ page }) => {
     await mockInvoiceWorkspace(page);
-    await page.goto('/invoices/new');
+    await gotoAdminPage(page, '/invoices/new');
     await page.getByText('Select an active tenant...').click();
     await page
       .getByText(/Neha Gupta/)
@@ -260,7 +260,7 @@ test.describe('shared form card layout', () => {
       });
     });
 
-    await page.goto('/payments/payment-edit-1/edit');
+    await gotoAdminPage(page, '/payments/payment-edit-1/edit');
 
     await expect(page.getByText(/Balance reported now/i)).toBeVisible();
     await expect(page.getByText(/Projected balance after/i)).toHaveCount(0);
@@ -278,7 +278,7 @@ test.describe('shared form card layout', () => {
       });
     });
 
-    await page.goto('/payments/payment-missing/edit');
+    await gotoAdminPage(page, '/payments/payment-missing/edit');
 
     await expect(page.getByText(/Payment could not be loaded/i)).toBeVisible();
     await expect(page.getByText(/Payment not found/i).first()).toBeVisible();
@@ -318,7 +318,7 @@ test.describe('shared form card layout', () => {
       });
     });
 
-    await page.goto('/payments/payment-paid-1/edit');
+    await gotoAdminPage(page, '/payments/payment-paid-1/edit');
 
     await expect(page.getByText(/marked paid and cannot be edited/i)).toBeVisible();
     await expect(page.getByLabel(/^Status$/i)).toHaveCount(0);
@@ -372,7 +372,7 @@ test.describe('shared form card layout', () => {
       nativeDialog = true;
       void dialog.dismiss();
     });
-    await page.goto('/payments/payment-void-1');
+    await gotoAdminPage(page, '/payments/payment-void-1');
     await page
       .getByRole('button', { name: /Void payment/i })
       .first()
@@ -397,7 +397,7 @@ test.describe('shared form card layout', () => {
       });
     });
 
-    await page.goto('/payments');
+    await gotoAdminPage(page, '/payments');
 
     await expect(page.getByText(/Ledger failed in audit proof/i).first()).toBeVisible({
       timeout: 12000,
@@ -418,7 +418,7 @@ test.describe('shared form card layout', () => {
       });
     });
 
-    await page.goto('/invoices');
+    await gotoAdminPage(page, '/invoices');
 
     await expect(page.getByText(/Invoice ledger failed in audit proof/i).first()).toBeVisible({
       timeout: 12000,
@@ -473,7 +473,7 @@ test.describe('shared form card layout', () => {
       });
     });
 
-    await page.goto('/invoices/invoice-partial');
+    await gotoAdminPage(page, '/invoices/invoice-partial');
     await page
       .getByRole('button', { name: /Record Payment/i })
       .first()
@@ -513,7 +513,7 @@ test.describe('shared form card layout', () => {
       });
     });
 
-    await page.goto('/invoices/invoice-edit-1/edit');
+    await gotoAdminPage(page, '/invoices/invoice-edit-1/edit');
     await page.getByLabel(/Rent amount/i).fill('8100');
 
     await expect(page.getByText(/Current total/i)).toBeVisible();
@@ -531,7 +531,7 @@ test.describe('shared form card layout', () => {
       });
     });
 
-    await page.goto('/invoices/invoice-missing/edit');
+    await gotoAdminPage(page, '/invoices/invoice-missing/edit');
 
     await expect(page.getByText(/Invoice could not be loaded/i)).toBeVisible();
     await expect(page.getByLabel(/Rent amount/i)).toHaveCount(0);
@@ -571,7 +571,7 @@ test.describe('shared form card layout', () => {
       });
     });
 
-    await page.goto('/invoices/new');
+    await gotoAdminPage(page, '/invoices/new');
     await page.getByText('Select an active tenant...').click();
     await page
       .getByText(/Neha Gupta/)

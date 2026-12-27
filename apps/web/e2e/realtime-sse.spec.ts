@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { mockAdminSession } from './support/auth';
+import { gotoAdminPage, mockAdminSession } from './support/auth';
 import { mockDashboardStats } from './support/dashboard';
 
 /**
@@ -34,7 +34,7 @@ test.describe('Real-Time SSE Stream & Admin Badge Updates', () => {
   });
 
   test('admin dashboard renders the live metrics for the signed-in admin', async ({ page }) => {
-    await page.goto('/dashboard');
+    await gotoAdminPage(page, '/dashboard');
 
     // The dashboard is behind the admin guard: a session that was not applied
     // sends the browser to /login instead.

@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { mockAdminSession } from './support/auth';
+import { gotoAdminPage, mockAdminSession } from './support/auth';
 
 /**
  * The tenant directory and the tenant onboarding form.
@@ -38,7 +38,7 @@ test.describe('Admin Tenant Management & Onboarding Flow', () => {
       });
     });
 
-    await page.goto('/tenants');
+    await gotoAdminPage(page, '/tenants');
 
     // The filter bar: the search box and the status filter.
     await expect(page.getByPlaceholder('Search by name...')).toBeVisible();
@@ -59,7 +59,7 @@ test.describe('Admin Tenant Management & Onboarding Flow', () => {
       });
     });
 
-    await page.goto('/tenants/new');
+    await gotoAdminPage(page, '/tenants/new');
 
     // The browser blocks a submit with empty required fields before the app
     // sees it, so the native validation is switched off to let the form run

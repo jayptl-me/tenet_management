@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { mockAdminSession } from './support/auth';
+import { gotoAdminPage, mockAdminSession } from './support/auth';
 
 test.beforeEach(async ({ page }) => {
   await page.route('**://localhost:8000/api/v1/**', async (route) => {
@@ -14,7 +14,7 @@ test.beforeEach(async ({ page }) => {
 
 test('the last visible sidebar row is whole and unfaded at rest', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto('/audit-logs');
+  await gotoAdminPage(page, '/audit-logs');
 
   const scrollport = page.locator('nav div.overflow-y-auto').first();
   await expect(scrollport).toBeVisible();

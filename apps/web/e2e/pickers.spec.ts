@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { mockAdminSession } from './support/auth';
+import { gotoAdminPage, mockAdminSession } from './support/auth';
 
 /**
  * The pickers own the two things a person cannot retype their way out of: the day a record is
@@ -30,7 +30,7 @@ async function openAdminApp(page: Page, path: string): Promise<void> {
       body: JSON.stringify({ success: true, data: [tenant], meta: { total: 1 } }),
     });
   });
-  await page.goto(path);
+  await gotoAdminPage(page, path);
 }
 
 /** What the browser is actually doing to a panel right now, read from the live document. */

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { mockAdminSession } from './support/auth';
+import { gotoAdminPage, mockAdminSession } from './support/auth';
 
 const tenant = {
   _id: 'tenant-1',
@@ -35,7 +35,7 @@ test('controlled Select commits the chosen meal type into the real form payload'
     });
   });
 
-  await page.goto('/meals/new');
+  await gotoAdminPage(page, '/meals/new');
   await page.getByRole('button', { name: /^Resident$/i }).click();
   await page.getByRole('option').first().click();
   await page.getByRole('button', { name: /^Date$/i }).click();

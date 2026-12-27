@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { mockAdminSession } from './support/auth';
+import { gotoAdminPage, mockAdminSession } from './support/auth';
 
 /**
  * The session must survive a full page load.
@@ -30,7 +30,7 @@ test.describe('Admin session survives a full page load', () => {
   });
 
   test('keeps a signed-in admin on the page they opened', async ({ page }) => {
-    await page.goto('/tenants');
+    await gotoAdminPage(page, '/tenants');
 
     // Not the login page, and not a redirect on the way there.
     await expect(page).toHaveURL(/\/tenants$/);
@@ -50,7 +50,7 @@ test.describe('Admin session survives a full page load', () => {
       });
     });
 
-    await page.goto('/tenants/new');
+    await gotoAdminPage(page, '/tenants/new');
 
     await expect(page).toHaveURL(/\/tenants\/new$/);
     await expect(page.locator('h1')).not.toContainText('Admin Login');

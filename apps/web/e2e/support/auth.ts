@@ -54,6 +54,21 @@ export async function mockAdminApi(page: Page): Promise<void> {
   });
 }
 
+/** Wait through the intentional cold-load identity verification before assertions. */
+export async function gotoAdminPage(
+  page: Page,
+  url: string,
+  options?: Parameters<Page['goto']>[1],
+): Promise<void> {
+  const confirmed = page.waitForResponse(
+    (response) =>
+      response.request().method() === 'GET' &&
+      new URL(response.url()).pathname.endsWith('/auth/me') &&
+      response.status() === 200,
+  );
+  await Promise.all([page.goto(url, options), confirmed]);
+}
+
 /** Seed the persisted admin and answer every cold-load session check. */
 export async function mockAdminSession(page: Page): Promise<void> {
   await mockAdminApi(page);
