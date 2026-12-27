@@ -32,4 +32,4 @@ This repository is licensed under the **Sustainable Use License v1.0** (see [LIC
 
 - **You may (free):** use, copy, and modify the software for your own internal business, personal, or non-commercial use, and share it free of charge for non-commercial purposes while keeping copyright and licence notices intact.
 - **You may not:** sell the software, offer it as a paid/hosted service to others, or remove/obscure copyright and licence notices.
-- **Commercial licensing & setup:** paid setup, hosting, and maintenance are available on request through GitHub issues.
+- **Commercial licensing & setup:** paid setup and maintenance are available on request through GitHub issues.
