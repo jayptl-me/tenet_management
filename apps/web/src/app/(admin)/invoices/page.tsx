@@ -689,6 +689,7 @@ function InvoicesContent() {
       />
 
       <ErrorBanner
+        title={queryError ? 'Invoices could not be loaded' : undefined}
         message={errorMessage(queryError) || error}
         onRetry={queryError ? () => void refetchInvoices() : undefined}
       />

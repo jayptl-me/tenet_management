@@ -690,6 +690,7 @@ function PaymentsContent() {
       />
 
       <ErrorBanner
+        title={queryError ? 'Payments could not be loaded' : undefined}
         message={errorMessage(queryError) || error}
         onRetry={queryError ? () => void refetchPayments() : undefined}
       />

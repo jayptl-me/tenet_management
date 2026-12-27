@@ -23,6 +23,7 @@ const styles: Record<ErrorBannerVariant, string> = {
 
 export interface ErrorBannerProps {
   message: string;
+  title?: string;
   variant?: ErrorBannerVariant;
   animate?: boolean;
   className?: string;
@@ -32,6 +33,7 @@ export interface ErrorBannerProps {
 
 export function ErrorBanner({
   message,
+  title,
   variant = 'error',
   animate = true,
   className,
@@ -49,7 +51,10 @@ export function ErrorBanner({
       )}
     >
       <span className="flex-shrink-0">{iconMap[variant]}</span>
-      <p className="min-w-0 flex-1">{message}</p>
+      <div className="min-w-0 flex-1">
+        {title && <p className="font-bold">{title}</p>}
+        <p>{message}</p>
+      </div>
       {onRetry && (
         <Button variant="outline" size="xs" onClick={onRetry} animate={false}>
           {retryLabel}
