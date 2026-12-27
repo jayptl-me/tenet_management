@@ -26,6 +26,12 @@ bun run typecheck && bun run lint && bun run format:check && bun run test && bun
 
 `docs/THEMING_ARCHITECTURE.md` stays here because a test reads it.
 
+## Community
+
+- [Contributing](CONTRIBUTING.md)
+- [Security](SECURITY.md)
+- [Changelog](CHANGELOG.md)
+
 ## Licence
 
 This repository is licensed under the **Sustainable Use License v1.0** (see [LICENSE.md](LICENSE.md)). Third-party fonts and packages keep their own licences (see [NOTICE](NOTICE)).
