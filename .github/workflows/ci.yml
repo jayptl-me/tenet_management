@@ -248,7 +248,19 @@ jobs:
 
   report:
     # One look says what is red. Runs always, also after a failure.
-    needs: [typecheck, lint, contracts, test-api, test-web, build-web, build-api, e2e, flutter-analyze, test-mobile]
+    needs:
+      [
+        typecheck,
+        lint,
+        contracts,
+        test-api,
+        test-web,
+        build-web,
+        build-api,
+        e2e,
+        flutter-analyze,
+        test-mobile,
+      ]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
