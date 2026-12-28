@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { UserRound, CalendarDays, Package, Info } from 'lucide-react';
 import { api } from '@/lib/api';
 import { parseApiError } from '@/lib/errorParser';
+import { localTodayYmd } from '@/lib/format';
 import { Input } from '@/components/ui/Input';
 import { DatePicker } from '@/components/ui/DatePicker';
 import { TimePicker } from '@/components/ui/TimePicker';
@@ -28,18 +29,6 @@ const schema = z.object({
 });
 
 type FormData = z.infer<typeof schema>;
-
-/**
- * The day the office calls today.
- *
- * The office compares a slot date with its own UTC clock
- * (apps/api/src/routes/laundry.ts:269), so the picker starts from the same
- * day. A local calendar day would be one day ahead of the office for half
- * the day, and the booking would be refused.
- */
-function serverToday(): string {
-  return new Date().toISOString().slice(0, 10);
-}
 
 /**
  * The office's own words for a refusal.
@@ -161,7 +150,7 @@ export default function NewLaundrySlotPage() {
             label="Slot date"
             error={errors.slotDate?.message}
             helperText="The office refuses a date before its own today."
-            min={serverToday()}
+            min={localTodayYmd()}
             name="slotDate"
             value={watchedSlotDate}
             onChange={(value) => form.setValue('slotDate', value, { shouldValidate: true })}

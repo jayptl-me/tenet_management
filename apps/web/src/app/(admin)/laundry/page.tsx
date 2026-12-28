@@ -14,6 +14,7 @@ import {
   isExportAbortError,
 } from '@/lib/exportDownload';
 import { parseApiError } from '@/lib/errorParser';
+import { localTodayYmd } from '@/lib/format';
 import { errorMessage, queryJson } from '@/lib/query';
 import { useApiBodyQuery } from '@/hooks/useApiQuery';
 import { useUrlState, useUrlStateWriter } from '@/hooks/useUrlState';
@@ -100,18 +101,6 @@ const DAY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const OBJECT_ID_PATTERN = /^[a-f\d]{24}$/i;
 
 // ── Helpers ────────────────────────────────────────────────────────────
-
-/**
- * The day the office calls today.
- *
- * The office compares a slot date with its own UTC clock
- * (apps/api/src/routes/laundry.ts:269, :378), so the office uses the same
- * day here. A local calendar day would be one day ahead of the office for
- * half the day, and the booking would be refused.
- */
-function serverToday(): string {
-  return new Date().toISOString().slice(0, 10);
-}
 
 function formatDay(day: string): string {
   const parsed = new Date(`${day}T00:00:00`);
@@ -698,7 +687,7 @@ function LaundryContent() {
             variant="outline"
             size="sm"
             onClick={() => {
-              dayState.setValue(serverToday());
+              dayState.setValue(localTodayYmd());
               setPage(1);
             }}
             title="Today"
