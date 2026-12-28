@@ -1,0 +1,8 @@
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Made-up values in tests: only those that say they are tests, only in test files"
+condition = "AND"
+paths = ['''__tests__/''', '''\.test\.tsx?$''']
+regexes = ['''test-[a-z0-9-]+''']

@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 // @ts-nocheck -- seed script uses dynamic array access and relaxed typings
+import crypto from 'node:crypto';
 import { connectDatabase, disconnectDatabase } from '../lib/db.js';
 import { User } from '../models/user.js';
 import { Floor } from '../models/floor.js';
@@ -213,7 +214,8 @@ async function run(): Promise<void> {
               name: cand.name,
               email: cand.email,
               phone: cand.phone,
-              passwordHash: 'password123',
+              // Random secret, not a repository-public default password.
+              passwordHash: crypto.randomBytes(18).toString('base64url'),
               role: 'tenant',
             });
           }

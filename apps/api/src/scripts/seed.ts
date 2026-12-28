@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/ban-ts-comment */
 // @ts-nocheck -- seed script uses dynamic array access; checks not needed for dev-only code
+import crypto from 'node:crypto';
 import { connectDatabase, disconnectDatabase } from '../lib/db.js';
 import { User } from '../models/user.js';
 import { Floor } from '../models/floor.js';
@@ -23,6 +24,10 @@ import { LeaveApplication } from '../models/leaveApplication.js';
 import { ElectricityBill } from '../models/electricityBill.js';
 import { env } from '../lib/env.js';
 import { logger } from '../lib/logger.js';
+
+// Sample accounts must not carry a repository-public password: each seeded
+// user gets a random secret nobody knows until the admin resets it.
+const samplePassword = (): string => crypto.randomBytes(18).toString('base64url');
 
 async function seedAdmin(): Promise<string> {
   const existing = await User.findOne({ email: env.ADMIN_EMAIL.toLowerCase() });
@@ -279,7 +284,7 @@ async function seedSampleData(adminId: string): Promise<void> {
       name: data.name,
       email: data.email,
       phone: data.phone,
-      passwordHash: 'password123',
+      passwordHash: samplePassword(),
       role: 'tenant',
     });
     user.createdAt = moveIn;
@@ -350,7 +355,7 @@ async function seedSampleData(adminId: string): Promise<void> {
       name,
       email,
       phone,
-      passwordHash: 'password123',
+      passwordHash: samplePassword(),
       role: 'tenant',
       isActive: false,
     });
@@ -540,7 +545,7 @@ async function seedSampleData(adminId: string): Promise<void> {
     name: 'Rajesh Sharma',
     email: 'rajesh.sharma@example.com',
     phone: '+919876543301',
-    passwordHash: 'password123',
+    passwordHash: samplePassword(),
     role: 'guardian',
   });
   await g1.save();
@@ -557,7 +562,7 @@ async function seedSampleData(adminId: string): Promise<void> {
     name: 'Sunita Mehta',
     email: 'sunita.mehta@example.com',
     phone: '+919876543302',
-    passwordHash: 'password123',
+    passwordHash: samplePassword(),
     role: 'guardian',
   });
   await g2.save();

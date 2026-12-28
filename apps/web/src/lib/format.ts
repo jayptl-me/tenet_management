@@ -108,3 +108,13 @@ export function formatDateTimeLabel(
     return date.toLocaleString();
   }
 }
+
+/**
+ * Today as YYYY-MM-DD on the browser's calendar. Not `toISOString()`, which is
+ * the UTC day: yesterday in India from 00:00 to 05:30.
+ */
+export function localTodayYmd(now: Date = new Date()): string {
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${now.getFullYear()}-${m}-${d}`;
+}
