@@ -120,11 +120,7 @@ test.describe('shared form card layout', () => {
       .click();
     await page.getByRole('button', { name: 'Add Item', exact: true }).click();
     await page.getByLabel('Item 1 description').fill('Test charge');
-    await page.getByLabel('Item 1 amount').evaluate((element: HTMLInputElement) => {
-      element.value = '0';
-      element.dispatchEvent(new Event('input', { bubbles: true }));
-      element.dispatchEvent(new Event('change', { bubbles: true }));
-    });
+    await page.getByLabel('Item 1 amount').fill('0');
 
     const submit = page.getByRole('button', { name: /Issue Invoice/i });
     await expect(submit).toBeEnabled();
@@ -132,11 +128,7 @@ test.describe('shared form card layout', () => {
     await expect(page.getByText('Invoice total must be greater than zero.')).toBeVisible();
     expect(generationCalls).toHaveLength(0);
 
-    await page.getByLabel('Item 1 amount').evaluate((element: HTMLInputElement) => {
-      element.value = '125.50';
-      element.dispatchEvent(new Event('input', { bubbles: true }));
-      element.dispatchEvent(new Event('change', { bubbles: true }));
-    });
+    await page.getByLabel('Item 1 amount').fill('125.50');
     await submit.click();
     await expect.poll(() => generationCalls.length).toBe(1);
   });
