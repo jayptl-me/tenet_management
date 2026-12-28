@@ -100,6 +100,47 @@ test.describe('shared form card layout', () => {
     await expect(page.getByText(/select a target tenant/i)).toBeVisible();
   });
 
+  test('zero-total invoice validation stays available without a dead button', async ({ page }) => {
+    await mockInvoiceWorkspace(page);
+    const generationCalls: string[] = [];
+    await page.route('**://localhost:8000/api/v1/invoices/generate-single', async (route) => {
+      generationCalls.push(route.request().url());
+      await route.fulfill({
+        status: 201,
+        contentType: 'application/json',
+        body: JSON.stringify({ success: true, data: { _id: 'invoice-proof-success' } }),
+      });
+    });
+
+    await gotoAdminPage(page, '/invoices/new');
+    await page.getByText('Select an active tenant...').click();
+    await page
+      .getByText(/Neha Gupta/)
+      .first()
+      .click();
+    await page.getByRole('button', { name: 'Add Item', exact: true }).click();
+    await page.getByLabel('Item 1 description').fill('Test charge');
+    await page.getByLabel('Item 1 amount').evaluate((element: HTMLInputElement) => {
+      element.value = '0';
+      element.dispatchEvent(new Event('input', { bubbles: true }));
+      element.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+
+    const submit = page.getByRole('button', { name: /Issue Invoice/i });
+    await expect(submit).toBeEnabled();
+    await submit.click();
+    await expect(page.getByText('Invoice total must be greater than zero.')).toBeVisible();
+    expect(generationCalls).toHaveLength(0);
+
+    await page.getByLabel('Item 1 amount').evaluate((element: HTMLInputElement) => {
+      element.value = '125.50';
+      element.dispatchEvent(new Event('input', { bubbles: true }));
+      element.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await submit.click();
+    await expect.poll(() => generationCalls.length).toBe(1);
+  });
+
   test('paid offline collection copy matches the server verification truth', async ({ page }) => {
     const payment = {
       _id: 'payment-1',
