@@ -39,6 +39,7 @@ import {
   formatCurrency,
   getActiveCurrencySymbol,
 } from '@/lib/format';
+import { invoiceWriteBlocked } from '@/lib/invoice-writes';
 
 interface LineItemInput {
   id: string;
@@ -914,7 +915,7 @@ function NewInvoiceForm() {
                   variant="primary"
                   className="w-full justify-center"
                   loading={isSubmitting}
-                  disabled={totalInvoiceAmount <= 0}
+                  disabled={invoiceWriteBlocked(totalInvoiceAmount)}
                 >
                   <CheckCircle2 className="h-4 w-4" />
                   {blockedByDuplicate

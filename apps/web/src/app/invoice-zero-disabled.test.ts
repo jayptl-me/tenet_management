@@ -1,11 +1,15 @@
 import { describe, expect, it } from 'bun:test';
-import { readFileSync } from 'node:fs';
+import { invoiceWriteBlocked } from '../lib/invoice-writes';
 
-const source = readFileSync('src/app/(admin)/invoices/new/page.tsx', 'utf8');
+describe('invoice zero-total write guard', () => {
+  it('blocks zero, negative and non-finite invoice totals', () => {
+    for (const total of [0, -1, -500.25, Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
+      expect(invoiceWriteBlocked(total)).toBe(true);
+    }
+  });
 
-describe('invoice zero-total submit state', () => {
-  it('uses the already-computed total to disable a zero invoice write', () => {
-    const submit = source.match(/<Button\s+type="submit"[\s\S]*?<\/Button>/)?.[0] ?? '';
-    expect(submit).toContain('disabled={totalInvoiceAmount <= 0}');
+  it('allows an ordinary positive invoice total', () => {
+    expect(invoiceWriteBlocked(1)).toBe(false);
+    expect(invoiceWriteBlocked(2500.75)).toBe(false);
   });
 });
