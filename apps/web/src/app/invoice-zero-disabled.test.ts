@@ -3,7 +3,14 @@ import { invoiceWriteBlocked } from '../lib/invoice-writes';
 
 describe('invoice zero-total write guard', () => {
   it('blocks zero, negative and non-finite invoice totals', () => {
-    for (const total of [0, -1, -500.25, Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
+    for (const total of [
+      0,
+      -1,
+      -500.25,
+      Number.NaN,
+      Number.POSITIVE_INFINITY,
+      Number.NEGATIVE_INFINITY,
+    ]) {
       expect(invoiceWriteBlocked(total)).toBe(true);
     }
   });
