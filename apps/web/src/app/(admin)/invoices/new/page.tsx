@@ -316,6 +316,10 @@ function NewInvoiceForm() {
       setSubmitError('Please add at least one line item to the invoice.');
       return;
     }
+    if (invoiceWriteBlocked(totalInvoiceAmount)) {
+      setSubmitError('Invoice total must be greater than zero.');
+      return;
+    }
     if (duplicatePending) {
       setSubmitError(
         'Still checking whether this resident already has an invoice for the month. Try again in a moment.',
@@ -915,7 +919,6 @@ function NewInvoiceForm() {
                   variant="primary"
                   className="w-full justify-center"
                   loading={isSubmitting}
-                  disabled={invoiceWriteBlocked(totalInvoiceAmount)}
                 >
                   <CheckCircle2 className="h-4 w-4" />
                   {blockedByDuplicate
