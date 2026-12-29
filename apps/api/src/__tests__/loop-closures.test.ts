@@ -880,3 +880,9 @@ describe('Loop closures: every state change a human waits on notifies them', () 
     expect(row.isArchived).toBe(true);
   });
 });
+
+import "./loop-closure-silences.suite.ts";
+
+import "./notification-gaps.suite.ts";
+
+import "./silent-state-closures.suite.ts";

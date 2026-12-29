@@ -725,3 +725,5 @@ describe('P1 lifecycle integrity (shipped routes)', () => {
     expect(inactiveOk).toBeTruthy();
   });
 });
+
+import "./visitor-cancel-fsm.suite.ts";

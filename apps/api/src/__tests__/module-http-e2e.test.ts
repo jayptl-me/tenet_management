@@ -1044,3 +1044,7 @@ describe('Module HTTP e2e matrix (real routes)', () => {
     ).toEqual([]);
   }, 120_000);
 });
+
+import "./rooms.suite.ts";
+
+import "./tenants.suite.ts";

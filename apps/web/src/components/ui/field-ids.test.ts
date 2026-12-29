@@ -187,3 +187,5 @@ describe('DatePicker gives each control its own ids', () => {
     expect(new Set(ids).size).toBeLessThan(ids.length);
   });
 });
+
+import "../../lib/field-a11y.suite.ts";

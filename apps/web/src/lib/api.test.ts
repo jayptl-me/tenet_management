@@ -319,3 +319,5 @@ describe('refreshAuthTokens single-flight deduplication', () => {
     expect(third).toEqual({ accessToken: 'access-2', refreshToken: 'refresh-2' });
   });
 });
+
+import "../store/apiLoading.suite.ts";

@@ -114,3 +114,5 @@ test.describe('Admin Panel Authentication & Role Guard Barrier', () => {
     ).toBeVisible();
   });
 });
+
+import "./session-persistence.suite.ts";

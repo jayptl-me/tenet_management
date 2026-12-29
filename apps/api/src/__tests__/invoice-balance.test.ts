@@ -540,3 +540,5 @@ describe('Invoice settlement service (single read and batch read agree)', () => 
     expect(batch.get(legacyInvoiceId)).toEqual(single);
   });
 });
+
+import "./invoice-money-fields.suite.ts";

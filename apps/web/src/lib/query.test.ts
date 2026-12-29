@@ -137,3 +137,5 @@ describe('errorMessage', () => {
     expect(errorMessage({ message: 'not an Error' })).toBe('');
   });
 });
+
+import "./errorParser.suite.ts";

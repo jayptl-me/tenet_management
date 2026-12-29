@@ -141,3 +141,5 @@ describe('the helper assertions reject a broken normaliser (negative control)', 
     expect(() => assertNormalizes(normalizeTime)).not.toThrow();
   });
 });
+
+import "../components/ui/time-field.suite.ts";
