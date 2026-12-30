@@ -1,41 +1,35 @@
-# PG Management
+# Tenet · PG Management
 
-Software for running a paying-guest house: rooms, residents, money, complaints, meals, laundry and visitors.
+Tenet helps paying-guest accommodation operators manage rooms, residents and invoices in one office console. Residents, guardians and the visitor desk use a separate Flutter portal.
 
-- `apps/web`: the office's admin site (Next.js)
-- `apps/api`: the server
-- `mobile`: the app for residents, guardians and the visitor desk (Flutter; phone and web)
-- `packages/types`: types both sides share
+<img src="apps/web/public/images/gallery-room.jpg" width="640" alt="Shared bedroom in Tenet's web gallery">
 
-## Run
+| Start here | What is in the code |
+| --- | --- |
+| [Office console](apps/web) | Next.js app for the operator. |
+| [API routes](apps/api/src/routes) | Rooms, tenants, invoices, payments, complaints, laundry, meals and visitors. |
+| [Mobile portal](mobile/README.md) | Flutter targets for phones and the web; the portal talks to the API. |
+| [Shared types](packages/types) | Contracts used by the web app and server. |
 
-Needs Bun.
+## Run a development copy
 
-```bash
+With Bun installed, run these from the repository root on your development machine:
+
+```sh
 bun install --frozen-lockfile
 bun run dev
 ```
 
-Set up the Flutter app with `mobile/README.md`.
+The [root development script](package.json) starts the API and web console; it does **not** start a Flutter target. For that, follow the [mobile instructions](mobile/README.md), including the API address for your emulator or browser. Use synthetic resident and payment records.
 
-## Check
-
-```bash
+```sh
 bun run typecheck && bun run lint && bun run format:check && bun run test && bun run build
 ```
 
-`docs/THEMING_ARCHITECTURE.md` stays here because a test reads it.
+The presence of payment routes is not evidence of a live settlement or an approved production configuration.
 
-## Community
+## Licence and reporting
 
-- [Contributing](CONTRIBUTING.md)
-- [Security](SECURITY.md)
-- [Changelog](CHANGELOG.md)
+[LICENSE.md](LICENSE.md) distinguishes branches: **non-default branches are not licensed unless explicitly stated otherwise**. Covered code on the default branch is subject to the Sustainable Use License v1.0, not a blanket open-source grant. Third-party material keeps its own licences; see [NOTICE](NOTICE).
 
-## Licence
-
-This repository is licensed under the **Sustainable Use License v1.0** (see [LICENSE.md](LICENSE.md)). Third-party fonts and packages keep their own licences (see [NOTICE](NOTICE)).
-
-- **You may (free):** use, copy, and modify the software for your own internal business, personal, or non-commercial use, and share it free of charge for non-commercial purposes while keeping copyright and licence notices intact.
-- **You may not:** sell the software, offer it as a paid/hosted service to others, or remove/obscure copyright and licence notices.
-- **Commercial licensing & setup:** paid setup and maintenance are available on request through GitHub issues.
+[Contributing](CONTRIBUTING.md) · [Private security reporting](SECURITY.md) · [Changelog](CHANGELOG.md)

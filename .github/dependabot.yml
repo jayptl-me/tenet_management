@@ -1,5 +1,5 @@
 # Ordinary updates: one pull request a month for everything together, into dj/features.
-# Security fixes are switched on in the repository settings and come separately, against main.
+# Security-update enablement is separate from this version-update configuration.
 version: 2
 
 multi-ecosystem-groups:
@@ -21,5 +21,9 @@ updates:
     multi-ecosystem-group: monthly
   - package-ecosystem: github-actions
     directory: '/'
+    patterns: ['*']
+    multi-ecosystem-group: monthly
+  - package-ecosystem: gradle
+    directory: '/mobile/android'
     patterns: ['*']
     multi-ecosystem-group: monthly
