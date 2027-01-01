@@ -184,6 +184,39 @@ describe('Real-Time Server-Sent Events (SSE) Stream', () => {
     await new Promise((resolve) => setTimeout(resolve, 50));
   });
 
+  it.each([
+    ['is switched off', { isActive: false }],
+    ['is no longer an admin', { role: 'tenant' }],
+  ])('closes an open stream at the next keep-alive once the account %s', async (_, change) => {
+    const { user, token } = await createTestUser('admin');
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    try {
+      const res = await app.request('/api/v1/sse/admin', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const reader = res.body!.getReader();
+      await reader.read();
+      // The keep-alive timer starts once the first message has been taken.
+      await new Promise((resolve) => setTimeout(resolve, 50));
+
+      vi.advanceTimersByTime(30_000);
+      const ping = await reader.read();
+      expect(new TextDecoder().decode(ping.value)).toContain('event: ping');
+      expect(getClientCount()).toBe(1);
+
+      await User.updateOne({ _id: user._id }, { $set: change });
+      vi.advanceTimersByTime(30_000);
+      // The re-check reads the database; give it up to 3 seconds of real time.
+      for (let i = 0; i < 60 && getClientCount() > 0; i++) {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+      expect(getClientCount()).toBe(0);
+      await reader.cancel();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('cleans up client subscriber on stream disconnect without memory leaks', async () => {
     const { token: adminToken } = await createTestUser('admin');
     const abortCtrl = new AbortController();

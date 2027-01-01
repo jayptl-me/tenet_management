@@ -117,16 +117,6 @@ sseRoutes.get('/admin', sseAuthGuard, (c) => {
       id: String(Date.now()),
     });
 
-    // Keep-alive ping every 30 seconds
-    const keepAlive = setInterval(() => {
-      stream
-        .writeSSE({
-          event: 'ping',
-          data: JSON.stringify({ timestamp: new Date().toISOString() }),
-        })
-        .catch(() => {});
-    }, 30_000);
-
     // Wait until the connection closes
     await new Promise<void>((resolve) => {
       let isCleanedUp = false;
@@ -139,6 +129,25 @@ sseRoutes.get('/admin', sseAuthGuard, (c) => {
         logger.info({ clientId }, 'SSE client disconnected');
         resolve();
       };
+
+      // Every 30 seconds: ping, and end the stream once the account is off or no longer an admin.
+      const keepAlive = setInterval(() => {
+        stream
+          .writeSSE({
+            event: 'ping',
+            data: JSON.stringify({ timestamp: new Date().toISOString() }),
+          })
+          .catch(() => {});
+        User.findById(user.sub)
+          .select('isActive role')
+          .lean()
+          .then((account) => {
+            if (account?.isActive !== true || account.role !== 'admin') cleanup();
+          })
+          .catch((err) => {
+            logger.error({ err, clientId }, 'Failed to re-check the SSE account');
+          });
+      }, 30_000);
 
       if (c.req.raw.signal?.aborted) {
         cleanup();
