@@ -34,8 +34,11 @@ describe('web regional profile store & formatters', () => {
     expect(formatCurrency(12500)).toBe('₹12,500');
     expect(formatCompactCurrency(120000)).toBe('₹1.2L');
     expect(formatMonthLabel('2026-12')).toBe('December 2026');
-    expect(normalizePhone('9876543210')).toBe('+919876543210');
-    expect(isValidPhone('9876543210')).toBe(true);
+    expect(normalizePhone('0000000001')).toBe('+910000000001');
+    expect(isValidPhone('0000000001')).toBe(false);
+    expect(isValidPhone('0000000001', undefined, { demoMode: true })).toBe(true);
+    hydrateRegionalFromAppConfig({ demoMode: true });
+    expect(isValidPhone('0000000001')).toBe(true);
     expect(isValidPhone('12345')).toBe(false);
   });
 
@@ -89,7 +92,7 @@ describe('web regional profile store & formatters', () => {
         pincode: '94107',
       },
       phone: '+14155550199',
-      email: 'ops@missionloft.test',
+      email: 'ops@example.com',
       upiId: '',
       upiPayeeName: '',
       socialLinks: { instagram: '', facebook: '', whatsapp: '' },

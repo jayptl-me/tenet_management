@@ -212,7 +212,7 @@ export default function AdminLoginPage() {
                 label="Email"
                 type="email"
                 autoComplete="email"
-                placeholder="admin@pgmanagement.local"
+                placeholder="admin@example.com"
                 error={errors.email?.message}
                 {...register('email')}
               />
@@ -388,7 +388,7 @@ export default function AdminLoginPage() {
                     type="email"
                     value={forgotEmail}
                     onChange={(e) => setForgotEmail(e.target.value)}
-                    placeholder="admin@pgmanagement.local"
+                    placeholder="admin@example.com"
                     autoFocus
                     required
                   />

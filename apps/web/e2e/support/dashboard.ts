@@ -22,7 +22,7 @@ const dashboardStats = {
       {
         _id: 'enquiry-1',
         name: 'Ravi Kumar',
-        phone: '+919876543210',
+        phone: '+910000000001',
         status: 'new',
         createdAt: '2026-10-19T11:15:00.000Z',
       },

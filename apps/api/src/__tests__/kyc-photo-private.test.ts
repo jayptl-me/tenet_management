@@ -65,14 +65,14 @@ async function seedTenant(): Promise<Seeded> {
   const admin = await User.create({
     name: 'Office Admin',
     email: `admin${stamp}@example.com`,
-    phone: `+9191${stamp.slice(-8)}`,
+    phone: `+9100${'10'}${String(stamp.slice(-8)).slice(-6).padStart(6, '0')}`,
     passwordHash: 'x',
     role: 'admin',
   });
   const resident = await User.create({
     name: 'Resident',
     email: `resident${stamp}@example.com`,
-    phone: `+9193${stamp.slice(-8)}`,
+    phone: `+9100${'11'}${String(stamp.slice(-8)).slice(-6).padStart(6, '0')}`,
     passwordHash: 'x',
     role: 'tenant',
   });
@@ -369,7 +369,7 @@ describe('Profile photos are private like identity documents', () => {
       body: JSON.stringify({
         name: 'New Resident',
         email: `newphoto${Date.now()}@example.com`,
-        phone: `+9195${String(Date.now()).slice(-8)}`,
+        phone: `+9100${'12'}${String(String(Date.now()).slice(-8)).slice(-6).padStart(6, '0')}`,
         roomId: String(new mongoose.Types.ObjectId()),
         bedId: 'A',
         moveInDate: new Date('2026-07-01').toISOString(),
@@ -403,7 +403,7 @@ describe('Profile photos are private like identity documents', () => {
     const other = await User.create({
       name: 'Other',
       email: `other${Date.now()}@example.com`,
-      phone: `+9192${String(Date.now()).slice(-8)}`,
+      phone: `+9100${'13'}${String(String(Date.now()).slice(-8)).slice(-6).padStart(6, '0')}`,
       passwordHash: 'x',
       role: 'tenant',
     });

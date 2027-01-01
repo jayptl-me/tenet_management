@@ -13,7 +13,7 @@ function user(id: string, role: IUser['role']): IUser {
     id,
     name: id,
     email: `${id}@example.com`,
-    phone: '+919999999999',
+    phone: '+910000000002',
     role,
     isActive: true,
     createdAt: '2026-01-01T00:00:00.000Z',

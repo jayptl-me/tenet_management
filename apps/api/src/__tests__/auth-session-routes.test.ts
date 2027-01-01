@@ -38,7 +38,7 @@ async function createTestUser(
   const user = await User.create({
     name: 'Auth Session Test',
     email: `auth-${suffix}@example.com`,
-    phone: `+919${String(phoneSeq).slice(-9)}`,
+    phone: `+9100${'10'}${String(String(phoneSeq).slice(-8)).slice(-6).padStart(6, '0')}`,
     passwordHash: password,
     role: overrides.role ?? 'tenant',
     isActive: overrides.isActive ?? true,

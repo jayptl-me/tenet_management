@@ -59,6 +59,8 @@ jobs:
       - run: bun run check:theme-tokens
       # Every API route search filter must use buildSearchRegex rather than raw $regex / new RegExp.
       - run: bun run check:regex-escape
+      # No real-looking Indian phone number or private email address may enter the repo.
+      - run: bun run check:privacy
       - run: bun scripts/audit/check-font-licences.mjs
       - run: bun run check:verify-parity
 
@@ -107,7 +109,7 @@ jobs:
           CLOUDINARY_API_KEY: test
           CLOUDINARY_API_SECRET: test
           RESEND_API_KEY: re_demo
-          ADMIN_EMAIL: admin@test.com
+          ADMIN_EMAIL: admin@example.com
           ADMIN_PASSWORD: Test1234!
 
   test-web:

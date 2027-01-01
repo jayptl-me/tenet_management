@@ -46,7 +46,7 @@ describe('sanitizeSettingsPayload (settings Save path)', () => {
   it('emptyToUndef maps blank strings to undefined', () => {
     expect(emptyToUndef('')).toBeUndefined();
     expect(emptyToUndef('   ')).toBeUndefined();
-    expect(emptyToUndef('+919876543210')).toBe('+919876543210');
+    expect(emptyToUndef('+910000000001')).toBe('+910000000001');
   });
 
   it('omits empty phone and email so Zod optional fields do not see ""', () => {
@@ -57,10 +57,10 @@ describe('sanitizeSettingsPayload (settings Save path)', () => {
 
   it('keeps valid phone and email when set', () => {
     const payload = sanitizeSettingsPayload(
-      baseForm({ phone: '+919876543210', email: 'admin@pg.local' }),
+      baseForm({ phone: '+910000000001', email: 'admin@example.com' }),
     );
-    expect(payload.phone).toBe('+919876543210');
-    expect(payload.email).toBe('admin@pg.local');
+    expect(payload.phone).toBe('+910000000001');
+    expect(payload.email).toBe('admin@example.com');
   });
 
   it('filters blank testimonials and keeps valid ones', () => {

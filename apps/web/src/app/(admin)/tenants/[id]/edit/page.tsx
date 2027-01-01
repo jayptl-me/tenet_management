@@ -570,7 +570,7 @@ export default function EditTenantPage() {
             />
             <Input
               label="Phone (10 digits)"
-              placeholder="9876543210"
+              placeholder="0000000001"
               inputMode="tel"
               error={err.emergencyPhone?.message}
               {...register('emergencyPhone')}

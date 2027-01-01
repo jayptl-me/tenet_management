@@ -34,7 +34,7 @@ describe('Assets Inventory & Maintenance Management', () => {
     const admin = await userCreate({
       name: 'Admin Assets',
       email: `admin-assets-${Date.now()}-${Math.random().toString(36).slice(2)}@test.com`,
-      phone: `+9198${String(Date.now()).slice(-8)}`,
+      phone: `+9100${'10'}${String(String(Date.now()).slice(-8)).slice(-6).padStart(6, '0')}`,
       passwordHash: 'hash',
       role: 'admin',
       isActive: true,

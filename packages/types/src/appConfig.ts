@@ -99,6 +99,8 @@ export interface IAppConfig {
 
 export interface IAppConfigPublic {
   pgName: string;
+  /** True when the server runs in demo mode: demo-only phones, no outbound messages. */
+  demoMode?: boolean;
   tagline?: string;
   logoUrl?: string;
   heroImageUrl?: string;

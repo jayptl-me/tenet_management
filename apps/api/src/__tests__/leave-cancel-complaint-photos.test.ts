@@ -84,7 +84,7 @@ async function seedFixtures(): Promise<void> {
   const adminUser = await userCreate({
     name: 'Admin LP',
     email: `admin-lp-${stamp}@test.local`,
-    phone: `+9197${String(stamp).slice(-8)}`,
+    phone: `+9100${'10'}${String(String(stamp).slice(-8)).slice(-6).padStart(6, '0')}`,
     role: 'admin',
     passwordHash: 'password12345',
     isActive: true,
@@ -92,7 +92,7 @@ async function seedFixtures(): Promise<void> {
   const tenantUser = await userCreate({
     name: 'Tenant LP',
     email: `tenant-lp-${stamp}@test.local`,
-    phone: `+9198${String(stamp).slice(-8)}`,
+    phone: `+9100${'11'}${String(String(stamp).slice(-8)).slice(-6).padStart(6, '0')}`,
     role: 'tenant',
     passwordHash: 'password12345',
     isActive: true,

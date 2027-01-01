@@ -204,7 +204,9 @@ describe('api afterResponse 401 handling', () => {
 
     const { api } = await loadFreshApi('401-auth-route');
     await expect(
-      api.post('auth/login', { json: { email: 'a@b.com', password: 'wrong' }, retry: 0 }).json(),
+      api
+        .post('auth/login', { json: { email: 'a@example.com', password: 'wrong' }, retry: 0 })
+        .json(),
     ).rejects.toThrow();
 
     expect(mockStorage.getItem('pg-auth-storage')).not.toBeNull();

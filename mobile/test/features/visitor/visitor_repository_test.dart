@@ -32,14 +32,14 @@ void main() {
             {
               '_id': 'v-1',
               'visitorName': 'Ananya Verma',
-              'visitorPhone': '+919876543210',
+              'visitorPhone': '+910000000001',
               'purpose': 'Family visit',
               'status': 'expected',
             },
             {
               '_id': 'v-2',
               'visitorName': 'Karan Patel',
-              'visitorPhone': '+919812345678',
+              'visitorPhone': '+910000000009',
               'purpose': 'Delivery',
               'status': 'departed',
             },
@@ -78,7 +78,7 @@ void main() {
             '_id': 'v-new-1',
             'tenantId': 't-123',
             'visitorName': 'Ananya Verma',
-            'visitorPhone': '+919876543210',
+            'visitorPhone': '+910000000001',
             'purpose': 'Family visit',
             'expectedArrival': expectedArrival,
             'status': 'expected',
@@ -86,7 +86,7 @@ void main() {
         }),
         data: {
           'visitorName': 'Ananya Verma',
-          'visitorPhone': '+919876543210',
+          'visitorPhone': '+910000000001',
           'purpose': 'Family visit',
           'expectedArrival': expectedArrival,
           'tenantId': 't-123',
@@ -96,7 +96,7 @@ void main() {
       final created = await repository.createVisitor(
         tenantId: 't-123',
         visitorName: 'Ananya Verma',
-        visitorPhone: '+919876543210',
+        visitorPhone: '+910000000001',
         purpose: 'Family visit',
         expectedArrival: expectedArrival,
       );
@@ -119,7 +119,7 @@ void main() {
         }),
         data: {
           'visitorName': 'Meera Nair',
-          'visitorPhone': '+919876500001',
+          'visitorPhone': '+910000000012',
           'purpose': 'Maintenance',
           'expectedArrival': expectedArrival,
         },
@@ -128,7 +128,7 @@ void main() {
       final created = await repository.createVisitor(
         tenantId: '',
         visitorName: 'Meera Nair',
-        visitorPhone: '+919876500001',
+        visitorPhone: '+910000000012',
         purpose: 'Maintenance',
         expectedArrival: expectedArrival,
       );
@@ -145,7 +145,7 @@ void main() {
             '_id': '675a1b2c3d4e5f6a7b9a4c2f',
             'tenantId': 'tenant-1',
             'visitorName': 'Ananya Verma',
-            'visitorPhone': '+919876543210',
+            'visitorPhone': '+910000000001',
             'purpose': 'Family visit',
             'status': 'expected',
             'tenant': {

@@ -77,7 +77,7 @@ async function ensureAppConfig() {
       state: 'MH',
       pincode: '411001',
     },
-    phone: '+919876543210',
+    phone: '+910000000001',
     email: 'test@example.com',
     roomPricing: { sharing2: 8000, sharing3: 6500, sharing4: 5000 },
     features: {
@@ -96,7 +96,7 @@ async function makeAdminToken() {
   const admin = await userCreate({
     name: 'Admin LC',
     email: `admin-lc-${Date.now()}@test.com`,
-    phone: `+9198${String(Date.now()).slice(-8)}`,
+    phone: `+9100${'10'}${String(String(Date.now()).slice(-8)).slice(-6).padStart(6, '0')}`,
     passwordHash: 'hash',
     role: 'admin',
     isActive: true,
@@ -350,7 +350,7 @@ describe('P1 lifecycle integrity (shipped routes)', () => {
     const tUser = await userCreate({
       name: 'Notice Tenant',
       email: `notice-t-${Date.now()}@test.com`,
-      phone: `+9197${String(Date.now()).slice(-8)}`,
+      phone: `+9100${'11'}${String(String(Date.now()).slice(-8)).slice(-6).padStart(6, '0')}`,
       passwordHash: 'hash',
       role: 'tenant',
       isActive: true,
@@ -434,7 +434,7 @@ describe('P1 lifecycle integrity (shipped routes)', () => {
     const tUser = await userCreate({
       name: 'Vis Tenant',
       email: `vis-t-${Date.now()}@test.com`,
-      phone: `+9196${String(Date.now()).slice(-8)}`,
+      phone: `+9100${'12'}${String(String(Date.now()).slice(-8)).slice(-6).padStart(6, '0')}`,
       passwordHash: 'hash',
       role: 'tenant',
       isActive: true,
@@ -451,7 +451,7 @@ describe('P1 lifecycle integrity (shipped routes)', () => {
     const visitor = await visitorCreate({
       tenantId: tenant._id,
       visitorName: 'FSM Guest',
-      visitorPhone: '+919812345678',
+      visitorPhone: '+910000000009',
       purpose: 'Family visit',
       expectedArrival: new Date(),
       status: 'expected',
@@ -514,7 +514,7 @@ describe('P1 lifecycle integrity (shipped routes)', () => {
     const tUser = await userCreate({
       name: 'Del Tenant',
       email: `del-t-${Date.now()}@test.com`,
-      phone: `+9195${String(Date.now()).slice(-8)}`,
+      phone: `+9100${'13'}${String(String(Date.now()).slice(-8)).slice(-6).padStart(6, '0')}`,
       passwordHash: 'hash',
       role: 'tenant',
       isActive: true,
@@ -542,7 +542,7 @@ describe('P1 lifecycle integrity (shipped routes)', () => {
     const gUser = await userCreate({
       name: 'Guardian Link',
       email: `guard-${Date.now()}@test.com`,
-      phone: `+9194${String(Date.now()).slice(-8)}`,
+      phone: `+9100${'14'}${String(String(Date.now()).slice(-8)).slice(-6).padStart(6, '0')}`,
       passwordHash: 'hash',
       role: 'guardian',
       isActive: true,
@@ -597,7 +597,7 @@ describe('P1 lifecycle integrity (shipped routes)', () => {
     const u1 = await userCreate({
       name: 'Cmp T1',
       email: `cmp1-${Date.now()}@test.com`,
-      phone: `+9193${String(Date.now()).slice(-8)}`,
+      phone: `+9100${'15'}${String(String(Date.now()).slice(-8)).slice(-6).padStart(6, '0')}`,
       passwordHash: 'hash',
       role: 'tenant',
       isActive: true,
@@ -613,7 +613,7 @@ describe('P1 lifecycle integrity (shipped routes)', () => {
     const u2 = await userCreate({
       name: 'Cmp T2',
       email: `cmp2-${Date.now()}@test.com`,
-      phone: `+9192${String(Date.now()).slice(-8)}`,
+      phone: `+9100${'16'}${String(String(Date.now()).slice(-8)).slice(-6).padStart(6, '0')}`,
       passwordHash: 'hash',
       role: 'tenant',
       isActive: true,
@@ -667,7 +667,7 @@ describe('P1 lifecycle integrity (shipped routes)', () => {
     const u1 = await userCreate({
       name: 'Bed T1',
       email: `bed1-${Date.now()}@test.com`,
-      phone: `+9191${String(Date.now()).slice(-8)}`,
+      phone: `+9100${'17'}${String(String(Date.now()).slice(-8)).slice(-6).padStart(6, '0')}`,
       passwordHash: 'hash',
       role: 'tenant',
       isActive: true,
@@ -683,7 +683,7 @@ describe('P1 lifecycle integrity (shipped routes)', () => {
     const u2 = await userCreate({
       name: 'Bed T2',
       email: `bed2-${Date.now()}@test.com`,
-      phone: `+9190${String(Date.now()).slice(-8)}`,
+      phone: `+9100${'18'}${String(String(Date.now()).slice(-8)).slice(-6).padStart(6, '0')}`,
       passwordHash: 'hash',
       role: 'tenant',
       isActive: true,
@@ -709,7 +709,7 @@ describe('P1 lifecycle integrity (shipped routes)', () => {
     const u3 = await userCreate({
       name: 'Bed T3 Inactive',
       email: `bed3-${Date.now()}@test.com`,
-      phone: `+9189${String(Date.now()).slice(-8)}`,
+      phone: `+9100${'19'}${String(String(Date.now()).slice(-8)).slice(-6).padStart(6, '0')}`,
       passwordHash: 'hash',
       role: 'tenant',
       isActive: false,

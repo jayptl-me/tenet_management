@@ -41,7 +41,7 @@ describe('Enquiry Management & Tenant Conversion Lifecycle', () => {
     const admin = await userCreate({
       name: 'Admin Manager',
       email: `admin-enq-${Date.now()}-${Math.random().toString(36).slice(2)}@test.com`,
-      phone: `+9198${String(Date.now()).slice(-8)}`,
+      phone: `+9100${'10'}${String(String(Date.now()).slice(-8)).slice(-6).padStart(6, '0')}`,
       passwordHash: 'hash',
       role: 'admin',
       isActive: true,
@@ -85,7 +85,7 @@ describe('Enquiry Management & Tenant Conversion Lifecycle', () => {
     // 1. Public user submits enquiry
     const submitRes = await jsonReq('POST', '/api/v1/enquiries', undefined, {
       name: 'Karan Mehra',
-      phone: '+919876543210',
+      phone: '+910000000001',
       email: 'karan@example.com',
       preferredSharing: '2',
       message: 'Looking for 2-sharing room with AC.',
@@ -129,7 +129,7 @@ describe('Enquiry Management & Tenant Conversion Lifecycle', () => {
     // 5. Admin converts enquiry to tenant
     const tenantRes = await jsonReq('POST', '/api/v1/tenants', adminToken, {
       name: 'Karan Mehra',
-      phone: '+919876543210',
+      phone: '+910000000001',
       email: 'karan.converted@example.com',
       roomId: String(fullRoom!._id),
       bedId,

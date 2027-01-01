@@ -16,8 +16,8 @@ const configCreate = AppConfig.create.bind(AppConfig) as unknown as (
 const baseConfig: AnyDoc = {
   pgName: 'Test PG',
   address: { line1: '123 Test St', city: 'Test City', state: 'TS', pincode: '123456' },
-  phone: '+919876543210',
-  email: 'test@test.com',
+  phone: '+910000000001',
+  email: 'test@example.com',
   roomPricing: { sharing2: 5000, sharing3: 4000, sharing4: 3000 },
 };
 

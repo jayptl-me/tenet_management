@@ -45,16 +45,16 @@ const login = await fetch(`${API}/auth/login`, {
 }).then((r) => r.json());
 const token = login.data?.accessToken;
 const seedNames = [
-  ['Asha Verma', '+919876501101'],
-  ['Rohan Iyer', '+919876501102'],
-  ['Priya Nair', '+919876501103'],
-  ['Arjun Bhatt', '+919876501104'],
-  ['Meena Kulkarni', '+919876501105'],
-  ['Vikram Rao', '+919876501106'],
-  ['Ananya Sen', '+919876501107'],
-  ['Dev Patel', '+919876501108'],
-  ['Isha Menon', '+919876501109'],
-  ['Riya Kapoor', '+919876501110'],
+  ['Asha Verma', '+910000000075'],
+  ['Rohan Iyer', '+910000000076'],
+  ['Priya Nair', '+910000000077'],
+  ['Arjun Bhatt', '+910000000078'],
+  ['Meena Kulkarni', '+910000000079'],
+  ['Vikram Rao', '+910000000080'],
+  ['Ananya Sen', '+910000000081'],
+  ['Dev Patel', '+910000000082'],
+  ['Isha Menon', '+910000000083'],
+  ['Riya Kapoor', '+910000000084'],
 ];
 const existing = ((await api('visitors/my', token)).data ?? []).map((x) => x.visitorName);
 for (const [name, phone] of seedNames) {
@@ -62,8 +62,8 @@ for (const [name, phone] of seedNames) {
 }
 const created = [];
 for (const [mode, name, phone] of [
-  ['light', 'Nisha Rao', '9876501234'],
-  ['dark', 'Kabir Malhotra', '9876501235'],
+  ['light', 'Nisha Rao', '0000000070'],
+  ['dark', 'Kabir Malhotra', '0000000085'],
 ]) {
   const { context, page } = await openPortal(browser, state, mode, '/visitor/register');
   await page.mouse.click(495, 136);

@@ -87,7 +87,7 @@ async function seedAdmin(): Promise<{ userId: string; token: string }> {
   const admin = await userCreate({
     name: 'U2 Admin',
     email: `u2-admin-${n}@example.com`,
-    phone: `+9197${n.slice(-8)}`,
+    phone: `+9100${'10'}${String(n.slice(-8)).slice(-6).padStart(6, '0')}`,
     passwordHash: 'x',
     role: 'admin',
     isActive: true,
@@ -121,7 +121,7 @@ async function seedTenant(label: string, isActive = true): Promise<SeededTenant>
   const user = await userCreate({
     name: `U2 Resident ${label}`,
     email: `u2-${label}-${n}@example.com`,
-    phone: `+9198${n.slice(-8)}`,
+    phone: `+9100${'11'}${String(n.slice(-8)).slice(-6).padStart(6, '0')}`,
     passwordHash: 'x',
     role: 'tenant',
     isActive: true,
@@ -339,7 +339,7 @@ describe('Feature 1 U2 money truth core (L-87)', () => {
     const guardianUser = await userCreate({
       name: 'U2 Guardian',
       email: `u2-guardian-${n}@example.com`,
-      phone: `+9196${n.slice(-8)}`,
+      phone: `+9100${'12'}${String(n.slice(-8)).slice(-6).padStart(6, '0')}`,
       passwordHash: 'x',
       role: 'guardian',
       isActive: true,

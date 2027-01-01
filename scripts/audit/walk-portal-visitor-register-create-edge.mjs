@@ -20,7 +20,7 @@ function json(route, status, body) {
 }
 const createRoute = /\/api\/v1\/visitors$/;
 
-async function fillAndSubmit(page, phone = '9876501234') {
+async function fillAndSubmit(page, phone = '0000000070') {
   await page.mouse.click(495, 136);
   await page.keyboard.type('Aarav Sharma', { delay: 6 });
   await page.mouse.click(495, 196);

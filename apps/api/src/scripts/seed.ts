@@ -61,14 +61,14 @@ async function seedAppConfig(): Promise<void> {
     pgName: 'Sunrise PG',
     tagline: 'Your home, your space.',
     address: {
-      line1: '42 MG Road',
+      line1: '00 Demo Road',
       city: 'Bangalore',
       state: 'Karnataka',
       pincode: '560001',
     },
-    phone: '+919876543210',
-    email: 'hello@sunrisepg.in',
-    upiId: 'pgowner@okhdfcbank',
+    phone: '+910000000001',
+    email: 'hello@example.com',
+    upiId: 'demo@example',
     upiPayeeName: 'Sunrise PG',
     roomPricing: { sharing2: 8000, sharing3: 6500, sharing4: 5000 },
     attendanceGeofence: {
@@ -79,15 +79,6 @@ async function seedAppConfig(): Promise<void> {
     },
     primaryColor: '#f59e0b',
     amenities: ['High-Speed WiFi', 'Washing Machine', 'Fridge', 'RO Water', 'Housekeeping'],
-    testimonials: [
-      {
-        name: 'Rahul S.',
-        occupation: 'Software Engineer',
-        rating: 5,
-        quote: 'Best PG experience in Bangalore!',
-      },
-      { name: 'Priya M.', occupation: 'Designer', rating: 4, quote: 'Clean rooms and great food.' },
-    ],
     features: {
       laundryEnabled: true,
       messEnabled: true,
@@ -220,7 +211,7 @@ async function seedSampleData(adminId: string): Promise<void> {
     {
       name: 'Rahul Sharma',
       email: 'rahul@example.com',
-      phone: '+919876543211',
+      phone: '+910000000003',
       dob: new Date('1998-04-12T00:00:00.000Z'),
       bedIdx: 0,
       roomIdx: 0,
@@ -229,7 +220,7 @@ async function seedSampleData(adminId: string): Promise<void> {
     {
       name: 'Priya Mehta',
       email: 'priya@example.com',
-      phone: '+919876543212',
+      phone: '+910000000004',
       dob: new Date(Date.now() - 16 * 365.25 * 24 * 60 * 60 * 1000),
       bedIdx: 1,
       roomIdx: 1,
@@ -238,7 +229,7 @@ async function seedSampleData(adminId: string): Promise<void> {
     {
       name: 'Amit Kumar',
       email: 'amit@example.com',
-      phone: '+919876543213',
+      phone: '+910000000005',
       dob: new Date('1997-09-20T00:00:00.000Z'),
       bedIdx: 0,
       roomIdx: 3,
@@ -247,7 +238,7 @@ async function seedSampleData(adminId: string): Promise<void> {
     {
       name: 'Sneha Patel',
       email: 'sneha@example.com',
-      phone: '+919876543214',
+      phone: '+910000000051',
       dob: new Date('1999-02-14T00:00:00.000Z'),
       bedIdx: 1,
       roomIdx: 4,
@@ -256,7 +247,7 @@ async function seedSampleData(adminId: string): Promise<void> {
     {
       name: 'Vikram Rao',
       email: 'vikram@example.com',
-      phone: '+919876543215',
+      phone: '+910000000052',
       dob: new Date('1996-11-05T00:00:00.000Z'),
       bedIdx: 0,
       roomIdx: 6,
@@ -265,7 +256,7 @@ async function seedSampleData(adminId: string): Promise<void> {
     {
       name: 'Neha Gupta',
       email: 'neha@example.com',
-      phone: '+919876543216',
+      phone: '+910000000053',
       dob: new Date('2000-07-22T00:00:00.000Z'),
       bedIdx: 1,
       roomIdx: 7,
@@ -306,7 +297,7 @@ async function seedSampleData(adminId: string): Promise<void> {
       },
       emergencyContact: {
         name: `${data.name}'s Parent`,
-        phone: '+919876543300',
+        phone: '+910000000054',
         relation: 'parent',
       },
     });
@@ -330,9 +321,9 @@ async function seedSampleData(adminId: string): Promise<void> {
   // A plausible stay history needs departures too: these residents no longer
   // occupy a bed, but their stays overlap earlier months of the dashboard chart.
   const departedResidents = [
-    ['Kavya Nair', 'kavya.nair@example.com', '+919876543221', 2, 0, 5, 3],
-    ['Manav Joshi', 'manav.joshi@example.com', '+919876543222', 5, 0, 4, 2],
-    ['Ishaan Bose', 'ishaan.bose@example.com', '+919876543223', 7, 0, 3, 1],
+    ['Kavya Nair', 'kavya.nair@example.com', '+910000000055', 2, 0, 5, 3],
+    ['Manav Joshi', 'manav.joshi@example.com', '+910000000056', 5, 0, 4, 2],
+    ['Ishaan Bose', 'ishaan.bose@example.com', '+910000000057', 7, 0, 3, 1],
   ] as const;
   for (const [
     name,
@@ -368,7 +359,7 @@ async function seedSampleData(adminId: string): Promise<void> {
       depositPaid: 5000,
       monthlyRent: room.monthlyRent,
       isActive: false,
-      emergencyContact: { name: `${name}'s Parent`, phone: '+919876543300', relation: 'parent' },
+      emergencyContact: { name: `${name}'s Parent`, phone: '+910000000054', relation: 'parent' },
     });
   }
 
@@ -544,7 +535,7 @@ async function seedSampleData(adminId: string): Promise<void> {
   const g1 = new User({
     name: 'Rajesh Sharma',
     email: 'rajesh.sharma@example.com',
-    phone: '+919876543301',
+    phone: '+910000000058',
     passwordHash: samplePassword(),
     role: 'guardian',
   });
@@ -553,7 +544,7 @@ async function seedSampleData(adminId: string): Promise<void> {
     userId: g1._id,
     tenantId: tenantPairs[0].tenantId,
     name: 'Rajesh Sharma',
-    phone: '+919876543301',
+    phone: '+910000000058',
     email: 'rajesh.sharma@example.com',
     relation: 'father',
   } as any);
@@ -561,7 +552,7 @@ async function seedSampleData(adminId: string): Promise<void> {
   const g2 = new User({
     name: 'Sunita Mehta',
     email: 'sunita.mehta@example.com',
-    phone: '+919876543302',
+    phone: '+910000000059',
     passwordHash: samplePassword(),
     role: 'guardian',
   });
@@ -570,7 +561,7 @@ async function seedSampleData(adminId: string): Promise<void> {
     userId: g2._id,
     tenantId: tenantPairs[1].tenantId,
     name: 'Sunita Mehta',
-    phone: '+919876543302',
+    phone: '+910000000059',
     email: 'sunita.mehta@example.com',
     relation: 'mother',
   } as any);
@@ -583,7 +574,7 @@ async function seedSampleData(adminId: string): Promise<void> {
     {
       tenantId: tenantPairs[0].tenantId,
       visitorName: 'Kabir Malhotra',
-      visitorPhone: '+919876501231',
+      visitorPhone: '+910000000060',
       purpose: 'Family visit',
       expectedArrival: visitorDay,
       status: 'expected',
@@ -592,7 +583,7 @@ async function seedSampleData(adminId: string): Promise<void> {
     {
       tenantId: tenantPairs[1].tenantId,
       visitorName: 'Nisha Rao',
-      visitorPhone: '+919876501232',
+      visitorPhone: '+910000000061',
       purpose: 'Dinner with Priya',
       expectedArrival: visitorDay,
       status: 'expected',
@@ -601,7 +592,7 @@ async function seedSampleData(adminId: string): Promise<void> {
     {
       tenantId: tenantPairs[2].tenantId,
       visitorName: 'Meera Iyer',
-      visitorPhone: '+919876501233',
+      visitorPhone: '+910000000062',
       purpose: 'Weekend visit',
       expectedArrival: visitorDay,
       status: 'cancelled',

@@ -3,6 +3,14 @@ import { z } from 'zod';
 const envSchema = z.object({
   PORT: z.coerce.number().default(8000),
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
+  /**
+   * Demo mode accepts the clearly invalid Indian demo phone range (+91 00XXXXXXXX)
+   * and blocks every outbound WhatsApp/email/push side effect on the server.
+   */
+  DEMO_MODE: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((v) => v === 'true'),
   MONGODB_URI: z.string().min(1, 'MONGODB_URI is required'),
   JWT_ACCESS_SECRET: z.string().min(32, 'JWT_ACCESS_SECRET must be at least 32 characters'),
   JWT_REFRESH_SECRET: z.string().min(32, 'JWT_REFRESH_SECRET must be at least 32 characters'),
@@ -44,7 +52,7 @@ const envSchema = z.object({
   CLOUDINARY_API_KEY: z.string().min(1).default('demo'),
   CLOUDINARY_API_SECRET: z.string().min(1).default('demo'),
   RESEND_API_KEY: z.string().min(1).default('re_demo'),
-  ADMIN_EMAIL: z.email().default('admin@pgmanagement.local'),
+  ADMIN_EMAIL: z.email().default('admin@example.com'),
   ADMIN_PASSWORD: z.string().min(8).optional(),
   ADMIN_NAME: z.string().default('PG Admin'),
   ADMIN_PHONE: z.string().default('+910000000000'),

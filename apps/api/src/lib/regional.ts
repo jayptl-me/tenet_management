@@ -11,6 +11,7 @@ import {
   type IRegionalProfile,
 } from '@pg/types';
 import { AppConfig } from '../models/appConfig.js';
+import { env } from './env.js';
 import { ValidationError } from './errors.js';
 
 export async function getActiveRegionalProfile(): Promise<IRegionalProfile> {
@@ -73,7 +74,7 @@ export function validateRegionalPhone(
   fieldName = 'phone',
 ): string {
   const normalized = normalizePhoneNumber(input, profile);
-  if (!isValidPhoneNumber(normalized, profile)) {
+  if (!isValidPhoneNumber(normalized, profile, { demoMode: env.DEMO_MODE })) {
     throw new ValidationError(`${fieldName}: ${getPhoneErrorMessage(profile)}`);
   }
   return normalized;

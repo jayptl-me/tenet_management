@@ -47,8 +47,8 @@ class TestAuthNotifier extends StateNotifier<AuthState>
 const _tenantUser = AppUser(
   id: 'u-1',
   name: 'Rahul Sharma',
-  email: 'rahul@pg.com',
-  phone: '+919876500001',
+  email: 'rahul@example.com',
+  phone: '+910000000012',
   role: AppRole.tenant,
   isActive: true,
   tenantId: 'tenant-1',
@@ -93,7 +93,7 @@ Widget _buildRegisterApp({
 Future<void> _fillValidForm(
   WidgetTester tester, {
   String name = 'Ananya Verma',
-  String phone = '9876543210',
+  String phone = '0000000001',
   String purpose = 'Family visit',
 }) async {
   await tester.enterText(
@@ -115,6 +115,12 @@ void main() {
 
   setUp(() {
     repo = MockVisitorRepository();
+    // Fixtures use the clearly invalid demo phone range; accept it only in demo mode.
+    RegionalProfile.active = RegionalProfile.fromJson({'demoMode': true});
+  });
+
+  tearDown(() {
+    RegionalProfile.active = RegionalProfile.defaultProfile;
   });
 
   testWidgets('validates required form fields before submitting',
@@ -151,7 +157,7 @@ void main() {
       () => repo.createVisitor(
         tenantId: 'tenant-1',
         visitorName: 'Ananya Verma',
-        visitorPhone: '+919876543210',
+        visitorPhone: '+910000000001',
         purpose: 'Family visit',
         expectedArrival: any(named: 'expectedArrival'),
       ),
@@ -160,7 +166,7 @@ void main() {
     await tester.pumpWidget(_buildRegisterApp(repo: repo, authNotifier: auth));
     await tester.pumpAndSettle();
 
-    await _fillValidForm(tester, phone: '9876543210');
+    await _fillValidForm(tester, phone: '0000000001');
     await tester.tap(find.widgetWithText(FilledButton, 'Register visitor'));
     await tester.pumpAndSettle();
 
@@ -168,7 +174,7 @@ void main() {
       () => repo.createVisitor(
         tenantId: 'tenant-1',
         visitorName: 'Ananya Verma',
-        visitorPhone: '+919876543210',
+        visitorPhone: '+910000000001',
         purpose: 'Family visit',
         expectedArrival: any(named: 'expectedArrival'),
       ),
@@ -187,7 +193,7 @@ void main() {
       () => repo.createVisitor(
         tenantId: 'tenant-1',
         visitorName: 'Ananya Verma',
-        visitorPhone: '+919876543210',
+        visitorPhone: '+910000000001',
         purpose: 'Family visit',
         expectedArrival: any(named: 'expectedArrival'),
       ),
@@ -196,7 +202,7 @@ void main() {
     await tester.pumpWidget(_buildRegisterApp(repo: repo, authNotifier: auth));
     await tester.pumpAndSettle();
 
-    await _fillValidForm(tester, phone: '+91 98765-43210');
+    await _fillValidForm(tester, phone: '+91 00000-00001');
     await tester.tap(find.widgetWithText(FilledButton, 'Register visitor'));
     await tester.pumpAndSettle();
 
@@ -204,7 +210,7 @@ void main() {
       () => repo.createVisitor(
         tenantId: 'tenant-1',
         visitorName: 'Ananya Verma',
-        visitorPhone: '+919876543210',
+        visitorPhone: '+910000000001',
         purpose: 'Family visit',
         expectedArrival: any(named: 'expectedArrival'),
       ),

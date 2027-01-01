@@ -50,7 +50,7 @@ async function seedFloorAndRoom(sharing: 2 | 3 | 4 = 2) {
 async function seedUserAndTenant(roomIdStr: string, bedId: string, overrides: AnyDoc = {}) {
   const suffix = `${Date.now()}-${counter}-${Math.random().toString(36).slice(2, 6)}`;
   const e = `tx-${suffix}@example.com`;
-  const p = `+91999${String(Date.now()).slice(-6)}${counter}`;
+  const p = `+9100${'10'}${String(String(Date.now()).slice(-6)).slice(-6).padStart(6, '0')}${counter}`;
   const user = await userCreate({
     name: 'Transfer Tenant',
     email: e,

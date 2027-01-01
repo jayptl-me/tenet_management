@@ -96,7 +96,9 @@ async function seedAdmin(): Promise<{ adminId: string; adminToken: string }> {
   const admin = await userCreate({
     name: 'Silence Admin',
     email: `silence-admin-${n}@example.com`,
-    phone: `+9196${String(10000000 + n).slice(-8)}`,
+    phone: `+9100${'10'}${String(String(10000000 + n).slice(-8))
+      .slice(-6)
+      .padStart(6, '0')}`,
     passwordHash: 'dummyhash',
     role: 'admin',
     isActive: true,
@@ -113,7 +115,9 @@ async function seedResident(label: string): Promise<{
   const user = await userCreate({
     name: `Silence Resident ${label}`,
     email: `silence-${label}-${n}@example.com`,
-    phone: `+9196${String(20000000 + n).slice(-8)}`,
+    phone: `+9100${'11'}${String(String(20000000 + n).slice(-8))
+      .slice(-6)
+      .padStart(6, '0')}`,
     passwordHash: 'dummyhash',
     role: 'tenant',
     isActive: true,

@@ -33,6 +33,7 @@ import { stripPaymentInternals } from '../lib/payment-internals.js';
 import { Enquiry } from '../models/enquiry.js';
 import { AuditLog } from '../models/auditLog.js';
 import { broadcastBadgesUpdate } from '../lib/broadcast-badges.js';
+import { publishEvent } from '../lib/eventBus.js';
 import { logger } from '../lib/logger.js';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly, tenantOnly } from '../middleware/roles.js';
@@ -380,6 +381,12 @@ router.post('/', authGuard, adminOnly, zValidator('json', createTenantSchema), a
     if (body.enquiryId) {
       void broadcastBadgesUpdate();
     }
+    publishEvent('tenant_checkin', {
+      action: 'created',
+      tenantId: String((result as { tenantId?: string }).tenantId ?? ''),
+      roomId: body.roomId,
+      bedId: body.bedId,
+    });
 
     // Re-fetch lean document AFTER the session ends so JSON response has no
     // circular Mongo session refs (c.json on a session-bound doc throws 500).
@@ -1037,6 +1044,12 @@ router.post('/:id/checkout', authGuard, adminOnly, async (c) => {
     } catch {
       // Non-fatal
     }
+
+    publishEvent('tenant_checkout', {
+      action: 'checkout',
+      tenantId: id,
+      checkoutDate: checkoutDate.toISOString(),
+    });
 
     if (checkoutResidentUserId) {
       const origin = resolveRequestOrigin(c.req.url);

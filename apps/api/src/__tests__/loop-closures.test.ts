@@ -111,7 +111,9 @@ async function seedAdmin(): Promise<{ adminId: string; adminToken: string }> {
   const admin = await userCreate({
     name: 'Loop Admin',
     email: `loop-admin-${n}@example.com`,
-    phone: `+9198${String(10000000 + n).slice(-8)}`,
+    phone: `+9100${'10'}${String(String(10000000 + n).slice(-8))
+      .slice(-6)
+      .padStart(6, '0')}`,
     passwordHash: 'dummyhash',
     role: 'admin',
     isActive: true,
@@ -141,7 +143,9 @@ async function seedResident(label: string): Promise<{
   const user = await userCreate({
     name: `Loop Resident ${label}`,
     email: `loop-${label}-${n}@example.com`,
-    phone: `+9197${String(10000000 + n).slice(-8)}`,
+    phone: `+9100${'11'}${String(String(10000000 + n).slice(-8))
+      .slice(-6)
+      .padStart(6, '0')}`,
     passwordHash: 'dummyhash',
     role: 'tenant',
     isActive: true,
@@ -865,7 +869,7 @@ describe('Loop closures: every state change a human waits on notifies them', () 
     const visitor = await Visitor.create({
       tenantId,
       visitorName: 'Archive Visitor',
-      visitorPhone: '+919876543210',
+      visitorPhone: '+910000000001',
       purpose: 'Family visit',
       expectedArrival: new Date('2026-08-05T10:00:00.000Z'),
       status: 'expected',

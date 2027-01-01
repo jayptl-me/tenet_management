@@ -51,7 +51,7 @@ import {
 } from '@/components/admin/VerifyPaymentModal';
 import { StatCard } from '@/components/ui/StatCard';
 import { surfaceCardClass, surfaceNestedClass } from '@/lib/field-styles';
-import { generateWhatsAppUrl } from '@/lib/whatsapp';
+import { generateWhatsAppUrl, openWhatsApp } from '@/lib/whatsapp';
 import { clsx } from 'clsx';
 
 interface PaymentDetail {
@@ -847,7 +847,7 @@ export default function PaymentDetailPage() {
                   const phone = payment.tenant?.user?.phone ?? '';
                   const text = `Payment of ${formatCurrency(payment.amount)} received. Status: ${paymentStatusLabel(payment)}`;
                   const url = generateWhatsAppUrl(phone, text);
-                  if (phone) window.open(url, '_blank', 'noopener,noreferrer');
+                  if (phone) openWhatsApp(url);
                 }}
                 disabled={!payment.tenant?.user?.phone}
               >

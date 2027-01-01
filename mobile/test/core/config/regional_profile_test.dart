@@ -13,8 +13,10 @@ void main() {
       expect(RegionalProfile.active.countryCode, 'IN');
       expect(RegionalProfile.active.currency, 'INR');
       expect(formatMoney(12500), '₹12,500');
-      expect(RegionalProfile.active.normalizePhone('9876543210'), '+919876543210');
-      expect(RegionalProfile.active.isValidPhone('9876543210'), isTrue);
+      expect(RegionalProfile.active.normalizePhone('0000000001'), '+910000000001');
+      expect(RegionalProfile.active.isValidPhone('0000000001'), isFalse);
+      final demo = RegionalProfile.fromJson({'demoMode': true});
+      expect(demo.isValidPhone('0000000001'), isTrue);
       expect(RegionalProfile.active.isValidPhone('12345'), isFalse);
     });
 
@@ -59,7 +61,7 @@ void main() {
       });
 
       expect(formatMoney(950), '£950');
-      expect(RegionalProfile.active.normalizePhone('07700900123'), '+447700900123');
+      expect(RegionalProfile.active.normalizePhone('07700 900123'), '+447700900123');
       expect(RegionalProfile.active.isValidPhone('+447700900123'), isTrue);
       expect(RegionalProfile.active.isValidPhone('+14155550199'), isTrue);
     });

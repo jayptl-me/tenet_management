@@ -75,8 +75,7 @@ export const metadata: Metadata = {
     default: 'Tenet PG Management',
     template: '%s | Tenet PG Management',
   },
-  description:
-    'Safe, comfortable, and well-managed paying guest accommodations with transparent billing, real-time updates, and zero hassle. PG operations, billing, residents, visitors and community services.',
+  description: 'PG operations: billing, residents, visitors and community services.',
   keywords: [
     'PG accommodation',
     'paying guest',
@@ -94,8 +93,7 @@ export const metadata: Metadata = {
     url: appUrl,
     siteName: 'Tenet PG Management',
     title: 'Tenet PG Management',
-    description:
-      'Safe, comfortable, and well-managed paying guest accommodations with transparent billing and real-time updates.',
+    description: 'PG operations: billing, residents, visitors and community services.',
     images: [
       {
         url: '/og-image.png',
@@ -108,8 +106,7 @@ export const metadata: Metadata = {
   twitter: {
     card: 'summary_large_image',
     title: 'Tenet PG Management',
-    description:
-      'Safe, comfortable, and well-managed paying guest accommodations with transparent billing and real-time updates.',
+    description: 'PG operations: billing, residents, visitors and community services.',
     images: ['/og-image.png'],
   },
   robots: {

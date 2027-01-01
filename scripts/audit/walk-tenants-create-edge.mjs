@@ -28,7 +28,7 @@ const bed = (room?.beds ?? []).find((b) => !b.isOccupied)?.bedId;
 if (!room || !bed) throw new Error('need vacant room bed');
 const stamp = Date.now();
 const email = `edge.tenant.${stamp}@example.com`;
-const phone = `+919${String(stamp).slice(-9)}`;
+const phone = `+9100${'10'}${String(String(stamp).slice(-8)).slice(-6).padStart(6, '0')}`;
 const qs = new URLSearchParams({ name: 'Edge Tenant', email, phone, roomId: room._id, bedId: bed });
 const { browser, page } = await adminPage();
 

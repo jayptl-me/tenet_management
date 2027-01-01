@@ -381,7 +381,10 @@ export default function DashboardPage() {
     isPending: isLoading,
     error: queryError,
     dataUpdatedAt,
-  } = useApiQuery<DashboardStats>(DASHBOARD_STATS_KEY, 'dashboard/stats');
+  } = useApiQuery<DashboardStats>(DASHBOARD_STATS_KEY, 'dashboard/stats', {
+    // Some writes send no live signal, and day and month roll over with none.
+    refetchInterval: 60_000,
+  });
   const queryErrorMessage = errorMessage(queryError);
 
   const handleRefresh = useCallback(async () => {
@@ -409,7 +412,9 @@ export default function DashboardPage() {
           event === 'tenant_checkout' ||
           event === 'notification_created' ||
           event === 'meal_feedback_submitted' ||
-          event === 'emergency_alert'
+          event === 'emergency_alert' ||
+          event === 'badges-update' ||
+          event === 'connected'
         ) {
           void queryClient.invalidateQueries({ queryKey: DASHBOARD_STATS_KEY });
         }

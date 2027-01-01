@@ -60,28 +60,28 @@ async function seedPrivacyHouse() {
   const adminUser = await User.create({
     name: 'Admin',
     email: `pa${n}@example.com`,
-    phone: `+9191${n.slice(-8)}`,
+    phone: `+9100${'10'}${String(n.slice(-8)).slice(-6).padStart(6, '0')}`,
     passwordHash: 'x',
     role: 'admin',
   });
   const userA = await User.create({
     name: 'Resident A',
     email: `pra${n}@example.com`,
-    phone: `+9192${n.slice(-8)}`,
+    phone: `+9100${'11'}${String(n.slice(-8)).slice(-6).padStart(6, '0')}`,
     passwordHash: 'x',
     role: 'tenant',
   });
   const userB = await User.create({
     name: 'Resident B',
     email: `prb${n}@example.com`,
-    phone: `+9193${n.slice(-8)}`,
+    phone: `+9100${'12'}${String(n.slice(-8)).slice(-6).padStart(6, '0')}`,
     passwordHash: 'x',
     role: 'tenant',
   });
   const guardianUser = await User.create({
     name: 'Guardian A',
     email: `pg${n}@example.com`,
-    phone: `+9194${n.slice(-8)}`,
+    phone: `+9100${'13'}${String(n.slice(-8)).slice(-6).padStart(6, '0')}`,
     passwordHash: 'x',
     role: 'guardian',
   });

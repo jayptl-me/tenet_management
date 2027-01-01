@@ -26,6 +26,7 @@ import { AppConfig } from '../models/appConfig.js';
 import { generateTransactionRef, getPaymentInstructions } from '../lib/upi.js';
 import { buildWhatsAppUrl, formatInvoiceShareText } from '../lib/whatsapp.js';
 import { logger } from '../lib/logger.js';
+import { publishEvent } from '../lib/eventBus.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
 import { formatHumanMonth, formatMoney, formatMoneyINR } from '../lib/presentation.js';
 import { getActiveRegionalProfile } from '../lib/regional.js';
@@ -1008,6 +1009,22 @@ payments.post(
       data: { paymentId, invoiceId: body.invoiceId },
     });
 
+    publishEvent('payment_received', {
+      action: 'offline_recorded',
+      paymentId,
+      tenantId: body.tenantId,
+      invoiceId: body.invoiceId,
+      amount: body.amount,
+      status: 'paid',
+    });
+    publishEvent('payment_verified', {
+      action: 'offline_recorded',
+      paymentId,
+      tenantId: body.tenantId,
+      invoiceId: body.invoiceId,
+      status: 'paid',
+    });
+
     logger.info(
       { paymentId, tenantId: body.tenantId, invoiceId: body.invoiceId },
       'Offline payment recorded',
@@ -1338,6 +1355,13 @@ payments.post(
         },
         'UTR submitted',
       );
+      publishEvent('payment_received', {
+        action: 'utr_submitted',
+        paymentId: String((newPayment as Record<string, unknown>)._id ?? ''),
+        tenantId: String(tenant._id),
+        invoiceId: body.invoiceId,
+        status: 'pending_verification',
+      });
 
       return c.json({ success: true, data: newPayment }, 201);
     }
@@ -1358,6 +1382,13 @@ payments.post(
       { paymentId: openRow._id, utrLast4: maskUtrForLog(body.utrNumber) },
       'UTR submitted (existing payment updated)',
     );
+    publishEvent('payment_received', {
+      action: 'utr_submitted',
+      paymentId: String(openRow._id),
+      tenantId: String(tenant._id),
+      invoiceId: body.invoiceId,
+      status: 'pending_verification',
+    });
 
     return c.json({ success: true, data: updated });
   },
@@ -1456,6 +1487,13 @@ payments.post(
     await updateInvoicePaymentStatus(String(payment.invoiceId));
 
     logger.info({ paymentId, status: body.status, adminId }, 'UTR verification processed');
+    publishEvent('payment_verified', {
+      action: body.status === 'paid' ? 'approved' : 'rejected',
+      paymentId,
+      tenantId: String(payment.tenantId ?? ''),
+      invoiceId: String(payment.invoiceId ?? ''),
+      status: body.status,
+    });
 
     await writeAuditLog({
       userId: adminId,
@@ -1866,6 +1904,13 @@ payments.post(
     await updateInvoicePaymentStatus(String(payment.invoiceId));
 
     logger.info({ paymentId: id, approved: body.approved, adminId }, 'Payment verified');
+    publishEvent('payment_verified', {
+      action: body.approved ? 'approved' : 'rejected',
+      paymentId: id,
+      tenantId: String(payment.tenantId ?? ''),
+      invoiceId: String(payment.invoiceId ?? ''),
+      status: body.approved ? 'paid' : 'rejected',
+    });
 
     await writeAuditLog({
       userId: adminId,
@@ -2013,6 +2058,13 @@ payments.post(
       }
     }
     await updateInvoicePaymentStatus(String(payment.invoiceId));
+    publishEvent('payment_verified', {
+      action: 'voided',
+      paymentId: id,
+      tenantId: String(payment.tenantId ?? ''),
+      invoiceId: String(payment.invoiceId ?? ''),
+      status: 'cancelled',
+    });
 
     await writeAuditLog({
       userId: adminId,

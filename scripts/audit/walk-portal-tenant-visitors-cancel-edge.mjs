@@ -23,7 +23,7 @@ async function createVisitor(token) {
     headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
     body: JSON.stringify({
       visitorName: 'Farah Khan',
-      visitorPhone: '+919876543210',
+      visitorPhone: '+910000000001',
       purpose: 'Family function in Pune',
       expectedArrival: new Date(Date.now() + 7200000).toISOString(),
     }),

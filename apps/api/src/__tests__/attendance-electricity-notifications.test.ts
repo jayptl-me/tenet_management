@@ -97,7 +97,7 @@ async function seedTestTenant() {
   const user = await User.create({
     name: 'Flow Tester',
     email: `tester-${n}@example.com`,
-    phone: `+91977${String(Date.now()).slice(-7)}`,
+    phone: `+9100${'10'}${String(String(Date.now()).slice(-7)).slice(-6).padStart(6, '0')}`,
     passwordHash: 'dummyhash',
     role: 'tenant',
     isActive: true,
@@ -116,7 +116,7 @@ async function seedTestTenant() {
   const adminUser = await User.create({
     name: 'Admin Tester',
     email: `admin-${n}@example.com`,
-    phone: `+91966${String(Date.now()).slice(-7)}`,
+    phone: `+9100${'11'}${String(String(Date.now()).slice(-7)).slice(-6).padStart(6, '0')}`,
     passwordHash: 'dummyhash',
     role: 'admin',
     isActive: true,

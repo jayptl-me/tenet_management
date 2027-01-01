@@ -27,9 +27,9 @@ test.describe('Admin Panel Authentication & Role Guard Barrier', () => {
 
   test('logs in with typed controlled inputs and persists across reload', async ({ page }) => {
     await mockDashboardStats(page);
-    await page.fill('input#email', 'admin@pgmanagement.local');
+    await page.fill('input#email', 'admin@example.com');
     await page.fill('input#password', 'LocalTestAdmin123');
-    await expect(page.locator('input#email')).toHaveValue('admin@pgmanagement.local');
+    await expect(page.locator('input#email')).toHaveValue('admin@example.com');
     await expect(page.locator('input#password')).toHaveValue('LocalTestAdmin123');
 
     const initialStatsRead = page.waitForResponse(
@@ -71,7 +71,7 @@ test.describe('Admin Panel Authentication & Role Guard Barrier', () => {
       });
     });
 
-    await page.fill('input#email', 'wrongadmin@pg.com');
+    await page.fill('input#email', 'wrongadmin@example.com');
     await page.fill('input#password', 'WrongPassword123');
     await page.locator('button[type="submit"]').click();
 
@@ -93,7 +93,7 @@ test.describe('Admin Panel Authentication & Role Guard Barrier', () => {
             user: {
               id: 'tenant-123',
               name: 'John Tenant',
-              email: 'tenant@pg.com',
+              email: 'tenant@example.com',
               role: 'tenant',
               isActive: true,
             },
@@ -104,7 +104,7 @@ test.describe('Admin Panel Authentication & Role Guard Barrier', () => {
       });
     });
 
-    await page.fill('input#email', 'tenant@pg.com');
+    await page.fill('input#email', 'tenant@example.com');
     await page.fill('input#password', 'Tenant@123');
     await page.locator('button[type="submit"]').click();
 

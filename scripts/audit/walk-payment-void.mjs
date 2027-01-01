@@ -10,7 +10,7 @@ const API = process.env.API_BASE_URL ?? 'http://localhost:8000/api/v1';
 const WEB = process.env.WEB_BASE_URL ?? 'http://localhost:3000';
 const OUT = process.env.CAPTURE_DIR ?? 'docs/audit/captures/2026-12-01';
 mkdirSync(OUT, { recursive: true });
-const adminEmail = process.env.ADMIN_EMAIL ?? 'admin@pgmanagement.local';
+const adminEmail = process.env.ADMIN_EMAIL ?? 'admin@example.com';
 const adminPassword = process.env.ADMIN_PASSWORD;
 
 async function api(path, token, init = {}) {

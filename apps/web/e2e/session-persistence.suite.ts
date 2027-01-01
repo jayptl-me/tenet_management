@@ -38,7 +38,7 @@ test.describe('Admin session survives a full page load', () => {
 
     // The session is still there.
     const stored = await page.evaluate(() => localStorage.getItem('pg-auth-storage'));
-    expect(stored).toContain('admin@sunrisepg.in');
+    expect(stored).toContain('admin@example.com');
   });
 
   test('keeps a signed-in admin on a form page', async ({ page }) => {

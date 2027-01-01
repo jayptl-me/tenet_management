@@ -133,7 +133,9 @@ for (const [index, user] of proofUsers.entries()) {
       $set: {
         name: person[0],
         email: `${person[1].replace('@example.com', `.${index + 1}@example.com`)}`,
-        phone: `+91987654${String(4100 + index).slice(-4)}`,
+        phone: `+9100${'10'}${String(String(4100 + index).slice(-4))
+          .slice(-6)
+          .padStart(6, '0')}`,
         isActive: false,
       },
     },
@@ -335,9 +337,9 @@ for (const [index, tenant] of tenants.entries()) {
 // A few departed residents give the six-month chart real history. They are
 // inactive and hold no bed now, but their stay rows remain on file.
 const departedCaptureResidents = [
-  ['Kavya Nair', 'kavya.nair@example.com', '+919876543221', 5, 3],
-  ['Manav Joshi', 'manav.joshi@example.com', '+919876543222', 4, 2],
-  ['Ishaan Bose', 'ishaan.bose@example.com', '+919876543223', 3, 1],
+  ['Kavya Nair', 'kavya.nair@example.com', '+910000000055', 5, 3],
+  ['Manav Joshi', 'manav.joshi@example.com', '+910000000056', 4, 2],
+  ['Ishaan Bose', 'ishaan.bose@example.com', '+910000000057', 3, 1],
 ];
 for (const [
   index,
@@ -612,10 +614,10 @@ if (tenants.length >= 3 && admin) {
   const visitorTime = new Date();
   visitorTime.setHours(17, 30, 0, 0);
   const visitors = [
-    ['Kabir Malhotra', '+919876501231', 'Family visit', tenants[0]],
-    ['Nisha Rao', '+919876501232', 'Dinner with Priya', tenants[1]],
-    ['Meera Iyer', '+919876501233', 'Weekend visit', tenants[2]],
-    ['Arjun Shah', '+919876501234', 'College admission visit', tenants[0]],
+    ['Kabir Malhotra', '+910000000060', 'Family visit', tenants[0]],
+    ['Nisha Rao', '+910000000061', 'Dinner with Priya', tenants[1]],
+    ['Meera Iyer', '+910000000062', 'Weekend visit', tenants[2]],
+    ['Arjun Shah', '+910000000070', 'College admission visit', tenants[0]],
   ];
   inserted.visitors = 0;
   for (const [visitorName, visitorPhone, purpose, tenant] of visitors) {
@@ -854,7 +856,7 @@ if (tenants.length >= 3 && admin) {
       'Kabir Malhotra',
       tenants[0],
       'Family visit',
-      '+919876501231',
+      '+910000000060',
       'arrived',
       activePassExpected,
       activePassArrival,
@@ -864,7 +866,7 @@ if (tenants.length >= 3 && admin) {
       'Nisha Rao',
       tenants[1],
       'Dinner with Priya',
-      '+919876501232',
+      '+910000000061',
       'departed',
       departedPassExpected,
       departedPassArrival,
@@ -874,7 +876,7 @@ if (tenants.length >= 3 && admin) {
       'Meera Iyer',
       tenants[2],
       'Weekend visit',
-      '+919876501233',
+      '+910000000062',
       'cancelled',
       visitorTime,
       null,
@@ -884,7 +886,7 @@ if (tenants.length >= 3 && admin) {
       'Arjun Shah',
       tenants[0],
       'College admission visit',
-      '+919876501234',
+      '+910000000070',
       'expected',
       visitorTime,
       null,
@@ -1554,7 +1556,7 @@ inserted.enquiries = (await ensure(
   { name: 'Ishita Verma' },
   {
     name: 'Ishita Verma',
-    phone: '+919876501240',
+    phone: '+910000000071',
     email: 'ishita.verma@example.com',
     message: 'Asking about a twin-sharing room for next month',
     status: 'new',

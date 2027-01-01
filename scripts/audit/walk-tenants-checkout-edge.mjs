@@ -29,7 +29,7 @@ const res = await fetch(`${API}/tenants`, {
   body: JSON.stringify({
     name: `Aarav Kapoor ${stamp}`,
     email: `checkout.edge.${stamp}@example.com`,
-    phone: `+919${String(stamp).slice(-9)}`,
+    phone: `+9100${'10'}${String(String(stamp).slice(-8)).slice(-6).padStart(6, '0')}`,
     roomId: room._id,
     bedId: bed,
     moveInDate: new Date().toISOString(),
@@ -101,7 +101,7 @@ const res2 = await fetch(`${API}/tenants`, {
   body: JSON.stringify({
     name: `Checkout Error ${stamp2}`,
     email: `checkout.error.${stamp2}@example.com`,
-    phone: `+918${String(stamp2).slice(-9)}`,
+    phone: `+9100${'11'}${String(String(stamp2).slice(-8)).slice(-6).padStart(6, '0')}`,
     roomId: room2._id,
     bedId: bed2,
     moveInDate: new Date().toISOString(),

@@ -10,6 +10,7 @@ class RegionalProfile {
     this.currency = 'INR',
     this.callingCode = '+91',
     this.phoneValidationMode = 'country',
+    this.demoMode = false,
     this.postalCodeLabel = 'PIN Code',
     this.postalCodePlaceholder = '560001',
     this.allowedIdentityDocTypes = const [
@@ -27,6 +28,7 @@ class RegionalProfile {
   final String currency;
   final String callingCode;
   final String phoneValidationMode;
+  final bool demoMode;
   final String postalCodeLabel;
   final String postalCodePlaceholder;
   final List<String> allowedIdentityDocTypes;
@@ -69,7 +71,7 @@ class RegionalProfile {
   String get phoneHint {
     switch (countryCode.toUpperCase()) {
       case 'IN':
-        return '+91 98765 43210';
+        return '+91 00000 00000';
       case 'US':
         return '+1 415 555 0199';
       case 'GB':
@@ -81,7 +83,7 @@ class RegionalProfile {
 
   String get phoneErrorMessage {
     if (phoneValidationMode == 'country' && countryCode.toUpperCase() == 'IN') {
-      return 'Enter a valid mobile number (e.g. +91 98765 43210)';
+      return 'Enter a valid mobile number (e.g. +91 00000 00000)';
     }
     return 'Enter a valid phone number in international format (e.g. $phoneHint)';
   }
@@ -123,6 +125,7 @@ class RegionalProfile {
           json['phoneValidationMode']?.toString().trim() == 'e164'
               ? 'e164'
               : 'country',
+      demoMode: json['demoMode'] == true,
       postalCodeLabel:
           json['postalCodeLabel']?.toString().trim().isNotEmpty == true
               ? json['postalCodeLabel'].toString().trim()
@@ -164,17 +167,20 @@ class RegionalProfile {
     }
     final codeDigits = callingCode.replaceAll(RegExp(r'\D'), '');
     if (countryCode.toUpperCase() == 'IN') {
-      if (digits.length == 10 && RegExp(r'^[6-9]').hasMatch(digits)) {
+      if (digits.length == 10 &&
+          (RegExp(r'^[6-9]').hasMatch(digits) || RegExp(r'^00\d{8}$').hasMatch(digits))) {
         return '+91$digits';
       }
       if (digits.length == 11 &&
           digits.startsWith('0') &&
-          RegExp(r'^[6-9]').hasMatch(digits.substring(1))) {
+          (RegExp(r'^[6-9]').hasMatch(digits.substring(1)) ||
+              RegExp(r'^00\d{8}$').hasMatch(digits.substring(1)))) {
         return '+91${digits.substring(1)}';
       }
       if (digits.length == 12 &&
           digits.startsWith('91') &&
-          RegExp(r'^[6-9]').hasMatch(digits.substring(2))) {
+          (RegExp(r'^[6-9]').hasMatch(digits.substring(2)) ||
+              RegExp(r'^00\d{8}$').hasMatch(digits.substring(2)))) {
         return '+$digits';
       }
     }
@@ -205,6 +211,7 @@ class RegionalProfile {
 
   bool isValidPhone(String input) {
     final normalized = normalizePhone(input);
+    if (demoMode && RegExp(r'^\+9100\d{8}$').hasMatch(normalized)) return true;
     if (phoneValidationMode == 'country' && countryCode.toUpperCase() == 'IN') {
       return RegExp(r'^\+91[6-9]\d{9}$').hasMatch(normalized);
     }

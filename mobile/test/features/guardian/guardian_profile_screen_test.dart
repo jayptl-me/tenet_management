@@ -53,8 +53,8 @@ void main() {
         user: AppUser(
           id: 'g-1',
           name: 'Rajesh Sharma',
-          email: 'guardian@pg.com',
-          phone: '+919876543211',
+          email: 'guardian@example.com',
+          phone: '+910000000003',
           role: AppRole.guardian,
           isActive: true,
         ),
@@ -64,8 +64,8 @@ void main() {
 
     when(() => guardianRepo.ward()).thenAnswer((_) async => {
           'name': 'Rajesh Sharma',
-          'email': 'guardian@pg.com',
-          'phone': '+919876543211',
+          'email': 'guardian@example.com',
+          'phone': '+910000000003',
           'relation': 'father',
           'isEmergencyContact': true,
           'tenant': {
@@ -108,9 +108,9 @@ void main() {
 
     expect(find.text('Guardian Profile'), findsOneWidget);
     expect(find.text('Rajesh Sharma'), findsOneWidget);
-    expect(find.text('guardian@pg.com'), findsOneWidget);
+    expect(find.text('guardian@example.com'), findsOneWidget);
     expect(find.text('Father'), findsOneWidget);
-    expect(find.text('+919876543211'), findsOneWidget);
+    expect(find.text('+910000000003'), findsOneWidget);
     expect(find.text('Rahul Sharma (Room R02)'), findsOneWidget);
     expect(find.text('Emergency contact'), findsOneWidget);
   });
@@ -126,7 +126,7 @@ void main() {
       }
       return {
         'name': 'Rajesh Sharma',
-        'email': 'guardian@pg.com',
+        'email': 'guardian@example.com',
         'relation': 'father',
         'tenant': {
           'user': {'name': 'Rahul Sharma'},

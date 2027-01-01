@@ -38,13 +38,18 @@ export function checkServiceAvailability(): ServiceStatus[] {
 
   // Resend (email)
   const resendConfigured =
-    env.NODE_ENV !== 'test' && env.RESEND_API_KEY !== 're_demo' && env.RESEND_API_KEY !== 're_test';
+    !env.DEMO_MODE &&
+    env.NODE_ENV !== 'test' &&
+    env.RESEND_API_KEY !== 're_demo' &&
+    env.RESEND_API_KEY !== 're_test';
   statuses.push({
     name: 'resend',
     available: resendConfigured,
     reason: resendConfigured
       ? undefined
-      : 'RESEND_API_KEY not configured. Email notifications will be unavailable.',
+      : env.DEMO_MODE
+        ? 'Demo mode blocks outbound email.'
+        : 'RESEND_API_KEY not configured. Email notifications will be unavailable.',
   });
 
   // ntfy.sh

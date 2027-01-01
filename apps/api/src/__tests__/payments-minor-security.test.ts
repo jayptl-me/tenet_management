@@ -108,7 +108,7 @@ async function seedAdmin(): Promise<string> {
   const admin = await userCreate({
     name: 'Payments Admin',
     email: `pay-admin-${n}@example.com`,
-    phone: `+9197${n.slice(-8)}`,
+    phone: `+9100${'10'}${String(n.slice(-8)).slice(-6).padStart(6, '0')}`,
     passwordHash: 'x',
     role: 'admin',
     isActive: true,
@@ -125,7 +125,7 @@ async function seedResident(
   const user = await userCreate({
     name: `Resident ${label}`,
     email: `pay-${label}-${n}@example.com`,
-    phone: `+9198${n.slice(-8)}`,
+    phone: `+9100${'11'}${String(n.slice(-8)).slice(-6).padStart(6, '0')}`,
     passwordHash: 'x',
     role: 'tenant',
     isActive: true,
@@ -202,7 +202,7 @@ function tenantBody(roomId: string, bedId: string, extra: Json = {}): Json {
   return {
     name: `New Resident ${n}`,
     email: `new-resident-${n}@example.com`,
-    phone: `+9199${n.slice(-8)}`,
+    phone: `+9100${'12'}${String(n.slice(-8)).slice(-6).padStart(6, '0')}`,
     roomId,
     bedId,
     moveInDate: '2026-12-01T00:00:00.000Z',
@@ -348,7 +348,7 @@ describe('L-76 payments minor security', () => {
     const resident = await userCreate({
       name: 'Legacy Photo Resident',
       email: `legacy-photo-${n}@example.com`,
-      phone: `+9196${n.slice(-8)}`,
+      phone: `+9100${'13'}${String(n.slice(-8)).slice(-6).padStart(6, '0')}`,
       passwordHash: 'x',
       role: 'tenant',
       isActive: true,

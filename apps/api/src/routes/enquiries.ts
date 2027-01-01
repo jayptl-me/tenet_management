@@ -13,6 +13,7 @@ import {
 } from '../lib/routeUtils.js';
 import { Enquiry } from '../models/enquiry.js';
 import { broadcastBadgesUpdate } from '../lib/broadcast-badges.js';
+import { publishEvent } from '../lib/eventBus.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
 import { archiveOrDelete } from '../lib/archive-or-delete.js';
 import { getActiveRegionalProfile, validateRegionalPhone } from '../lib/regional.js';
@@ -106,6 +107,12 @@ enquiries.post('/', publicLimiter, zValidator('json', createEnquirySchema), asyn
   });
 
   void broadcastBadgesUpdate();
+  publishEvent('new_enquiry', {
+    action: 'created',
+    id: String(enquiry._id ?? ''),
+    name: enquiry.name,
+    status: enquiry.status,
+  });
 
   const authUser = c.get('user') as { sub?: string; id?: string } | undefined;
   const userId = authUser?.sub ?? authUser?.id;
@@ -288,6 +295,11 @@ enquiries.put(
     if (!enquiry) return notFound(c, 'Enquiry');
 
     void broadcastBadgesUpdate();
+    publishEvent('new_enquiry', {
+      action: 'updated',
+      id,
+      status: enquiry.status,
+    });
 
     const authUser = c.get('user') as { sub?: string; id?: string } | undefined;
     const userId = authUser?.sub ?? authUser?.id;
@@ -346,6 +358,11 @@ enquiries.put('/:id', authGuard, adminOnly, zValidator('json', updateEnquirySche
   if (!enquiry) return notFound(c, 'Enquiry');
 
   void broadcastBadgesUpdate();
+  publishEvent('new_enquiry', {
+    action: 'updated',
+    id,
+    status: enquiry.status,
+  });
 
   const authUser = c.get('user') as { sub?: string; id?: string } | undefined;
   const userId = authUser?.sub ?? authUser?.id;
@@ -373,6 +390,7 @@ enquiries.delete('/:id', authGuard, adminOnly, async (c) => {
   if (!enquiry) return notFound(c, 'Enquiry');
 
   void broadcastBadgesUpdate();
+  publishEvent('new_enquiry', { action: 'deleted', id, status: enquiry.status });
 
   const authUser = c.get('user') as { sub?: string; id?: string } | undefined;
   const userId = authUser?.sub ?? authUser?.id;

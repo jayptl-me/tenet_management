@@ -47,7 +47,9 @@ async function user(role: 'admin' | 'tenant') {
   const doc = await createUser({
     name: `Archive ${role} ${n}`,
     email: `archive-${role}-${n}@example.com`,
-    phone: `+9196${String(10000000 + n).slice(-8)}`,
+    phone: `+9100${'10'}${String(String(10000000 + n).slice(-8))
+      .slice(-6)
+      .padStart(6, '0')}`,
     passwordHash: 'dummyhash',
     role,
     isActive: true,

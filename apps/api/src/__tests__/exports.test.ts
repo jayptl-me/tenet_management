@@ -43,7 +43,9 @@ async function createAuthUser(role: 'admin' | 'tenant' | 'guardian', name?: stri
   const user = await userCreate({
     name: name ?? `Test ${role}`,
     email: `${role}-${unique}@test.com`,
-    phone: `+9198${String(Math.floor(10000000 + Math.random() * 89999999))}`,
+    phone: `+9100${'10'}${String(String(Math.floor(10000000 + Math.random() * 89999999)))
+      .slice(-6)
+      .padStart(6, '0')}`,
     passwordHash: '$2a$10$supersecrethashvalue123456789012345678901234567890',
     ntfyTopic: `secret-ntfy-topic-${unique}`,
     role,

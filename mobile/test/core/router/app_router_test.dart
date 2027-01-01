@@ -33,7 +33,7 @@ AppUser _user(AppRole role) => AppUser(
       id: 'u-${role.apiValue}',
       name: 'Test ${role.apiValue}',
       email: '${role.apiValue}@example.com',
-      phone: '9999999999',
+      phone: '0000000002',
       role: role,
       isActive: true,
     );

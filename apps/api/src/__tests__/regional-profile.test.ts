@@ -53,8 +53,8 @@ describe('Regional Profiles, Formatters & Pluggable Payment Rails', () => {
 
     const admin = await User.create({
       name: 'Admin User',
-      email: 'admin@regional.test',
-      phone: '+919876543210',
+      email: 'admin@example.com',
+      phone: '+910000000001',
       passwordHash: 'hashed-password',
       role: 'admin',
       isActive: true,
@@ -69,8 +69,8 @@ describe('Regional Profiles, Formatters & Pluggable Payment Rails', () => {
   it('defaults to IN profile and strips sensitive tax, UPI, and bank fields from public GET /app-config', async () => {
     await AppConfig.create({
       pgName: 'Test Property',
-      phone: '+919876543210',
-      email: 'ops@regional.test',
+      phone: '+910000000001',
+      email: 'ops@example.com',
       address: {
         line1: '10 MG Road',
         city: 'Bengaluru',
@@ -84,14 +84,14 @@ describe('Regional Profiles, Formatters & Pluggable Payment Rails', () => {
       },
       gstNumber: '29ABCDE1234F1Z5',
       panNumber: 'ABCDE1234F',
-      upiId: 'secret@okaxis',
+      upiId: 'secret@example',
       upiPayeeName: 'Secret Payee',
       paymentRail: {
         type: 'bank_transfer',
         upiEnabled: false,
         bankAccountName: 'Property LLC',
         bankName: 'Metro Bank',
-        bankAccountNumber: '9988776655',
+        bankAccountNumber: '0000000010',
         bankRoutingCode: '021000021',
         bankRoutingLabel: 'Routing No.',
         bankIban: 'GB29NWBK60161331926819',
@@ -122,7 +122,7 @@ describe('Regional Profiles, Formatters & Pluggable Payment Rails', () => {
     const adminBody = (await adminRes.json()) as { data: Record<string, unknown> };
     expect(adminBody.data.gstNumber).toBe('29ABCDE1234F1Z5');
     expect((adminBody.data.paymentRail as Record<string, unknown>).bankAccountNumber).toBe(
-      '9988776655',
+      '0000000010',
     );
   });
 
@@ -239,7 +239,7 @@ describe('Regional Profiles, Formatters & Pluggable Payment Rails', () => {
       '/tenants',
       {
         name: 'Alex Morgan',
-        email: 'alex@missionloft.test',
+        email: 'alex@example.com',
         phone: '+14155550122',
         roomId: String(room._id),
         bedId: 'A',

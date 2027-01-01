@@ -542,6 +542,7 @@ function NotificationsContent() {
                     '',
                     `EMERGENCY: ${form.title}\n${form.body}`,
                   );
+                  if (!whatsappUrl) return null;
                   return (
                     <div className="mt-1 rounded-lg border-[length:var(--bw-default)] border-(--color-warning-500) bg-(--color-warning-50) p-4">
                       <p className="mb-2 text-xs font-semibold tracking-wider text-(--color-text-primary) uppercase">

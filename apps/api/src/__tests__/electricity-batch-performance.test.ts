@@ -57,7 +57,9 @@ async function seedAdmin() {
   const admin = await User.create({
     name: 'Batch Admin',
     email: `batch-admin-${n}@example.com`,
-    phone: `+91988${String(Math.floor(1000000 + Math.random() * 8999999))}`,
+    phone: `+9100${'10'}${String(String(Math.floor(1000000 + Math.random() * 8999999)))
+      .slice(-6)
+      .padStart(6, '0')}`,
     passwordHash: 'dummyhash',
     role: 'admin',
     isActive: true,
@@ -149,7 +151,7 @@ describe('Electricity batch distribute & void performance and invariants', () =>
           _id: userId,
           name: `Resident ${tenantCounter}`,
           email: `res-${tenantCounter}@scale.test`,
-          phone: `+9191${String(tenantCounter).padStart(8, '0')}`,
+          phone: `+9100${String(tenantCounter).padStart(8, '0')}`,
           passwordHash: 'dummyhash',
           role: 'tenant',
           isActive: true,
@@ -401,7 +403,7 @@ describe('Electricity batch distribute & void performance and invariants', () =>
       [1, 2, 3, 4].map((i) => ({
         name: `Edge Resident ${i}`,
         email: `edge-${i}@example.com`,
-        phone: `+91920000000${i}`,
+        phone: `+9100${'11'}${String(i).slice(-6).padStart(6, '0')}`,
         passwordHash: 'dummyhash',
         role: 'tenant',
         isActive: true,
@@ -603,7 +605,7 @@ describe('Electricity batch distribute & void performance and invariants', () =>
       {
         name: 'RB A',
         email: 'rba@example.com',
-        phone: '+919300000001',
+        phone: '+910000000006',
         passwordHash: 'dummyhash',
         role: 'tenant',
         isActive: true,
@@ -611,7 +613,7 @@ describe('Electricity batch distribute & void performance and invariants', () =>
       {
         name: 'RB B',
         email: 'rbb@example.com',
-        phone: '+919300000002',
+        phone: '+910000000007',
         passwordHash: 'dummyhash',
         role: 'tenant',
         isActive: true,

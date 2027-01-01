@@ -62,7 +62,9 @@ async function seedFixture() {
   const adminUser = await User.create({
     name: 'Office Admin',
     email: `admin-${tag}@example.com`,
-    phone: `+9191${String(10000000 + seq).slice(-8)}`,
+    phone: `+9100${'10'}${String(String(10000000 + seq).slice(-8))
+      .slice(-6)
+      .padStart(6, '0')}`,
     passwordHash: 'dummyhash',
     role: 'admin',
     isActive: true,
@@ -71,7 +73,9 @@ async function seedFixture() {
   const residentUser = await User.create({
     name: 'Aarav Resident',
     email: `resident-${tag}@example.com`,
-    phone: `+9192${String(10000000 + seq).slice(-8)}`,
+    phone: `+9100${'11'}${String(String(10000000 + seq).slice(-8))
+      .slice(-6)
+      .padStart(6, '0')}`,
     passwordHash: 'dummyhash',
     role: 'tenant',
     isActive: true,
@@ -99,7 +103,9 @@ async function seedFixture() {
   const guardianUser = await User.create({
     name: 'Meera Guardian',
     email: `guardian-${tag}@example.com`,
-    phone: `+9193${String(10000000 + seq).slice(-8)}`,
+    phone: `+9100${'12'}${String(String(10000000 + seq).slice(-8))
+      .slice(-6)
+      .padStart(6, '0')}`,
     passwordHash: 'dummyhash',
     role: 'guardian',
     isActive: true,
@@ -118,7 +124,9 @@ async function seedFixture() {
   const otherGuardianUser = await User.create({
     name: 'Unrelated Guardian',
     email: `other-guardian-${tag}@example.com`,
-    phone: `+9194${String(10000000 + seq).slice(-8)}`,
+    phone: `+9100${'13'}${String(String(10000000 + seq).slice(-8))
+      .slice(-6)
+      .padStart(6, '0')}`,
     passwordHash: 'dummyhash',
     role: 'guardian',
     isActive: true,
@@ -127,7 +135,9 @@ async function seedFixture() {
   const otherResidentUser = await User.create({
     name: 'Other Resident',
     email: `other-resident-${tag}@example.com`,
-    phone: `+9195${String(10000000 + seq).slice(-8)}`,
+    phone: `+9100${'14'}${String(String(10000000 + seq).slice(-8))
+      .slice(-6)
+      .padStart(6, '0')}`,
     passwordHash: 'dummyhash',
     role: 'tenant',
     isActive: true,
@@ -607,19 +617,19 @@ describe('Tenant lifecycle alerts, rent audit logs, and signed statement links',
       const malformedUrl = `not-a-valid-url?token=${malformedToken}`;
 
       const r1 = await emailService.sendCheckoutStatementEmail({
-        email: 'resident@example.test',
+        email: 'resident@example.com',
         recipientName: 'Test Resident',
         residentName: 'Test Resident',
         statementUrl: checkoutUrl,
       });
       const r2 = await emailService.sendStatementLinkEmail({
-        email: 'resident@example.test',
+        email: 'resident@example.com',
         recipientName: 'Test Resident',
         residentName: 'Test Resident',
         statementUrl: reissueUrl,
       });
       const r3 = await emailService.sendStatementLinkEmail({
-        email: 'resident@example.test',
+        email: 'resident@example.com',
         recipientName: 'Test Resident',
         residentName: 'Test Resident',
         statementUrl: malformedUrl,

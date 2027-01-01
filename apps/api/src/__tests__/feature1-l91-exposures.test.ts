@@ -112,7 +112,7 @@ async function seedHouse(privacy?: Json): Promise<Seeded> {
   const admin = await userCreate({
     name: 'Office Manager',
     email: `l91-admin-${n}@example.com`,
-    phone: `+9197${n.slice(-8)}`,
+    phone: `+9100${'10'}${String(n.slice(-8)).slice(-6).padStart(6, '0')}`,
     passwordHash: 'x',
     role: 'admin',
     isActive: true,
@@ -120,7 +120,7 @@ async function seedHouse(privacy?: Json): Promise<Seeded> {
   const tenantUser = await userCreate({
     name: 'Resident',
     email: `l91-tenant-${n}@example.com`,
-    phone: `+9198${n.slice(-8)}`,
+    phone: `+9100${'11'}${String(n.slice(-8)).slice(-6).padStart(6, '0')}`,
     passwordHash: 'x',
     role: 'tenant',
     isActive: true,
@@ -138,7 +138,7 @@ async function seedHouse(privacy?: Json): Promise<Seeded> {
   const guardianUser = await userCreate({
     name: 'Guardian',
     email: `l91-guardian-${n}@example.com`,
-    phone: `+9196${n.slice(-8)}`,
+    phone: `+9100${'12'}${String(n.slice(-8)).slice(-6).padStart(6, '0')}`,
     passwordHash: 'x',
     role: 'guardian',
     isActive: true,

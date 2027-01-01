@@ -14,7 +14,7 @@ async function open() {
   await page.goto('http://localhost:3000/enquiries/new', { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(2200);
 }
-async function fill(phone = '+919812345670') {
+async function fill(phone = '+910000000072') {
   await page.getByLabel(/^Name$/i).fill('Edge Enquiry Proof');
   await page.getByLabel(/^Phone$/i).fill(phone);
   await page.getByLabel(/^Email$/i).fill('edge.enquiry@example.com');

@@ -38,7 +38,7 @@ async function createFixture(token, label) {
       method: 'POST',
       body: JSON.stringify({
         visitorName: label,
-        visitorPhone: '+919876543210',
+        visitorPhone: '+910000000001',
         purpose: 'visitor status cancel proof',
         expectedArrival,
       }),

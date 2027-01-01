@@ -31,7 +31,7 @@ const _tenantUser = AppUser(
   id: 'u-1',
   name: 'Aarav',
   email: 'aarav@example.com',
-  phone: '9999999999',
+  phone: '0000000002',
   role: AppRole.tenant,
   isActive: true,
 );

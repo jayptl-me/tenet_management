@@ -93,9 +93,13 @@ function okFetch(calls: string[]): typeof fetch {
 /** Flip the parsed env for one case, so the non-test path can be exercised. */
 function asEnvironment(name: 'development' | 'test', run: () => Promise<void>): Promise<void> {
   const saved = env.NODE_ENV;
+  const savedDemoMode = env.DEMO_MODE;
   (env as { NODE_ENV: string }).NODE_ENV = name;
+  // These cases prove the real, non-demo transport path; demo mode blocks push by design.
+  (env as { DEMO_MODE: boolean }).DEMO_MODE = false;
   return run().finally(() => {
     (env as { NODE_ENV: string }).NODE_ENV = saved;
+    (env as { DEMO_MODE: boolean }).DEMO_MODE = savedDemoMode;
   });
 }
 
@@ -119,7 +123,9 @@ async function seedAdmin(): Promise<{ adminToken: string }> {
   const admin = await userCreate({
     name: 'Egress Admin',
     email: `egress-admin-${n}@example.com`,
-    phone: `+9196${String(10000000 + n).slice(-8)}`,
+    phone: `+9100${'10'}${String(String(10000000 + n).slice(-8))
+      .slice(-6)
+      .padStart(6, '0')}`,
     passwordHash: 'dummyhash',
     role: 'admin',
     isActive: true,
@@ -144,7 +150,9 @@ async function seedRoomWithResident(): Promise<{ roomId: string; residentId: str
   const resident = await userCreate({
     name: `Egress Resident ${n}`,
     email: `egress-resident-${n}@example.com`,
-    phone: `+9197${String(10000000 + n).slice(-8)}`,
+    phone: `+9100${'11'}${String(String(10000000 + n).slice(-8))
+      .slice(-6)
+      .padStart(6, '0')}`,
     passwordHash: 'dummyhash',
     role: 'tenant',
     isActive: true,

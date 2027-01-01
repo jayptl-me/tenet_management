@@ -40,7 +40,7 @@ import { StatusBadge, statusToVariant } from '@/components/ui/StatusBadge';
 import { StatusStepper } from '@/components/ui/StatusStepper';
 import { Timeline } from '@/components/ui/Timeline';
 import { StatCard } from '@/components/ui/StatCard';
-import { generateWhatsAppUrl } from '@/lib/whatsapp';
+import { generateWhatsAppUrl, openWhatsApp } from '@/lib/whatsapp';
 import { FormPage } from '@/components/ui/FormPage';
 import { ContentFrame } from '@/components/ui/ContentFrame';
 import { DetailCard, DetailList, DetailRow } from '@/components/ui/DetailCard';
@@ -815,11 +815,7 @@ export default function InvoiceDetailPage() {
                             `Balance: ${formatMoneyOrNotReported(reportedBalance)}`,
                             'Please check the resident portal or contact the admin for the PDF copy.',
                           ].join('\n');
-                          window.open(
-                            generateWhatsAppUrl(tenantPhone, text),
-                            '_blank',
-                            'noopener,noreferrer',
-                          );
+                          openWhatsApp(generateWhatsAppUrl(tenantPhone, text));
                         }}
                       >
                         <MessageCircle className="h-4 w-4" />

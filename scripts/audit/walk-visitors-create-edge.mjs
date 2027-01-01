@@ -20,7 +20,7 @@ async function fillValid() {
   await page.getByRole('button', { name: /^Tenant$/i }).click();
   await page.getByRole('option').first().click();
   await page.getByLabel(/Visitor name/i).fill(`Edge Visitor ${Date.now() % 100000}`);
-  await page.getByLabel(/Visitor phone/i).fill('+919812345670');
+  await page.getByLabel(/Visitor phone/i).fill('+910000000072');
   await page.getByLabel(/^Purpose$/i).fill('Family Visit');
   await page.getByLabel(/Expected arrival/i).fill(stamp(86400000));
   await page.waitForTimeout(500);

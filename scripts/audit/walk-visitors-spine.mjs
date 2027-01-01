@@ -10,7 +10,7 @@ const API = process.env.API_BASE_URL ?? 'http://localhost:8000/api/v1';
 const WEB = process.env.WEB_BASE_URL ?? 'http://localhost:3000';
 const OUT = process.env.CAPTURE_DIR ?? 'docs/audit/captures/2026-12-01';
 mkdirSync(OUT, { recursive: true });
-const adminEmail = process.env.ADMIN_EMAIL ?? 'admin@pgmanagement.local';
+const adminEmail = process.env.ADMIN_EMAIL ?? 'admin@example.com';
 const adminPassword = process.env.ADMIN_PASSWORD;
 
 async function loginToken() {
@@ -75,7 +75,7 @@ if (!visitors.some((v) => v.visitorName === 'Farah Khan')) {
   await page.getByRole('button', { name: /^Tenant$/i }).click();
   await page.getByRole('option').first().click();
   await page.getByLabel(/Visitor name/i).fill('Farah Khan');
-  await page.getByLabel(/Visitor phone/i).fill('+919000000003');
+  await page.getByLabel(/Visitor phone/i).fill('+910000000086');
   await page.getByLabel(/^Purpose$/i).fill('Family Visit');
   const tomorrow = new Date(Date.now() + 86400000);
   const stamp = `${tomorrow.getFullYear()}-${String(tomorrow.getMonth() + 1).padStart(2, '0')}-${String(tomorrow.getDate()).padStart(2, '0')}T10:00`;

@@ -33,7 +33,7 @@ async function seedTenant(rent: number, label: string) {
   const user = await userCreate({
     name: `Invoice Resident ${label}`,
     email: `invoice-${label}-${n}@example.com`,
-    phone: `+9197${String(Date.now()).slice(-8)}`,
+    phone: `+9100${'10'}${String(String(Date.now()).slice(-8)).slice(-6).padStart(6, '0')}`,
     passwordHash: 'dummyhash',
     role: 'tenant',
     isActive: true,

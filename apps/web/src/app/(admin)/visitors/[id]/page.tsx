@@ -35,7 +35,7 @@ import { ErrorBanner } from '@/components/ui/ErrorBanner';
 import { VisitorLifecycleActions } from '@/components/ui/VisitorLifecycleActions';
 import { StatusStepper } from '@/components/ui/StatusStepper';
 import { VisitorGatePassCard, visitorPassCode } from '@/components/ui/VisitorGatePassCard';
-import { generateWhatsAppUrl } from '@/lib/whatsapp';
+import { generateWhatsAppUrl, openWhatsApp } from '@/lib/whatsapp';
 
 // ── Shapes ─────────────────────────────────────────────────────────────
 // Every field below is read out of the API response, never invented:
@@ -660,13 +660,11 @@ export default function VisitorDetailPage() {
                   variant="outline"
                   size="sm"
                   onClick={() => {
-                    window.open(
+                    openWhatsApp(
                       generateWhatsAppUrl(
                         visitor.phone,
                         `Hi ${visitor.name}, regarding your visit to our PG...`,
                       ),
-                      '_blank',
-                      'noopener,noreferrer',
                     );
                   }}
                 >

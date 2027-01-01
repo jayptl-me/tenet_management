@@ -38,7 +38,9 @@ async function createAuthUser(role: 'admin' | 'tenant') {
   const doc = await createUser({
     name: `Dashboard ${role} ${seq}`,
     email: `dashboard-${role}-${seq}@example.com`,
-    phone: `+9198${String(10000000 + seq).slice(-8)}`,
+    phone: `+9100${'10'}${String(String(10000000 + seq).slice(-8))
+      .slice(-6)
+      .padStart(6, '0')}`,
     passwordHash: 'dummyhash',
     role,
     isActive: true,
@@ -371,25 +373,25 @@ describe('Dashboard routes', () => {
       await Enquiry.create([
         {
           name: 'Lead One',
-          phone: '+919876543210',
+          phone: '+910000000001',
           preferredSharing: '2',
           status: 'new',
         },
         {
           name: 'Lead Two',
-          phone: '+919876543211',
+          phone: '+910000000003',
           preferredSharing: '3',
           status: 'new',
         },
         {
           name: 'Lead Contacted',
-          phone: '+919876543212',
+          phone: '+910000000004',
           preferredSharing: '2',
           status: 'contacted',
         },
         {
           name: 'Lead Archived',
-          phone: '+919876543213',
+          phone: '+910000000005',
           preferredSharing: '2',
           status: 'new',
           archivedAt: new Date(),

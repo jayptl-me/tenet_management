@@ -118,8 +118,8 @@ describe('model toJSON serialization', () => {
           state: 'Karnataka',
           pincode: '560001',
         },
-        phone: '+919876543210',
-        email: 'admin@testpg.in',
+        phone: '+910000000001',
+        email: 'admin@example.com',
         roomPricing: {
           sharing2: 10000,
           sharing3: 8000,
@@ -194,7 +194,7 @@ describe('model toJSON serialization', () => {
       const visitor = await Visitor.create({
         tenantId,
         visitorName: 'Asha Rao',
-        visitorPhone: '+919876543210',
+        visitorPhone: '+910000000001',
         purpose: 'Family visit',
         expectedArrival: new Date('2026-12-12T10:00:00Z'),
       });
@@ -203,7 +203,7 @@ describe('model toJSON serialization', () => {
 
       expect(json.id).toBe(String(visitor._id));
       expect(json.name).toBe('Asha Rao');
-      expect(json.phone).toBe('+919876543210');
+      expect(json.phone).toBe('+910000000001');
       expect('visitorName' in json).toBe(false);
       expect('visitorPhone' in json).toBe(false);
       expect('_id' in json).toBe(false);
@@ -217,7 +217,7 @@ describe('model toJSON serialization', () => {
       const created = await User.create({
         name: 'Test Resident',
         email: 'resident@example.com',
-        phone: '+919876543211',
+        phone: '+910000000003',
         passwordHash: 'PlainSecret123!',
         role: 'tenant',
         loginAttempts: 2,

@@ -84,8 +84,8 @@ describe('Visitor cancel FSM (shipped POST /visitors/:id/cancel)', () => {
         $setOnInsert: {
           pgName: 'Cancel Test PG',
           address: { line1: '1 St', city: 'Pune', state: 'MH', pincode: '411001' },
-          phone: '+919876543210',
-          email: 'cancel@test.com',
+          phone: '+910000000001',
+          email: 'cancel@example.com',
           roomPricing: { sharing2: 8000, sharing3: 6500, sharing4: 5000 },
         },
         $set: { 'features.visitorManagementEnabled': true },
@@ -116,7 +116,7 @@ describe('Visitor cancel FSM (shipped POST /visitors/:id/cancel)', () => {
     const admin = await userCreate({
       name: 'Admin Cancel',
       email: `admin-cancel-${Date.now()}@test.com`,
-      phone: `+9198${String(Date.now()).slice(-8)}`,
+      phone: `+9100${'10'}${String(String(Date.now()).slice(-8)).slice(-6).padStart(6, '0')}`,
       passwordHash: 'hash',
       role: 'admin',
       isActive: true,
@@ -139,7 +139,7 @@ describe('Visitor cancel FSM (shipped POST /visitors/:id/cancel)', () => {
     const tUser = await userCreate({
       name: 'Cancel Tenant',
       email: `cancel-t-${Date.now()}@test.com`,
-      phone: `+9197${String(Date.now()).slice(-8)}`,
+      phone: `+9100${'11'}${String(String(Date.now()).slice(-8)).slice(-6).padStart(6, '0')}`,
       passwordHash: 'hash',
       role: 'tenant',
       isActive: true,
@@ -155,7 +155,7 @@ describe('Visitor cancel FSM (shipped POST /visitors/:id/cancel)', () => {
     const visitor = await visitorCreate({
       tenantId: tenant._id,
       visitorName: 'Cancel Guest',
-      visitorPhone: '+919812345678',
+      visitorPhone: '+910000000009',
       purpose: 'Visit',
       expectedArrival: new Date(),
       status: 'expected',

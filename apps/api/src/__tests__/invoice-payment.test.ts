@@ -56,7 +56,7 @@ async function seedActiveTenant(rent = 9000) {
   const user = await userCreate({
     name: 'Finance Tenant',
     email: `fin-${n}@example.com`,
-    phone: `+91988${String(Date.now()).slice(-7)}`,
+    phone: `+9100${'10'}${String(String(Date.now()).slice(-7)).slice(-6).padStart(6, '0')}`,
     passwordHash: 'dummyhash',
     role: 'tenant',
     isActive: true,
@@ -145,7 +145,7 @@ describe('Invoice-Payment happy path', () => {
     const admin = await userCreate({
       name: 'Invoice Admin',
       email: `invoice-admin-${Date.now()}@example.com`,
-      phone: `+91955${String(Date.now()).slice(-7)}`,
+      phone: `+9100${'11'}${String(String(Date.now()).slice(-7)).slice(-6).padStart(6, '0')}`,
       passwordHash: 'dummyhash',
       role: 'admin',
       isActive: true,

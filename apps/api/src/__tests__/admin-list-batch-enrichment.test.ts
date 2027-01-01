@@ -95,7 +95,9 @@ async function seedAdmin(): Promise<string> {
   const admin = await userCreate({
     name: `Batch Admin ${n}`,
     email: `batch-admin-${n}@example.com`,
-    phone: `+9198${String(20000000 + n).slice(-8)}`,
+    phone: `+9100${'10'}${String(String(20000000 + n).slice(-8))
+      .slice(-6)
+      .padStart(6, '0')}`,
     passwordHash: 'dummyhash',
     role: 'admin',
     isActive: true,
@@ -130,7 +132,9 @@ async function seedTenantInRoom(
   const user = await userCreate({
     name: `Resident ${label} ${n}`,
     email: `batch-res-${label}-${n}@example.com`,
-    phone: `+9197${String(20000000 + n).slice(-8)}`,
+    phone: `+9100${'11'}${String(String(20000000 + n).slice(-8))
+      .slice(-6)
+      .padStart(6, '0')}`,
     passwordHash: 'dummyhash',
     role: 'tenant',
     isActive: opts.isActive ?? true,
@@ -153,7 +157,9 @@ async function seedGuardianForTenant(tenantId: unknown, label: string) {
   const gUser = await userCreate({
     name: `Guardian ${label} ${n}`,
     email: `batch-guard-${label}-${n}@example.com`,
-    phone: `+9196${String(20000000 + n).slice(-8)}`,
+    phone: `+9100${'12'}${String(String(20000000 + n).slice(-8))
+      .slice(-6)
+      .padStart(6, '0')}`,
     passwordHash: 'dummyhash',
     role: 'guardian',
     isActive: true,
@@ -162,7 +168,9 @@ async function seedGuardianForTenant(tenantId: unknown, label: string) {
     userId: gUser._id,
     tenantId,
     name: `Guardian ${label} ${n}`,
-    phone: `+9196${String(20000000 + n).slice(-8)}`,
+    phone: `+9100${'13'}${String(String(20000000 + n).slice(-8))
+      .slice(-6)
+      .padStart(6, '0')}`,
     email: `batch-guard-${label}-${n}@example.com`,
     relation: 'father',
     isEmergencyContact: true,

@@ -42,7 +42,7 @@ function adminUser(id = 'admin-1'): IUser {
     id,
     name: 'Admin User',
     email: `${id}@example.com`,
-    phone: '+919999999999',
+    phone: '+910000000002',
     role: 'admin',
     isActive: true,
     createdAt: '2026-01-01T00:00:00.000Z',

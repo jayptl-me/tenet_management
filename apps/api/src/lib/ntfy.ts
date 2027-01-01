@@ -47,6 +47,10 @@ export async function publishToNtfy(options: NtfyPublishOptions): Promise<boolea
 
   // A test run must prove the app, never ntfy.sh's reachability from whatever IP
   // the runner happens to have. No test reaches the network.
+  if (env.DEMO_MODE) {
+    logger.debug({ topic, title }, 'ntfy push skipped in demo mode');
+    return false;
+  }
   if (env.NODE_ENV === 'test') {
     logger.debug({ topic, title }, 'ntfy push skipped in the test environment');
     return false;

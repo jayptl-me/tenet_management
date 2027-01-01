@@ -3,7 +3,7 @@ import { gotoAdminPage, mockAdminSession } from './support/auth';
 
 const tenant = {
   _id: 'tenant-1',
-  user: { name: 'Audit Tenant', phone: '+919000000001', email: 'audit@example.com' },
+  user: { name: 'Audit Tenant', phone: '+910000000063', email: 'audit@example.com' },
   room: { roomNumber: 'R01' },
   monthlyRent: 7000,
   isActive: true,
