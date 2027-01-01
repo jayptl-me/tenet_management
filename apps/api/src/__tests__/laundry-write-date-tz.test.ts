@@ -30,14 +30,14 @@ async function createFixture() {
   const user = await User.create({
     name: 'Resident',
     email: `laundry-write-${n}@example.com`,
-    phone: '+919999999999',
+    phone: '+910000000061',
     passwordHash: 'x',
     role: 'tenant',
   });
   const admin = await User.create({
     name: 'Admin',
     email: `laundry-admin-${n}@example.com`,
-    phone: '+919999999998',
+    phone: '+910000000062',
     passwordHash: 'x',
     role: 'admin',
   });

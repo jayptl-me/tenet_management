@@ -4,12 +4,12 @@ Tenet helps paying-guest accommodation operators manage rooms, residents and inv
 
 <img src="apps/web/public/images/gallery-room.jpg" width="640" alt="Shared bedroom in Tenet's web gallery">
 
-| Start here | What is in the code |
-| --- | --- |
-| [Office console](apps/web) | Next.js app for the operator. |
+| Start here                        | What is in the code                                                          |
+| --------------------------------- | ---------------------------------------------------------------------------- |
+| [Office console](apps/web)        | Next.js app for the operator.                                                |
 | [API routes](apps/api/src/routes) | Rooms, tenants, invoices, payments, complaints, laundry, meals and visitors. |
-| [Mobile portal](mobile/README.md) | Flutter targets for phones and the web; the portal talks to the API. |
-| [Shared types](packages/types) | Contracts used by the web app and server. |
+| [Mobile portal](mobile/README.md) | Flutter targets for phones and the web; the portal talks to the API.         |
+| [Shared types](packages/types)    | Contracts used by the web app and server.                                    |
 
 ## Run a development copy
 

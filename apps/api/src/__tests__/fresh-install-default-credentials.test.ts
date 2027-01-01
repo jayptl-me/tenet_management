@@ -13,7 +13,7 @@ import { MongoMemoryReplSet } from 'mongodb-memory-server';
 
 const PORT = '18231';
 const BASE = `http://127.0.0.1:${PORT}/api/v1`;
-const ADMIN_EMAIL = 'admin@pgmanagement.local';
+const ADMIN_EMAIL = 'admin@example.com';
 const ADMIN_PASSWORD = 'fresh-install-proof-admin-password';
 const INSTALL_DB = 'tenet-pw-proof';
 const PUBLIC_DEFAULTS = ['password123', 'Admin@123456', 'Admin1234!'];

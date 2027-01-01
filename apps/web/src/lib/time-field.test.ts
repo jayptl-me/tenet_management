@@ -142,4 +142,4 @@ describe('the helper assertions reject a broken normaliser (negative control)', 
   });
 });
 
-import "../components/ui/time-field.suite.ts";
+import '../components/ui/time-field.suite.ts';

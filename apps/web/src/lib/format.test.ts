@@ -17,4 +17,4 @@ test('formatDateLabel humanizes ISO dates for people', () => {
   expect(formatDateLabel('2026-12-13')).toBe('13 Dec 2026');
 });
 
-import "../app/(admin)/laundry/today.suite.ts";
+import '../app/(admin)/laundry/today.suite.ts';

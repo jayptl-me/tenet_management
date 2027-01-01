@@ -188,4 +188,4 @@ describe('DatePicker gives each control its own ids', () => {
   });
 });
 
-import "../../lib/field-a11y.suite.ts";
+import '../../lib/field-a11y.suite.ts';

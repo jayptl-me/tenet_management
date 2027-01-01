@@ -322,4 +322,4 @@ describe('refreshAuthTokens single-flight deduplication', () => {
   });
 });
 
-import "../store/apiLoading.suite.ts";
+import '../store/apiLoading.suite.ts';

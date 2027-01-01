@@ -543,4 +543,4 @@ describe('Invoice settlement service (single read and batch read agree)', () => 
   });
 });
 
-import "./invoice-money-fields.suite.ts";
+import './invoice-money-fields.suite.ts';

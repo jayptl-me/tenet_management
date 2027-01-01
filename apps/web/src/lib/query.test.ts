@@ -138,4 +138,4 @@ describe('errorMessage', () => {
   });
 });
 
-import "./errorParser.suite.ts";
+import './errorParser.suite.ts';
